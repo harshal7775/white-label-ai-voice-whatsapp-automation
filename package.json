@@ -11,6 +11,7 @@
     "start:mock-call-status": "node server/mock-call-status-webhook.js",
     "run:summary-handoff": "node scripts/run-call-summary-handoff.js",
     "test:e2e-mock": "node scripts/run-e2e-mock-workflow.js",
-    "test:scenarios": "node scripts/run-scenario-fixtures.js"
+    "test:scenarios": "node scripts/run-scenario-fixtures.js",
+    "test:retry": "node scripts/run-retry-scenarios.js"
   }
 }

@@ -1,0 +1,71 @@
+{
+  "event": "retry_scenario_result",
+  "mode": "mock",
+  "no_live_exotel_call": true,
+  "no_live_ghl_call": true,
+  "no_live_wabb_call": true,
+  "retry_config": {
+    "MAX_RETRY_ATTEMPTS": 2,
+    "RETRY_DELAY_ATTEMPT_1_MINUTES": 15,
+    "RETRY_DELAY_ATTEMPT_2_MINUTES": 1440
+  },
+  "scenarios": [
+    {
+      "scenario": "no_answer",
+      "lead_id": "{{lead_id}}",
+      "client_id": "{{client_id}}",
+      "provider_call_id": "{{exotel_call_sid}}",
+      "call_status": "no_answer",
+      "internal_disposition": "no_answer_retry",
+      "retry_attempt": 1,
+      "max_retry_attempts": 2,
+      "retry_delay_minutes": 15,
+      "retry_allowed": true,
+      "caller_phone_masked": "{{phone_masked}}",
+      "next_action": "retry_call"
+    },
+    {
+      "scenario": "busy",
+      "lead_id": "{{lead_id}}",
+      "client_id": "{{client_id}}",
+      "provider_call_id": "{{exotel_call_sid}}",
+      "call_status": "busy",
+      "internal_disposition": "retry_required",
+      "retry_attempt": 1,
+      "max_retry_attempts": 2,
+      "retry_delay_minutes": 15,
+      "retry_allowed": true,
+      "caller_phone_masked": "{{phone_masked}}",
+      "next_action": "retry_call"
+    },
+    {
+      "scenario": "failed",
+      "lead_id": "{{lead_id}}",
+      "client_id": "{{client_id}}",
+      "provider_call_id": "{{exotel_call_sid}}",
+      "call_status": "failed",
+      "internal_disposition": "retry_required",
+      "retry_attempt": 1,
+      "max_retry_attempts": 2,
+      "retry_delay_minutes": 15,
+      "retry_allowed": true,
+      "caller_phone_masked": "{{phone_masked}}",
+      "next_action": "check_provider_error",
+      "provider_error": "{{provider_error}}"
+    },
+    {
+      "scenario": "disconnected",
+      "lead_id": "{{lead_id}}",
+      "client_id": "{{client_id}}",
+      "provider_call_id": "{{exotel_call_sid}}",
+      "call_status": "disconnected",
+      "internal_disposition": "call_disconnected",
+      "retry_attempt": 1,
+      "max_retry_attempts": 2,
+      "retry_delay_minutes": 15,
+      "retry_allowed": true,
+      "caller_phone_masked": "{{phone_masked}}",
+      "next_action": "manual_review_or_retry"
+    }
+  ]
+}

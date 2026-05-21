@@ -1,0 +1,13 @@
+{
+  "provider": "exotel",
+  "mode": "mock",
+  "lead_id": "{{lead_id}}",
+  "client_id": "{{client_id}}",
+  "provider_call_id": "{{exotel_call_sid}}",
+  "caller_phone": "{{phone}}",
+  "call_status": "busy",
+  "call_started_at": "{{call_started_at}}",
+  "call_ended_at": "{{call_ended_at}}",
+  "call_duration_seconds": 0,
+  "retry_attempt": 1
+}
