@@ -3,6 +3,7 @@
   "agency_name": "{{agency_name}}",
   "client_id": "{{client_id}}",
   "client_name": "{{client_name}}",
+  "client_brand_name": "{{client_name}}",
   "service_name": "{{service_name}}",
   "city": "{{city}}",
   "phone": "{{phone}}",
@@ -29,4 +30,3 @@
     "sender": "{{wabb_sender}}"
   }
 }
-

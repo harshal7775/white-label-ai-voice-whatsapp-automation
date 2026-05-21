@@ -44,3 +44,10 @@ Blocked until WABB/Meta access:
 - Keep all account-specific values configurable.
 - Do not hardcode AWS account, Exotel trial number, GHL IDs, WABB tokens, ElevenLabs keys, voice IDs, or agent IDs.
 
+## Local Mock Tools
+
+Build a Bot 1 call trigger payload from a mock lead and matching client config:
+
+```bash
+node scripts/build-call-trigger-payload.js
+```
