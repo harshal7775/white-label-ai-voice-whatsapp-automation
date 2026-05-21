@@ -55,6 +55,7 @@ Blocked until WABB/Meta access:
 - `npm run test:e2e-mock`: runs the full local mock flow from lead received to GHL/WABB handoff.
 - `npm run test:scenarios`: tests DNC and hot-lead scenario fixtures.
 - `npm run test:retry`: tests no-answer, busy, failed, and disconnected retry handling.
+- `npm run test:mock-all`: runs all local mock validation and test flows.
 
 Windows PowerShell/Codex note: if `npm` does not work, use `npm.cmd`, for example:
 

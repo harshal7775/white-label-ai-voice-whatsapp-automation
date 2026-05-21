@@ -12,6 +12,7 @@
     "run:summary-handoff": "node scripts/run-call-summary-handoff.js",
     "test:e2e-mock": "node scripts/run-e2e-mock-workflow.js",
     "test:scenarios": "node scripts/run-scenario-fixtures.js",
-    "test:retry": "node scripts/run-retry-scenarios.js"
+    "test:retry": "node scripts/run-retry-scenarios.js",
+    "test:mock-all": "npm run validate:mock && npm run test:lead-to-call && npm run mock:exotel-call && npm run run:summary-handoff && npm run test:e2e-mock && npm run test:scenarios && npm run test:retry"
   }
 }
