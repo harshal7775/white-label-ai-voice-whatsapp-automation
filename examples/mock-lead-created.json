@@ -6,6 +6,7 @@
   "client_id": "{{client_id}}",
   "client_name": "{{client_name}}",
   "lead_id": "{{lead_id}}",
+  "lead_received_at": "{{lead_received_at}}",
   "lead": {
     "name": "{{lead_name}}",
     "phone": "{{phone}}",
@@ -25,6 +26,11 @@
     "exotel_number": "{{exotel_number}}",
     "elevenlabs_agent_id": "{{elevenlabs_agent_id}}",
     "language_mode": "hindi_english_hinglish_adaptive"
+  },
+  "call_trigger": {
+    "call_triggered_at": "{{call_triggered_at}}",
+    "call_trigger_delay_seconds": 0,
+    "sla_status": "within_sla",
+    "retry_queued": false
   }
 }
-
