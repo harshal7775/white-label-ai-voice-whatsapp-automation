@@ -1,0 +1,10 @@
+{
+  "name": "white-label-ai-voice-whatsapp-automation",
+  "version": "0.1.0",
+  "private": true,
+  "description": "White-label AI voice, WhatsApp, and GHL automation foundation.",
+  "scripts": {
+    "validate:mock": "node scripts/validate-mock-payloads.js"
+  }
+}
+
