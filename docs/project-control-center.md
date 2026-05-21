@@ -221,6 +221,8 @@ When moving to official AWS:
 
 ## 11. Next 5 Actions Only
 
+Production readiness summary: see `docs/production-readiness-status.md`.
+
 1. Wait for Exotel KYC approval and top up credits.
 2. Finalize one client onboarding config using `configs/client.example.json`.
 3. Prepare WABB sender/template requirements for approval.
