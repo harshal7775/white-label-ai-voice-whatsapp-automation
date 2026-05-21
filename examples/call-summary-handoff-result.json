@@ -1,0 +1,97 @@
+{
+  "event": "call_summary_handoff_result",
+  "mode": "mock",
+  "no_live_ghl_call": true,
+  "no_live_wabb_call": true,
+  "lead_id": "{{lead_id}}",
+  "agency_id": "{{agency_id}}",
+  "client_id": "{{client_id}}",
+  "disposition": "interested",
+  "next_action": "human_callback",
+  "hot_lead": false,
+  "do_not_contact": false,
+  "whatsapp_action": "send",
+  "ghl_payload": {
+    "event": "ghl_contact_opportunity_update",
+    "mode": "mock",
+    "provider": "ghl",
+    "location_id": "{{ghl_location_id}}",
+    "agency_id": "{{agency_id}}",
+    "client_id": "{{client_id}}",
+    "lead_id": "{{lead_id}}",
+    "contact": {
+      "name": "{{lead_name}}",
+      "phone": "{{phone}}",
+      "email": "{{email}}",
+      "source": "{{current_lead_source}}",
+      "tags": [
+        "bot1_called",
+        "qualified_lead",
+        "whatsapp_followup_ready"
+      ],
+      "custom_fields": {
+        "agency_name": "{{agency_name}}",
+        "client_name": "{{client_name}}",
+        "business_name": "{{business_name}}",
+        "business_type": "{{business_type}}",
+        "city_or_region": "{{city}}",
+        "service_interest": "{{service_name}}",
+        "current_marketing_status": "{{current_marketing_status}}",
+        "current_lead_source": "{{current_lead_source}}",
+        "lead_handling_process": "{{lead_handling_process}}",
+        "pain_points": [],
+        "monthly_lead_volume": "{{monthly_lead_volume}}",
+        "urgency": "{{urgency}}",
+        "decision_maker_status": "{{decision_maker_status}}",
+        "preferred_follow_up_channel": "whatsapp",
+        "booked_meeting_datetime": "",
+        "callback_datetime": "{{callback_datetime}}",
+        "language_preference": "{{language_preference}}",
+        "objections_raised": [],
+        "bot1_summary": "{{bot1_summary}}",
+        "do_not_contact": false
+      }
+    },
+    "opportunity": {
+      "pipeline_id": "{{ghl_pipeline_id}}",
+      "stage_id": "{{ghl_stage_qualified}}",
+      "owner_user_id": "{{ghl_owner_user_id}}",
+      "status": "open",
+      "disposition": "interested",
+      "next_action": "human_callback",
+      "hot_lead": false,
+      "human_handoff_required": true,
+      "callback_datetime": "{{callback_datetime}}",
+      "booked_meeting_datetime": ""
+    }
+  },
+  "wabb_payload": {
+    "event": "qualified_lead_followup",
+    "mode": "mock",
+    "provider": "wabb",
+    "agency_id": "{{agency_id}}",
+    "client_id": "{{client_id}}",
+    "lead_id": "{{lead_id}}",
+    "sender": "{{wabb_sender}}",
+    "recipient": "{{phone}}",
+    "template_key": "qualified_lead",
+    "template_id": "{{wabb_template_qualified_lead}}",
+    "language": "{{language_preference}}",
+    "variables": {
+      "name": "{{lead_name}}",
+      "agency_name": "{{agency_name}}",
+      "client_name": "{{client_name}}",
+      "service_name": "{{service_name}}",
+      "city": "{{city}}",
+      "phone": "{{phone}}",
+      "website": "{{website}}",
+      "whatsapp_link": "{{whatsapp_link}}",
+      "callback_datetime": "{{callback_datetime}}",
+      "booked_meeting_datetime": ""
+    },
+    "compliance": {
+      "do_not_contact": false,
+      "requires_opt_in": true
+    }
+  }
+}

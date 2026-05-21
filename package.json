@@ -8,6 +8,7 @@
     "test:lead-to-call": "node scripts/run-mock-lead-to-call-test.js",
     "start:mock-webhook": "node server/mock-webhook-receiver.js",
     "mock:exotel-call": "node integrations/exotel/exotel-call-adapter.js",
-    "start:mock-call-status": "node server/mock-call-status-webhook.js"
+    "start:mock-call-status": "node server/mock-call-status-webhook.js",
+    "run:summary-handoff": "node scripts/run-call-summary-handoff.js"
   }
 }
