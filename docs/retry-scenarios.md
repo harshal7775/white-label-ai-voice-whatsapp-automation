@@ -35,9 +35,17 @@ Defaults:
 MAX_RETRY_ATTEMPTS=2
 RETRY_DELAY_ATTEMPT_1_MINUTES=15
 RETRY_DELAY_ATTEMPT_2_MINUTES=1440
+FINAL_NO_ANSWER_DISPOSITION=no_answer_retry
 ```
 
-These can be overridden with environment variables during local tests.
+These are config values and can be changed per client later.
+
+Default behavior:
+
+- Attempt 1 retry is scheduled after `15` minutes.
+- Attempt 2 retry is scheduled after `1440` minutes, which is the next day.
+- After max retry attempts, mark the final no-answer disposition as `no_answer_retry`.
+- Local tests can override these values with environment variables.
 
 ## Expected Mapping
 

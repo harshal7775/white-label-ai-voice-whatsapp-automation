@@ -69,6 +69,21 @@ Windows PowerShell/Codex note: if `npm` does not work, use `npm.cmd`, for exampl
 npm.cmd run validate:mock
 ```
 
+## Retry Configuration
+
+Default retry settings live in environment/config examples and can be changed per client later:
+
+```text
+MAX_RETRY_ATTEMPTS=2
+RETRY_DELAY_ATTEMPT_1_MINUTES=15
+RETRY_DELAY_ATTEMPT_2_MINUTES=1440
+FINAL_NO_ANSWER_DISPOSITION=no_answer_retry
+```
+
+- Attempt 1 retry happens after 15 minutes.
+- Attempt 2 retry happens the next day.
+- After max attempts, mark the final no-answer disposition as `no_answer_retry`.
+
 ## 4. What Is Blocked
 
 - Live call testing is blocked by Exotel credits being `0`.
