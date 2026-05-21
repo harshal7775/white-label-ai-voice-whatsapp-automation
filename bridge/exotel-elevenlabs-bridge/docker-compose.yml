@@ -1,0 +1,25 @@
+services:
+  exotel-bridge:
+    build: .
+    container_name: exotel-elevenlabs-bridge
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      BRIDGE_PORT: "10002"
+      EXOTEL_SAMPLE_RATE: "8000"
+      BG_SOUND_FILE: ""
+      BG_SOUND_VOLUME: "0"
+      LOG_LEVEL: "INFO"
+    ports:
+      - "127.0.0.1:10002:10002"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:10002/health', timeout=3)\"",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
