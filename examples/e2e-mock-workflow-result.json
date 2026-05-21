@@ -1,0 +1,182 @@
+{
+  "event": "e2e_mock_workflow_result",
+  "mode": "mock",
+  "no_live_exotel_call": true,
+  "no_live_ghl_call": true,
+  "no_live_wabb_call": true,
+  "no_live_elevenlabs_call": true,
+  "timestamps": {
+    "lead_received_at": "2026-05-21T19:05:26.990Z",
+    "call_triggered_at": "2026-05-21T19:05:26.993Z",
+    "call_status_received_at": "2026-05-21T19:05:26.994Z",
+    "summary_processed_at": "2026-05-21T19:05:26.996Z",
+    "handoff_generated_at": "2026-05-21T19:05:26.998Z"
+  },
+  "metrics": {
+    "call_trigger_delay_seconds": 0.003,
+    "total_mock_workflow_seconds": 0.008
+  },
+  "lead_id": "{{lead_id}}",
+  "agency_id": "{{agency_id}}",
+  "client_id": "{{client_id}}",
+  "sla_status": "within_sla",
+  "exotel_mock_call_triggered": true,
+  "call_status": "completed",
+  "internal_disposition": "call_completed",
+  "ghl_payload_ready": true,
+  "wabb_payload_ready": true,
+  "next_action": "human_callback",
+  "call_trigger_payload": {
+    "event": "bot1_call_trigger",
+    "mode": "mock",
+    "lead_id": "{{lead_id}}",
+    "agency_id": "{{agency_id}}",
+    "client_id": "{{client_id}}",
+    "caller_phone": "{{phone}}",
+    "client_brand_name": "{{client_name}}",
+    "bot_agent_id": "{{elevenlabs_agent_id}}",
+    "exotel_number": "{{exotel_number}}",
+    "language_preference": "hindi_english_hinglish_adaptive",
+    "lead_received_at": "2026-05-21T19:05:26.990Z",
+    "call_triggered_at": "2026-05-21T19:05:26.993Z",
+    "call_trigger_delay_seconds": 0.003,
+    "sla_status": "within_sla",
+    "source": {
+      "ad_platform": "{{ad_platform}}",
+      "campaign_id": "{{campaign_id}}",
+      "campaign_name": "{{campaign_name}}",
+      "lead_form_name": "{{lead_form_name}}",
+      "source_channel": "{{source_channel}}",
+      "lead_source": "{{lead_source}}"
+    }
+  },
+  "exotel_response": {
+    "provider": "exotel",
+    "mode": "mock",
+    "call_triggered": true,
+    "no_live_call_triggered": true,
+    "provider_call_id": "{{exotel_call_sid}}",
+    "lead_id": "{{lead_id}}",
+    "client_id": "{{client_id}}",
+    "caller_phone_masked": "{{phone_masked}}",
+    "sla_status": "within_sla",
+    "next_action": "wait_for_call_status"
+  },
+  "call_status_payload": {
+    "provider": "exotel",
+    "mode": "mock",
+    "lead_id": "{{lead_id}}",
+    "client_id": "{{client_id}}",
+    "provider_call_id": "{{exotel_call_sid}}",
+    "call_status": "completed",
+    "call_started_at": "2026-05-21T19:05:26.993Z",
+    "call_ended_at": "2026-05-21T19:05:26.994Z",
+    "call_duration_seconds": 0.001
+  },
+  "call_status_processed_response": {
+    "processed": true,
+    "mode": "mock",
+    "provider": "exotel",
+    "lead_id": "{{lead_id}}",
+    "client_id": "{{client_id}}",
+    "internal_disposition": "call_completed",
+    "next_action": "wait_for_call_summary"
+  },
+  "handoff_result": {
+    "event": "call_summary_handoff_result",
+    "mode": "mock",
+    "no_live_ghl_call": true,
+    "no_live_wabb_call": true,
+    "lead_id": "{{lead_id}}",
+    "agency_id": "{{agency_id}}",
+    "client_id": "{{client_id}}",
+    "disposition": "interested",
+    "next_action": "human_callback",
+    "hot_lead": false,
+    "do_not_contact": false,
+    "whatsapp_action": "send",
+    "ghl_payload": {
+      "event": "ghl_contact_opportunity_update",
+      "mode": "mock",
+      "provider": "ghl",
+      "location_id": "{{ghl_location_id}}",
+      "agency_id": "{{agency_id}}",
+      "client_id": "{{client_id}}",
+      "lead_id": "{{lead_id}}",
+      "contact": {
+        "name": "{{lead_name}}",
+        "phone": "{{phone}}",
+        "email": "{{email}}",
+        "source": "{{current_lead_source}}",
+        "tags": [
+          "bot1_called",
+          "qualified_lead",
+          "whatsapp_followup_ready"
+        ],
+        "custom_fields": {
+          "agency_name": "{{agency_name}}",
+          "client_name": "{{client_name}}",
+          "business_name": "{{business_name}}",
+          "business_type": "{{business_type}}",
+          "city_or_region": "{{city}}",
+          "service_interest": "{{service_name}}",
+          "current_marketing_status": "{{current_marketing_status}}",
+          "current_lead_source": "{{current_lead_source}}",
+          "lead_handling_process": "{{lead_handling_process}}",
+          "pain_points": [],
+          "monthly_lead_volume": "{{monthly_lead_volume}}",
+          "urgency": "{{urgency}}",
+          "decision_maker_status": "{{decision_maker_status}}",
+          "preferred_follow_up_channel": "whatsapp",
+          "booked_meeting_datetime": "",
+          "callback_datetime": "{{callback_datetime}}",
+          "language_preference": "{{language_preference}}",
+          "objections_raised": [],
+          "bot1_summary": "{{bot1_summary}}",
+          "do_not_contact": false
+        }
+      },
+      "opportunity": {
+        "pipeline_id": "{{ghl_pipeline_id}}",
+        "stage_id": "{{ghl_stage_qualified}}",
+        "owner_user_id": "{{ghl_owner_user_id}}",
+        "status": "open",
+        "disposition": "interested",
+        "next_action": "human_callback",
+        "hot_lead": false,
+        "human_handoff_required": true,
+        "callback_datetime": "{{callback_datetime}}",
+        "booked_meeting_datetime": ""
+      }
+    },
+    "wabb_payload": {
+      "event": "qualified_lead_followup",
+      "mode": "mock",
+      "provider": "wabb",
+      "agency_id": "{{agency_id}}",
+      "client_id": "{{client_id}}",
+      "lead_id": "{{lead_id}}",
+      "sender": "{{wabb_sender}}",
+      "recipient": "{{phone}}",
+      "template_key": "qualified_lead",
+      "template_id": "{{wabb_template_qualified_lead}}",
+      "language": "{{language_preference}}",
+      "variables": {
+        "name": "{{lead_name}}",
+        "agency_name": "{{agency_name}}",
+        "client_name": "{{client_name}}",
+        "service_name": "{{service_name}}",
+        "city": "{{city}}",
+        "phone": "{{phone}}",
+        "website": "{{website}}",
+        "whatsapp_link": "{{whatsapp_link}}",
+        "callback_datetime": "{{callback_datetime}}",
+        "booked_meeting_datetime": ""
+      },
+      "compliance": {
+        "do_not_contact": false,
+        "requires_opt_in": true
+      }
+    }
+  }
+}
