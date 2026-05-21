@@ -1,0 +1,9 @@
+{
+  "processed": true,
+  "mode": "mock",
+  "provider": "exotel",
+  "lead_id": "{{lead_id}}",
+  "client_id": "{{client_id}}",
+  "internal_disposition": "call_completed",
+  "next_action": "wait_for_call_summary"
+}

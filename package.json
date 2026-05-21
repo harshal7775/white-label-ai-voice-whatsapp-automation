@@ -7,6 +7,7 @@
     "validate:mock": "node scripts/validate-mock-payloads.js",
     "test:lead-to-call": "node scripts/run-mock-lead-to-call-test.js",
     "start:mock-webhook": "node server/mock-webhook-receiver.js",
-    "mock:exotel-call": "node integrations/exotel/exotel-call-adapter.js"
+    "mock:exotel-call": "node integrations/exotel/exotel-call-adapter.js",
+    "start:mock-call-status": "node server/mock-call-status-webhook.js"
   }
 }
