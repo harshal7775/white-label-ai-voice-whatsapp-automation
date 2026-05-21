@@ -1,0 +1,27 @@
+# Secrets and local runtime files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+id_rsa*
+credentials*
+secrets*
+
+# Python / Node / OS noise
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store
+Thumbs.db
+
+# Logs and local outputs
+logs/
+*.log
+tmp/
+dist/
+build/
+

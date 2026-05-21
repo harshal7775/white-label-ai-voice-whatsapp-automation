@@ -1,0 +1,15 @@
+{
+  "agent_id": "{{elevenlabs_agent_id}}",
+  "voice_id": "{{voice_id}}",
+  "language_behavior": "hindi_english_hinglish_adaptive",
+  "background_sound": "disabled",
+  "turn_detection": {
+    "turn_eagerness": "eager",
+    "speculative_turn": true,
+    "turn_timeout_seconds": 1.0
+  },
+  "tts": {
+    "optimize_streaming_latency": 4
+  }
+}
+

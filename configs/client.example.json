@@ -1,0 +1,15 @@
+{
+  "client_id": "client_{{client_name}}",
+  "client_name": "{{client_name}}",
+  "service_name": "{{service_name}}",
+  "city": "{{city}}",
+  "phone": "{{phone}}",
+  "website": "{{website}}",
+  "whatsapp_link": "{{whatsapp_link}}",
+  "exotel_number": "{{exotel_number}}",
+  "elevenlabs_agent_id": "{{elevenlabs_agent_id}}",
+  "voice_id": "{{voice_id}}",
+  "bot2_enabled": false,
+  "handoff_required_for_hot_leads": true
+}
+

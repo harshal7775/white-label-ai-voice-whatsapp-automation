@@ -1,0 +1,11 @@
+{
+  "agency_id": "agency_{{agency_name}}",
+  "agency_name": "{{agency_name}}",
+  "support_phone": "{{phone}}",
+  "website": "{{website}}",
+  "default_language_mode": "hinglish_adaptive",
+  "crm_provider": "ghl",
+  "ghl_location_id": "{{ghl_location_id}}",
+  "wabb_sender": "{{wabb_sender}}"
+}
+

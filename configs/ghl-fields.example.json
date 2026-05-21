@@ -1,0 +1,30 @@
+{
+  "location_id": "{{ghl_location_id}}",
+  "contact_fields": [
+    "agency_id",
+    "client_id",
+    "business_name",
+    "city_or_region",
+    "service_interest",
+    "language_preference",
+    "do_not_contact"
+  ],
+  "opportunity_fields": [
+    "call_disposition",
+    "next_action",
+    "bot1_summary",
+    "hot_lead",
+    "human_handoff_required",
+    "callback_datetime"
+  ],
+  "pipeline_stages": [
+    "New Lead",
+    "Called",
+    "Qualified",
+    "Hot Lead",
+    "Callback/Demo Booked",
+    "No Answer / Retry",
+    "DNC"
+  ]
+}
+

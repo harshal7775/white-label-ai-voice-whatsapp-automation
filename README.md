@@ -1,0 +1,46 @@
+# White-Label AI Voice + WhatsApp Automation
+
+White-label foundation for agencies that want to call ad leads quickly, qualify them with an AI voice agent, follow up on WhatsApp, and push structured outcomes into GoHighLevel.
+
+This repo is intentionally config-first. One agency can onboard multiple clients by changing configuration and prompt placeholders, not by rewriting product logic.
+
+## Architecture
+
+Ads lead -> Voice Bot 1 call -> qualification -> WABB WhatsApp follow-up -> GHL pipeline -> human callback/demo booking.
+
+Primary placeholders:
+
+`{{agency_name}}`, `{{client_name}}`, `{{service_name}}`, `{{city}}`, `{{phone}}`, `{{website}}`, `{{whatsapp_link}}`, `{{ghl_location_id}}`, `{{wabb_sender}}`, `{{exotel_number}}`, `{{elevenlabs_agent_id}}`
+
+## Current Testing Status
+
+- AWS EC2 bridge exists for Exotel + ElevenLabs testing.
+- Exotel trial number and flow were configured during testing.
+- ElevenLabs live agent exists, plus a duplicate test agent was used for latency tests.
+- Live call debugging is paused because Exotel credits are `0` and KYC is pending.
+
+## Blocked Items
+
+Blocked until Exotel KYC/credits:
+- Reliable live call testing
+- Production calling
+- Final latency/audio validation on real calls
+
+Blocked until GHL subscription/access:
+- Live CRM contact creation
+- Opportunity pipeline updates
+- Calendar booking sync
+- Owner assignment workflows
+
+Blocked until WABB/Meta access:
+- WhatsApp sender setup
+- Template approval
+- Message delivery/read webhooks
+- Real WhatsApp automation
+
+## Safety Rules
+
+- Do not commit `.env`, API keys, PEM files, credentials, passwords, or private production values.
+- Keep all account-specific values configurable.
+- Do not hardcode AWS account, Exotel trial number, GHL IDs, WABB tokens, ElevenLabs keys, voice IDs, or agent IDs.
+

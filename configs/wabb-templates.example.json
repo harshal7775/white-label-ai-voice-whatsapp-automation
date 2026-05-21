@@ -1,0 +1,10 @@
+{
+  "sender": "{{wabb_sender}}",
+  "templates": {
+    "no_answer": "Hi {{name}}, this is {{agency_name}} regarding your {{service_name}} enquiry for {{client_name}}. We tried calling you. Reply here or call {{phone}}.",
+    "qualified_lead": "Hi {{name}}, thanks for speaking with us. Our team will help you with {{service_name}} in {{city}} shortly.",
+    "callback_booked": "Hi {{name}}, your callback/demo is noted for {{callback_datetime}}. Team {{agency_name}} will contact you on time.",
+    "dnc_acknowledgement": "Understood. We will not contact you again. Thank you."
+  }
+}
+
