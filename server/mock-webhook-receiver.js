@@ -3,6 +3,9 @@
 const http = require("http");
 const { findClientConfig } = require("../scripts/load-client-config");
 const { buildPayload } = require("../scripts/build-call-trigger-payload");
+const {
+  buildMockExotelResponse
+} = require("../integrations/exotel/exotel-call-adapter");
 
 const PORT = Number(process.env.MOCK_WEBHOOK_PORT || 3100);
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -48,6 +51,7 @@ function handleLeadCreated(payload) {
   const leadEvent = validateLeadPayload(payload);
   const { config } = findClientConfig(leadEvent.agency_id, leadEvent.client_id);
   const callTriggerPayload = buildPayload(leadEvent, config);
+  const exotelMockResponse = buildMockExotelResponse(callTriggerPayload);
 
   const response = {
     event: "mock_webhook_response",
@@ -58,7 +62,11 @@ function handleLeadCreated(payload) {
     no_live_call_triggered: true,
     call_trigger_delay_seconds: callTriggerPayload.call_trigger_delay_seconds,
     sla_status: callTriggerPayload.sla_status,
-    next_action: "mock_call_trigger_ready",
+    exotel_mock_call_triggered: exotelMockResponse.call_triggered,
+    provider: exotelMockResponse.provider,
+    provider_call_id: exotelMockResponse.provider_call_id,
+    next_action: exotelMockResponse.next_action,
+    exotel_response: exotelMockResponse,
     call_trigger_payload: callTriggerPayload
   };
 
@@ -68,7 +76,9 @@ function handleLeadCreated(payload) {
       `lead_id=${response.lead_id}`,
       `client_id=${response.client_id}`,
       `delay_seconds=${response.call_trigger_delay_seconds}`,
-      `sla_status=${response.sla_status}`
+      `sla_status=${response.sla_status}`,
+      `provider=${response.provider}`,
+      `next_action=${response.next_action}`
     ].join(" ")
   );
 

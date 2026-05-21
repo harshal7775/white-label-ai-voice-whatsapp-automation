@@ -1,8 +1,8 @@
 # Mock Webhook Receiver
 
-This local-only receiver prepares the future lead webhook entry point for ads, forms, or GHL. It validates the incoming lead, loads the matching client config, builds a Bot 1 call trigger payload, and tracks the 10-second lead-to-call SLA.
+This local-only receiver prepares the future lead webhook entry point for ads, forms, or GHL. It validates the incoming lead, loads the matching client config, builds a Bot 1 call trigger payload, calls the mock Exotel adapter internally, and tracks the 10-second lead-to-call SLA.
 
-It does not call Exotel, ElevenLabs, GHL, WABB, or any live service.
+It does not call live Exotel, ElevenLabs, GHL, WABB, or any external service.
 
 ## Endpoint
 
@@ -84,10 +84,15 @@ The response includes:
 - `call_trigger_ready`
 - `call_trigger_delay_seconds`
 - `sla_status`
+- `exotel_mock_call_triggered`
+- `provider`
+- `mode`
+- `provider_call_id`
 - `next_action`
+- `exotel_response`
 - `call_trigger_payload`
 
-`next_action` remains `mock_call_trigger_ready` until live Exotel triggering is explicitly approved.
+`next_action` is `wait_for_call_status` after the internal mock Exotel adapter accepts the call trigger payload.
 
 ## Logging
 
@@ -97,5 +102,7 @@ The server logs only non-sensitive routing data:
 - `client_id`
 - `delay_seconds`
 - `sla_status`
+- `provider`
+- `next_action`
 
 It must not log API keys, tokens, passwords, PEM files, or private credentials.
