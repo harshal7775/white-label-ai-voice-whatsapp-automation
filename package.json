@@ -4,7 +4,7 @@
   "private": true,
   "description": "White-label AI voice, WhatsApp, and GHL automation foundation.",
   "scripts": {
-    "validate:mock": "node scripts/validate-mock-payloads.js"
+    "validate:mock": "node scripts/validate-mock-payloads.js",
+    "test:lead-to-call": "node scripts/run-mock-lead-to-call-test.js"
   }
 }
-

@@ -1,0 +1,71 @@
+{
+  "event": "mock_lead_to_call_test_run",
+  "mode": "mock",
+  "no_live_call_triggered": true,
+  "lead": {
+    "event": "lead_created",
+    "mode": "mock",
+    "agency_id": "{{agency_id}}",
+    "agency_name": "{{agency_name}}",
+    "client_id": "{{client_id}}",
+    "client_name": "{{client_name}}",
+    "lead_id": "{{lead_id}}",
+    "lead_received_at": "2026-05-21T18:21:37.840Z",
+    "lead": {
+      "name": "{{lead_name}}",
+      "phone": "{{phone}}",
+      "email": "{{email}}",
+      "city": "{{city}}",
+      "service_interest": "{{service_name}}",
+      "source_channel": "{{source_channel}}",
+      "lead_source": "{{lead_source}}"
+    },
+    "campaign": {
+      "ad_platform": "{{ad_platform}}",
+      "campaign_id": "{{campaign_id}}",
+      "campaign_name": "{{campaign_name}}",
+      "lead_form_name": "{{lead_form_name}}"
+    },
+    "routing": {
+      "exotel_number": "{{exotel_number}}",
+      "elevenlabs_agent_id": "{{elevenlabs_agent_id}}",
+      "language_mode": "hindi_english_hinglish_adaptive"
+    },
+    "call_trigger": {
+      "call_triggered_at": "{{call_triggered_at}}",
+      "call_trigger_delay_seconds": 0,
+      "sla_status": "within_sla",
+      "retry_queued": false
+    }
+  },
+  "call_trigger_payload": {
+    "event": "bot1_call_trigger",
+    "mode": "mock",
+    "lead_id": "{{lead_id}}",
+    "agency_id": "{{agency_id}}",
+    "client_id": "{{client_id}}",
+    "caller_phone": "{{phone}}",
+    "client_brand_name": "{{client_name}}",
+    "bot_agent_id": "{{elevenlabs_agent_id}}",
+    "exotel_number": "{{exotel_number}}",
+    "language_preference": "hindi_english_hinglish_adaptive",
+    "lead_received_at": "2026-05-21T18:21:37.840Z",
+    "call_triggered_at": "2026-05-21T18:21:37.842Z",
+    "call_trigger_delay_seconds": 0.002,
+    "sla_status": "within_sla",
+    "source": {
+      "ad_platform": "{{ad_platform}}",
+      "campaign_id": "{{campaign_id}}",
+      "campaign_name": "{{campaign_name}}",
+      "lead_form_name": "{{lead_form_name}}",
+      "source_channel": "{{source_channel}}",
+      "lead_source": "{{lead_source}}"
+    }
+  },
+  "result": {
+    "lead_id": "{{lead_id}}",
+    "client_id": "{{client_id}}",
+    "delay_seconds": 0.002,
+    "sla_status": "met"
+  }
+}
