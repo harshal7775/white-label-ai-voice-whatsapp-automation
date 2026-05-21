@@ -1,0 +1,48 @@
+{
+  "event": "call_completed",
+  "mode": "mock",
+  "agency_id": "{{agency_id}}",
+  "agency_name": "{{agency_name}}",
+  "client_id": "{{client_id}}",
+  "client_name": "{{client_name}}",
+  "lead_id": "{{lead_id}}",
+  "call": {
+    "call_sid": "{{call_sid}}",
+    "exotel_number": "{{exotel_number}}",
+    "elevenlabs_agent_id": "{{elevenlabs_agent_id}}",
+    "started_at": "{{call_started_at}}",
+    "ended_at": "{{call_ended_at}}",
+    "duration_seconds": 210
+  },
+  "summary": {
+    "name": "{{lead_name}}",
+    "phone": "{{phone}}",
+    "email": "{{email}}",
+    "business_name": "{{business_name}}",
+    "business_type": "{{business_type}}",
+    "city_or_region": "{{city}}",
+    "target_market": "{{target_market}}",
+    "service_interest": "{{service_name}}",
+    "current_marketing_status": "{{current_marketing_status}}",
+    "current_lead_source": "{{current_lead_source}}",
+    "lead_handling_process": "{{lead_handling_process}}",
+    "pain_points": [
+      "Needs more qualified leads quickly",
+      "Wants immediate expert consultation"
+    ],
+    "monthly_lead_volume": "{{monthly_lead_volume}}",
+    "urgency": "immediate",
+    "decision_maker_status": "decision_maker",
+    "preferred_follow_up_channel": "whatsapp",
+    "booked_meeting_datetime": "",
+    "callback_datetime": "{{callback_datetime}}",
+    "language_preference": "{{language_preference}}",
+    "objections_raised": [],
+    "bot1_summary": "Hot lead with immediate requirement and decision-maker availability. Human callback required.",
+    "disposition": "hot_lead_detected",
+    "next_action": "human_callback",
+    "human_handoff_required": true,
+    "hot_lead": true,
+    "do_not_contact": false
+  }
+}

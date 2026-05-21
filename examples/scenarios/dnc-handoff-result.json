@@ -1,0 +1,71 @@
+{
+  "event": "call_summary_handoff_result",
+  "mode": "mock",
+  "no_live_ghl_call": true,
+  "no_live_wabb_call": true,
+  "lead_id": "{{lead_id}}",
+  "agency_id": "{{agency_id}}",
+  "client_id": "{{client_id}}",
+  "disposition": "do_not_contact",
+  "next_action": "mark_dnc",
+  "hot_lead": false,
+  "do_not_contact": true,
+  "whatsapp_action": "blocked_dnc",
+  "ghl_payload": {
+    "event": "ghl_contact_opportunity_update",
+    "mode": "mock",
+    "provider": "ghl",
+    "location_id": "{{ghl_location_id}}",
+    "agency_id": "{{agency_id}}",
+    "client_id": "{{client_id}}",
+    "lead_id": "{{lead_id}}",
+    "contact": {
+      "name": "{{lead_name}}",
+      "phone": "{{phone}}",
+      "email": "{{email}}",
+      "source": "{{current_lead_source}}",
+      "tags": [
+        "bot1_called",
+        "qualified_lead",
+        "do_not_contact"
+      ],
+      "custom_fields": {
+        "agency_name": "{{agency_name}}",
+        "client_name": "{{client_name}}",
+        "business_name": "{{business_name}}",
+        "business_type": "{{business_type}}",
+        "city_or_region": "{{city}}",
+        "service_interest": "{{service_name}}",
+        "current_marketing_status": "{{current_marketing_status}}",
+        "current_lead_source": "{{current_lead_source}}",
+        "lead_handling_process": "{{lead_handling_process}}",
+        "pain_points": [],
+        "monthly_lead_volume": "{{monthly_lead_volume}}",
+        "urgency": "{{urgency}}",
+        "decision_maker_status": "{{decision_maker_status}}",
+        "preferred_follow_up_channel": "none",
+        "booked_meeting_datetime": "",
+        "callback_datetime": "",
+        "language_preference": "{{language_preference}}",
+        "objections_raised": [
+          "Asked not to be contacted again"
+        ],
+        "bot1_summary": "Lead requested do-not-contact. No further follow-up should be sent.",
+        "do_not_contact": true
+      }
+    },
+    "opportunity": {
+      "pipeline_id": "{{ghl_pipeline_id}}",
+      "stage_id": "{{ghl_stage_dnc}}",
+      "owner_user_id": "{{ghl_owner_user_id}}",
+      "status": "closed",
+      "disposition": "do_not_contact",
+      "next_action": "mark_dnc",
+      "hot_lead": false,
+      "human_handoff_required": false,
+      "callback_datetime": "",
+      "booked_meeting_datetime": ""
+    }
+  },
+  "wabb_payload": null
+}
