@@ -21,7 +21,7 @@ Thumbs.db
 # Logs and local outputs
 logs/
 *.log
+outputs/
 tmp/
 dist/
 build/
-

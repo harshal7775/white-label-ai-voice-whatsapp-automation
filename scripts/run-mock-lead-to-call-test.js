@@ -6,7 +6,11 @@ const { ROOT, readJson, findClientConfig } = require("./load-client-config");
 const { buildPayload } = require("./build-call-trigger-payload");
 
 const inputPath = "examples/mock-lead-created.json";
-const outputPath = "examples/mock-lead-to-call-test-run.json";
+const outputDir = "outputs/mock-test-runs";
+
+function safeTimestamp(date = new Date()) {
+  return date.toISOString().replace(/\.\d{3}Z$/, "Z").replace(/:/g, "-");
+}
 
 function withRealTiming(leadEvent) {
   const receivedAt = new Date();
@@ -36,15 +40,19 @@ function main() {
     },
   };
 
-  fs.writeFileSync(
-    path.join(ROOT, outputPath),
-    `${JSON.stringify(result, null, 2)}\n`
+  const outputDirPath = path.join(ROOT, outputDir);
+  fs.mkdirSync(outputDirPath, { recursive: true });
+  const outputPath = path.join(
+    outputDirPath,
+    `lead-to-call-test-${safeTimestamp()}.json`
   );
+  fs.writeFileSync(outputPath, `${JSON.stringify(result, null, 2)}\n`);
 
   console.log(`lead_id: ${result.result.lead_id}`);
   console.log(`client_id: ${result.result.client_id}`);
   console.log(`delay_seconds: ${result.result.delay_seconds}`);
   console.log(`sla_status: ${result.result.sla_status}`);
+  console.log(`output_file: ${path.relative(ROOT, outputPath)}`);
 }
 
 if (require.main === module) {
@@ -55,4 +63,3 @@ if (require.main === module) {
     process.exit(1);
   }
 }
-

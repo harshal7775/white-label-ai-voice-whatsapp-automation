@@ -51,3 +51,11 @@ Build a Bot 1 call trigger payload from a mock lead and matching client config:
 ```bash
 node scripts/build-call-trigger-payload.js
 ```
+
+Run the local lead-to-call SLA test:
+
+```bash
+npm run test:lead-to-call
+```
+
+Generated local test outputs are written to ignored folder `outputs/mock-test-runs/`. Keep `examples/` for stable sample payloads only.

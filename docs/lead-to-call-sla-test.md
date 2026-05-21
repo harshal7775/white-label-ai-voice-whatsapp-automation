@@ -27,7 +27,14 @@ npm.cmd run test:lead-to-call
 7. Marks:
    - `sla_status=met` if delay is `<= 10`
    - `sla_status=breached` if delay is `> 10`
-8. Writes `examples/mock-lead-to-call-test-run.json`.
+8. Creates `outputs/mock-test-runs/` if missing.
+9. Writes a timestamped output file such as:
+
+```text
+outputs/mock-test-runs/lead-to-call-test-2026-05-21T18-30-00Z.json
+```
+
+Generated outputs are ignored by git. Keep `examples/` for stable sample payloads only.
 
 ## Expected Console Output
 
@@ -36,5 +43,5 @@ lead_id: {{lead_id}}
 client_id: {{client_id}}
 delay_seconds: 0
 sla_status: met
+output_file: outputs/mock-test-runs/lead-to-call-test-2026-05-21T18-30-00Z.json
 ```
-
