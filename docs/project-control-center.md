@@ -35,7 +35,7 @@ Purpose by folder:
 - `prompts/`: Bot 1 prompt templates, Hinglish language behavior, and call summary format.
 - `workflows/`: lead-to-call-to-WhatsApp-to-GHL workflow documents.
 
-The current Exotel-ElevenLabs bridge application code is not inside this repo. This repo currently contains docs, templates, example configs, workflow plans, and deployment notes.
+The sanitized Exotel-ElevenLabs bridge source is inside `bridge/exotel-elevenlabs-bridge/`. This repo also contains docs, templates, example configs, workflow plans, and local mock runners.
 
 ## 3. What Is Ready
 
@@ -49,6 +49,25 @@ The current Exotel-ElevenLabs bridge application code is not inside this repo. T
 - Production go-live checklist.
 - Client onboarding checklist.
 - Placeholder-based config approach.
+- Local mock lead-to-call, Exotel adapter, call-status, GHL/WABB handoff, scenario, retry, and end-to-end runners.
+
+## Local Mock Test Commands
+
+- `npm run validate:mock`: validates stable mock payload examples.
+- `npm run test:lead-to-call`: tests the 10-second mock lead-to-call SLA.
+- `npm run start:mock-webhook`: starts the local lead-created webhook receiver.
+- `npm run mock:exotel-call`: runs the mock Exotel call-trigger adapter.
+- `npm run start:mock-call-status`: starts the local mock Exotel call-status webhook.
+- `npm run run:summary-handoff`: generates GHL-ready and WABB-ready payloads from a Bot 1 call summary.
+- `npm run test:e2e-mock`: runs the full local mock flow from lead received to GHL/WABB handoff.
+- `npm run test:scenarios`: tests DNC and hot-lead scenario fixtures.
+- `npm run test:retry`: tests no-answer, busy, failed, and disconnected retry handling.
+
+Windows PowerShell/Codex note: if `npm` does not work, use `npm.cmd`, for example:
+
+```powershell
+npm.cmd run validate:mock
+```
 
 ## 4. What Is Blocked
 
@@ -192,4 +211,3 @@ When moving to official AWS:
 3. Prepare WABB sender/template requirements for approval.
 4. Prepare GHL custom fields and pipeline from `docs/ghl-integration-plan.md`.
 5. After Exotel credits are active, run one controlled live call and capture EC2 logs.
-

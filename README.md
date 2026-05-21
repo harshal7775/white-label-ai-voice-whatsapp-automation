@@ -44,6 +44,26 @@ Blocked until WABB/Meta access:
 - Keep all account-specific values configurable.
 - Do not hardcode AWS account, Exotel trial number, GHL IDs, WABB tokens, ElevenLabs keys, voice IDs, or agent IDs.
 
+## Local Mock Test Commands
+
+- `npm run validate:mock`: validates stable mock payload examples.
+- `npm run test:lead-to-call`: tests the 10-second mock lead-to-call SLA.
+- `npm run start:mock-webhook`: starts the local lead-created webhook receiver.
+- `npm run mock:exotel-call`: runs the mock Exotel call-trigger adapter.
+- `npm run start:mock-call-status`: starts the local mock Exotel call-status webhook.
+- `npm run run:summary-handoff`: generates GHL-ready and WABB-ready payloads from a Bot 1 call summary.
+- `npm run test:e2e-mock`: runs the full local mock flow from lead received to GHL/WABB handoff.
+- `npm run test:scenarios`: tests DNC and hot-lead scenario fixtures.
+- `npm run test:retry`: tests no-answer, busy, failed, and disconnected retry handling.
+
+Windows PowerShell/Codex note: if `npm` does not work, use `npm.cmd`, for example:
+
+```powershell
+npm.cmd run validate:mock
+```
+
+Generated local test outputs are written to ignored folder `outputs/mock-test-runs/`. Keep `examples/` for stable sample payloads only.
+
 ## Local Mock Tools
 
 Build a Bot 1 call trigger payload from a mock lead and matching client config:
@@ -51,24 +71,3 @@ Build a Bot 1 call trigger payload from a mock lead and matching client config:
 ```bash
 node scripts/build-call-trigger-payload.js
 ```
-
-Run the local lead-to-call SLA test:
-
-```bash
-npm run test:lead-to-call
-```
-
-Validate mock payloads:
-
-```bash
-npm run validate:mock
-```
-
-Windows PowerShell/Codex note: `npm` may run as `npm.cmd` in this environment. If the shell complains, use:
-
-```powershell
-npm.cmd run validate:mock
-npm.cmd run test:lead-to-call
-```
-
-Generated local test outputs are written to ignored folder `outputs/mock-test-runs/`. Keep `examples/` for stable sample payloads only.
