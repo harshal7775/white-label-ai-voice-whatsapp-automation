@@ -1,0 +1,30 @@
+{
+  "event": "lead_created",
+  "mode": "mock",
+  "agency_id": "{{agency_id}}",
+  "agency_name": "{{agency_name}}",
+  "client_id": "{{client_id}}",
+  "client_name": "{{client_name}}",
+  "lead_id": "{{lead_id}}",
+  "lead": {
+    "name": "{{lead_name}}",
+    "phone": "{{phone}}",
+    "email": "{{email}}",
+    "city": "{{city}}",
+    "service_interest": "{{service_name}}",
+    "source_channel": "{{source_channel}}",
+    "lead_source": "{{lead_source}}"
+  },
+  "campaign": {
+    "ad_platform": "{{ad_platform}}",
+    "campaign_id": "{{campaign_id}}",
+    "campaign_name": "{{campaign_name}}",
+    "lead_form_name": "{{lead_form_name}}"
+  },
+  "routing": {
+    "exotel_number": "{{exotel_number}}",
+    "elevenlabs_agent_id": "{{elevenlabs_agent_id}}",
+    "language_mode": "hindi_english_hinglish_adaptive"
+  }
+}
+

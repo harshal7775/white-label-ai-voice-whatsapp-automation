@@ -1,0 +1,43 @@
+{
+  "event": "ghl_contact_update",
+  "mode": "mock",
+  "provider": "ghl",
+  "location_id": "{{ghl_location_id}}",
+  "agency_id": "{{agency_id}}",
+  "client_id": "{{client_id}}",
+  "lead_id": "{{lead_id}}",
+  "contact": {
+    "name": "{{lead_name}}",
+    "phone": "{{phone}}",
+    "email": "{{email}}",
+    "source": "{{lead_source}}",
+    "tags": [
+      "bot1_called",
+      "marketing_lead",
+      "qualified_lead"
+    ],
+    "custom_fields": {
+      "agency_name": "{{agency_name}}",
+      "client_name": "{{client_name}}",
+      "business_name": "{{business_name}}",
+      "business_type": "{{business_type}}",
+      "city_or_region": "{{city}}",
+      "service_interest": "{{service_name}}",
+      "language_preference": "{{language_preference}}",
+      "bot1_summary": "{{bot1_summary}}",
+      "do_not_contact": false
+    }
+  },
+  "opportunity": {
+    "pipeline_id": "{{ghl_pipeline_id}}",
+    "stage_id": "{{ghl_stage_qualified}}",
+    "owner_user_id": "{{ghl_owner_user_id}}",
+    "status": "open",
+    "disposition": "interested",
+    "next_action": "human_callback",
+    "hot_lead": false,
+    "human_handoff_required": true,
+    "callback_datetime": "{{callback_datetime}}"
+  }
+}
+

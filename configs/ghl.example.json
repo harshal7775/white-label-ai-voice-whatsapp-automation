@@ -1,0 +1,24 @@
+{
+  "provider": "ghl",
+  "mode": "mock",
+  "location_id": "{{ghl_location_id}}",
+  "pipeline_id": "{{ghl_pipeline_id}}",
+  "calendar_id": "{{ghl_calendar_id}}",
+  "owner_user_id": "{{ghl_owner_user_id}}",
+  "stages": {
+    "new_lead": "{{ghl_stage_new_lead}}",
+    "called": "{{ghl_stage_called}}",
+    "qualified": "{{ghl_stage_qualified}}",
+    "hot_lead": "{{ghl_stage_hot_lead}}",
+    "callback_booked": "{{ghl_stage_callback_booked}}",
+    "follow_up_required": "{{ghl_stage_follow_up_required}}",
+    "no_answer_retry": "{{ghl_stage_no_answer_retry}}",
+    "not_interested": "{{ghl_stage_not_interested}}",
+    "dnc": "{{ghl_stage_dnc}}"
+  },
+  "webhooks": {
+    "contact_update_url": "{{ghl_contact_update_webhook_url}}",
+    "opportunity_update_url": "{{ghl_opportunity_update_webhook_url}}"
+  }
+}
+

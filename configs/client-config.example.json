@@ -1,0 +1,32 @@
+{
+  "agency_id": "{{agency_id}}",
+  "agency_name": "{{agency_name}}",
+  "client_id": "{{client_id}}",
+  "client_name": "{{client_name}}",
+  "service_name": "{{service_name}}",
+  "city": "{{city}}",
+  "phone": "{{phone}}",
+  "website": "{{website}}",
+  "whatsapp_link": "{{whatsapp_link}}",
+  "exotel": {
+    "number": "{{exotel_number}}",
+    "flow_id": "{{exotel_flow_id}}",
+    "voicebot_url": "{{exotel_voicebot_url}}"
+  },
+  "elevenlabs": {
+    "agent_id": "{{elevenlabs_agent_id}}",
+    "voice_id": "{{voice_id}}",
+    "language_mode": "hindi_english_hinglish_adaptive"
+  },
+  "crm": {
+    "provider": "ghl",
+    "mode": "mock",
+    "location_id": "{{ghl_location_id}}"
+  },
+  "whatsapp": {
+    "provider": "wabb",
+    "mode": "mock",
+    "sender": "{{wabb_sender}}"
+  }
+}
+

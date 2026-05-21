@@ -1,0 +1,29 @@
+{
+  "event": "wabb_whatsapp_trigger",
+  "mode": "mock",
+  "provider": "wabb",
+  "agency_id": "{{agency_id}}",
+  "client_id": "{{client_id}}",
+  "lead_id": "{{lead_id}}",
+  "sender": "{{wabb_sender}}",
+  "recipient": "{{phone}}",
+  "template_key": "qualified_lead",
+  "template_id": "{{wabb_template_qualified_lead}}",
+  "language": "{{language_preference}}",
+  "variables": {
+    "name": "{{lead_name}}",
+    "agency_name": "{{agency_name}}",
+    "client_name": "{{client_name}}",
+    "service_name": "{{service_name}}",
+    "city": "{{city}}",
+    "phone": "{{phone}}",
+    "website": "{{website}}",
+    "whatsapp_link": "{{whatsapp_link}}",
+    "callback_datetime": "{{callback_datetime}}"
+  },
+  "compliance": {
+    "do_not_contact": false,
+    "requires_opt_in": true
+  }
+}
+

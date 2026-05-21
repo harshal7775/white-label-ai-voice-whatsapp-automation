@@ -1,0 +1,18 @@
+{
+  "provider": "wabb",
+  "mode": "mock",
+  "sender": "{{wabb_sender}}",
+  "api_base_url": "{{wabb_api_base_url}}",
+  "templates": {
+    "no_answer": "{{wabb_template_no_answer}}",
+    "qualified_lead": "{{wabb_template_qualified_lead}}",
+    "callback_booked": "{{wabb_template_callback_booked}}",
+    "hot_lead": "{{wabb_template_hot_lead}}",
+    "dnc_acknowledgement": "{{wabb_template_dnc_acknowledgement}}"
+  },
+  "webhooks": {
+    "incoming_reply_url": "{{wabb_incoming_reply_webhook_url}}",
+    "delivery_status_url": "{{wabb_delivery_status_webhook_url}}"
+  }
+}
+
