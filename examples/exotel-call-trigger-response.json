@@ -1,0 +1,12 @@
+{
+  "provider": "exotel",
+  "mode": "mock",
+  "call_triggered": true,
+  "no_live_call_triggered": true,
+  "provider_call_id": "{{exotel_call_sid}}",
+  "lead_id": "{{lead_id}}",
+  "client_id": "{{client_id}}",
+  "caller_phone_masked": "{{phone_masked}}",
+  "sla_status": "within_sla",
+  "next_action": "wait_for_call_status"
+}

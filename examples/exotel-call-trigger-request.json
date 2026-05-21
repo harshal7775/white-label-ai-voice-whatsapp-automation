@@ -1,0 +1,16 @@
+{
+  "event": "bot1_call_trigger",
+  "mode": "mock",
+  "lead_id": "{{lead_id}}",
+  "agency_id": "{{agency_id}}",
+  "client_id": "{{client_id}}",
+  "caller_phone": "{{phone}}",
+  "client_brand_name": "{{client_name}}",
+  "bot_agent_id": "{{elevenlabs_agent_id}}",
+  "exotel_number": "{{exotel_number}}",
+  "language_preference": "hindi_english_hinglish_adaptive",
+  "lead_received_at": "{{lead_received_at}}",
+  "call_triggered_at": "{{call_triggered_at}}",
+  "call_trigger_delay_seconds": 0,
+  "sla_status": "within_sla"
+}

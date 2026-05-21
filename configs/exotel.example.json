@@ -1,0 +1,22 @@
+{
+  "provider": "exotel",
+  "mode": "mock",
+  "env": {
+    "EXOTEL_SID": "{{EXOTEL_SID}}",
+    "EXOTEL_API_KEY": "{{EXOTEL_API_KEY}}",
+    "EXOTEL_API_TOKEN": "{{EXOTEL_API_TOKEN}}",
+    "EXOTEL_CALLER_ID": "{{EXOTEL_CALLER_ID}}",
+    "EXOTEL_SUBDOMAIN": "{{EXOTEL_SUBDOMAIN}}"
+  },
+  "calling": {
+    "caller_id": "{{exotel_number}}",
+    "flow_id": "{{exotel_flow_id}}",
+    "voicebot_url": "{{exotel_voicebot_url}}",
+    "status_callback_url": "{{exotel_status_callback_url}}"
+  },
+  "safety": {
+    "live_calls_enabled": false,
+    "mask_phone_in_logs": true,
+    "require_explicit_approval_for_live_calls": true
+  }
+}
