@@ -7,6 +7,7 @@ const ROOT = path.resolve(__dirname, "..");
 
 const files = {
   lead: "examples/mock-lead-created.json",
+  trigger: "examples/bot1-call-trigger-payload.json",
   summary: "examples/bot1-call-summary.json",
   ghl: "examples/ghl-contact-update-payload.json",
   wabb: "examples/wabb-whatsapp-trigger-payload.json",
@@ -36,6 +37,15 @@ const validNextActions = new Set([
   "human_confirm_time",
   "no_action",
 ]);
+const secretPatterns = [
+  /sk-[A-Za-z0-9_-]{12,}/,
+  /AKIA[0-9A-Z]{16}/,
+  /AIza[0-9A-Za-z_-]{20,}/,
+  /ghp_[0-9A-Za-z_]{20,}/,
+  /github_pat_[0-9A-Za-z_]{20,}/,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+];
+const realAgentIdPattern = /^agent_[A-Za-z0-9]+$/;
 
 const errors = [];
 
@@ -78,6 +88,23 @@ function requireObject(label, obj, dottedPath) {
     errors.push(`${label}: "${dottedPath}" must be an object`);
   }
   return value;
+}
+
+function requirePlaceholder(label, obj, dottedPath) {
+  const value = requireField(label, obj, dottedPath);
+  if (typeof value === "string" && !(value.startsWith("{{") && value.endsWith("}}"))) {
+    errors.push(`${label}: "${dottedPath}" must stay as a placeholder`);
+  }
+  return value;
+}
+
+function scanForSecrets(label, obj) {
+  const serialized = JSON.stringify(obj);
+  for (const pattern of secretPatterns) {
+    if (pattern.test(serialized)) {
+      errors.push(`${label}: possible secret detected by pattern ${pattern}`);
+    }
+  }
 }
 
 function validateLeadPayload(lead) {
@@ -133,6 +160,41 @@ function validateCallSummary(summary) {
   }
 }
 
+function validateCallTriggerPayload(trigger) {
+  if (!trigger) return;
+
+  requireField("bot1-call-trigger-payload", trigger, "lead_id");
+  requireField("bot1-call-trigger-payload", trigger, "agency_id");
+  requireField("bot1-call-trigger-payload", trigger, "client_id");
+  requireField("bot1-call-trigger-payload", trigger, "caller_phone");
+  requireField("bot1-call-trigger-payload", trigger, "client_brand_name");
+  requirePlaceholder("bot1-call-trigger-payload", trigger, "bot_agent_id");
+  requirePlaceholder("bot1-call-trigger-payload", trigger, "exotel_number");
+  requireField("bot1-call-trigger-payload", trigger, "language_preference");
+  requireField("bot1-call-trigger-payload", trigger, "lead_received_at");
+  requireField("bot1-call-trigger-payload", trigger, "call_triggered_at");
+
+  const delay = requireField("bot1-call-trigger-payload", trigger, "call_trigger_delay_seconds");
+  const slaStatus = requireField("bot1-call-trigger-payload", trigger, "sla_status");
+
+  if (realAgentIdPattern.test(trigger.bot_agent_id || "")) {
+    errors.push("bot1-call-trigger-payload: bot_agent_id must not be a real agent ID");
+  }
+  if (typeof delay !== "number") {
+    errors.push("bot1-call-trigger-payload: call_trigger_delay_seconds must be a number");
+  }
+  if (!validSlaStatuses.has(slaStatus)) {
+    errors.push(`bot1-call-trigger-payload: invalid sla_status "${slaStatus}"`);
+  }
+  if (typeof delay === "number" && delay > 10 && slaStatus !== "breached") {
+    errors.push("bot1-call-trigger-payload: delay > 10 seconds must set sla_status=breached");
+  }
+  if (typeof delay === "number" && delay <= 10 && slaStatus === "breached") {
+    errors.push("bot1-call-trigger-payload: delay <= 10 seconds should not be marked breached");
+  }
+  scanForSecrets("bot1-call-trigger-payload", trigger);
+}
+
 function validateGhlPayload(ghl) {
   if (!ghl) return;
 
@@ -172,6 +234,7 @@ function validateWabbPayload(wabb) {
 const payloads = Object.fromEntries(Object.entries(files).map(([key, relPath]) => [key, readJson(key, relPath)]));
 
 validateLeadPayload(payloads.lead);
+validateCallTriggerPayload(payloads.trigger);
 validateCallSummary(payloads.summary);
 validateGhlPayload(payloads.ghl);
 validateWabbPayload(payloads.wabb);
@@ -184,4 +247,3 @@ if (errors.length) {
 
 console.log("Mock payload validation passed.");
 console.log(`Checked ${Object.keys(files).length} files.`);
-
