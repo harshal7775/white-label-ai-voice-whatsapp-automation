@@ -58,4 +58,17 @@ Run the local lead-to-call SLA test:
 npm run test:lead-to-call
 ```
 
+Validate mock payloads:
+
+```bash
+npm run validate:mock
+```
+
+Windows PowerShell/Codex note: `npm` may run as `npm.cmd` in this environment. If the shell complains, use:
+
+```powershell
+npm.cmd run validate:mock
+npm.cmd run test:lead-to-call
+```
+
 Generated local test outputs are written to ignored folder `outputs/mock-test-runs/`. Keep `examples/` for stable sample payloads only.
