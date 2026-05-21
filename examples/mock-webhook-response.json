@@ -1,0 +1,35 @@
+{
+  "event": "mock_webhook_response",
+  "mode": "mock",
+  "lead_id": "{{lead_id}}",
+  "client_id": "{{client_id}}",
+  "call_trigger_ready": true,
+  "no_live_call_triggered": true,
+  "call_trigger_delay_seconds": 0,
+  "sla_status": "within_sla",
+  "next_action": "mock_call_trigger_ready",
+  "call_trigger_payload": {
+    "event": "bot1_call_trigger",
+    "mode": "mock",
+    "lead_id": "{{lead_id}}",
+    "agency_id": "{{agency_id}}",
+    "client_id": "{{client_id}}",
+    "caller_phone": "{{phone}}",
+    "client_brand_name": "{{client_name}}",
+    "bot_agent_id": "{{elevenlabs_agent_id}}",
+    "exotel_number": "{{exotel_number}}",
+    "language_preference": "hindi_english_hinglish_adaptive",
+    "lead_received_at": "{{lead_received_at}}",
+    "call_triggered_at": "{{call_triggered_at}}",
+    "call_trigger_delay_seconds": 0,
+    "sla_status": "within_sla",
+    "source": {
+      "ad_platform": "{{ad_platform}}",
+      "campaign_id": "{{campaign_id}}",
+      "campaign_name": "{{campaign_name}}",
+      "lead_form_name": "{{lead_form_name}}",
+      "source_channel": "{{source_channel}}",
+      "lead_source": "{{lead_source}}"
+    }
+  }
+}
