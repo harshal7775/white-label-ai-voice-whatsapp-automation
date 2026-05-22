@@ -4,6 +4,8 @@ White-label foundation for agencies that want to call ad leads quickly, qualify 
 
 This repo is intentionally config-first. One agency can onboard multiple clients by changing configuration and prompt placeholders, not by rewriting product logic.
 
+Start here for handoff/context: `docs/setup-handoff-index.md`
+
 ## Architecture
 
 Ads lead -> Voice Bot 1 call -> qualification -> WABB WhatsApp follow-up -> GHL pipeline -> human callback/demo booking.
