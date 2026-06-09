@@ -1,0 +1,1209 @@
+import re
+from copy import deepcopy
+from typing import Any, Dict, List
+
+
+REQUIRED_BEFORE_CALLBACK = [
+    "business_category",
+    "current_lead_process",
+    "pain_points",
+    "service_interest",
+]
+
+FLOW = [
+    "confirm_enquiry",
+    "business_category",
+    "city_or_area",
+    "current_lead_process",
+    "pain_point",
+    "service_interest",
+    "urgency_timeline",
+    "decision_maker",
+    "callback_or_demo",
+    "call_summary",
+    "completed",
+]
+
+FIELD_BY_STATE = {
+    "business_category": "business_category",
+    "city_or_area": "city_or_area",
+    "current_lead_process": "current_lead_process",
+    "pain_point": "pain_points",
+    "service_interest": "service_interest",
+    "urgency_timeline": "urgency_timeline",
+    "decision_maker": "decision_maker_status",
+    "callback_or_demo": "callback_time",
+}
+
+QUESTIONS = {
+    "confirm_enquiry": "Hello, Your Local Online team se bol raha hoon. Marketing enquiry ke regarding call kiya tha. 2 minute hain?",
+    "business_category": "Aapka business kis field mein hai?",
+    "city_or_area": "Aapka business kis city mein hai?",
+    "current_lead_process": "Abhi leads aapko kahan se mil rahi hain?",
+    "pain_point": "Aapka main challenge leads ka hai, follow-up ka hai, ya dono?",
+    "service_interest": "Aapko ads chahiye, automation chahiye, ya dono?",
+    "urgency_timeline": "Aap kab tak start karna chahte hain?",
+    "decision_maker": "Final decision aap hi lete hain?",
+    "callback_or_demo": "Team aapse kab connect kare toh sahi rahega?",
+    "call_summary": "Theek hai. Hamari team aap se connect karegi. Thank you.",
+    "completed": "Thank you.",
+}
+
+REPEAT_QUESTIONS = {
+    "business_category": "Aapka business kis field mein hai?",
+    "city_or_area": "Aapka business kis city mein hai?",
+    "current_lead_process": "Abhi leads aapko kahan se mil rahi hain?",
+    "pain_point": "Aapka main challenge leads ka hai, follow-up ka hai, ya dono?",
+    "service_interest": "Aapko ads chahiye, automation chahiye, ya dono?",
+    "urgency_timeline": "Aap kab tak start karna chahte hain?",
+    "decision_maker": "Final decision aap hi lete hain?",
+    "callback_or_demo": "Team aapse kab connect kare toh sahi rahega?",
+}
+
+ACKNOWLEDGEMENTS = [
+    "Achha.",
+    "Samajh gaya.",
+    "Bilkul.",
+    "Okay.",
+    "Got it.",
+    "Makes sense.",
+    "Accha accha.",
+]
+
+UNCLEAR_ACKS = {
+    "haan",
+    "ha",
+    "han",
+    "ji",
+    "yes",
+    "ok",
+    "okay",
+    "theek hai",
+    "thik hai",
+    "hmm",
+}
+
+CONFUSION_UTTERANCES = {
+    "kya",
+    "kya?",
+    "what",
+    "what?",
+    "hello",
+    "hello?",
+    "hello kya bol rahe ho",
+    "haan?",
+    "haan bolo",
+    "haan boliye",
+    "ji boliye",
+    "bolo",
+    "boliye",
+    "yeah hello",
+    "ji?",
+    "sorry",
+    "repeat",
+    "dobara",
+    "ek baar fir",
+    "ek baar phir",
+    "clear nahi",
+    "samjha nahi",
+    "samajh nahi",
+    "kya bol rahe ho",
+    "kya bol rahe ho aap",
+    "kya bol raha hai",
+    "kya bol rahe hai",
+}
+
+
+def empty_fields() -> Dict[str, Any]:
+    return {
+        "enquiry_confirmed": False,
+        "business_category": "",
+        "city_or_area": "",
+        "current_lead_process": "",
+        "pain_points": [],
+        "pain_point_status": "",
+        "service_interest": [],
+        "urgency_timeline": "",
+        "decision_maker_status": "",
+        "callback_time": "",
+        "early_callback_time": "",
+        "busy_callback_requested": False,
+        "disposition": "",
+        "conversation_completed": False,
+        "lead_language": "hinglish",
+    }
+
+
+def sanitize_user_text(text: str) -> str:
+    cleaned = str(text or "").strip()
+    cleaned = cleaned.replace("\\\"", "\"").replace("\\'", "'")
+    while len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in {'"', "'"}:
+        cleaned = cleaned[1:-1].strip()
+    return cleaned
+
+
+def normalize(text: str) -> str:
+    value = sanitize_user_text(text).lower()
+    substitutions = [
+        (r"\u092a\u0941\u0923\u0947", "pune"),
+        (r"\bpoona\b", "pune"),
+        (r"\u0930\u093e\u0902\u091a\u0940", "ranchi"),
+        (r"\u092e\u0941\u0902\u092c\u0908", "mumbai"),
+        (r"\u0926\u093f\u0932\u094d\u0932\u0940", "delhi"),
+        (r"\u092c\u0948\u0902\u0917\u0932\u094b\u093er", "bangalore"),
+        (r"\u092a\u091f\u0928\u093e", "patna"),
+        (r"\u0915\u094b\u0932\u0915\u093e\u0924\u093e", "kolkata"),
+        (r"\u091c\u092f\u092a\u0941\u093e", "jaipur"),
+        (r"\u0932\u0916\u0928\u090a", "lucknow"),
+        (r"\u0928\u093e\u0917\u092a\u0941\u093e", "nagpur"),
+        (r"\u0926\u094b\u0928\u094b\u0902", "dono"),
+        (r"\u0926\u094b\u0928\u094b", "dono"),
+        (r"\u091c\u0940\s+\u0939\u093e\u0901", "ji haan"),
+        (r"\u091c\u0940\s+\u0939\u093e\u0902", "ji haan"),
+        (r"\u0939\u093e\u0901", "haan"),
+        (r"\u0939\u093e\u0902", "haan"),
+        (r"\u0928\u093e\u0939\u0940\u0902", "nahi"),
+        (r"\u0928\u093e\u0939\u0940", "nahi"),
+        (r"\u0916\u0941\u0926", "khud"),
+        (r"\u0915\u0932", "kal"),
+        (r"\binter\s*design\b", "interior"),
+        (r"\binterior designing\b", "interior"),
+        (r"\binterior design\b", "interior"),
+        (r"\bfollowup\b", "follow-up"),
+        (r"\bfollow up\b", "follow-up"),
+        (r"\badvertisement\b", "ads"),
+        (r"\badvertising\b", "ads"),
+        (r"\bmeta ads\b", "ads"),
+    ]
+    for pattern, replacement in substitutions:
+        value = re.sub(pattern, replacement, value)
+    return value.strip()
+
+
+def includes_any(text: str, terms: List[str]) -> bool:
+    return any(term in text for term in terms)
+
+
+def is_ack_only(text: str) -> bool:
+    value = re.sub(r"[.,!?]", "", normalize(text)).strip()
+    return value in UNCLEAR_ACKS
+
+
+def compact_text(text: str) -> str:
+    value = normalize(text)
+    value = re.sub(r"[.,!?;:\-â€“â€”]+", " ", value)
+    value = re.sub(r"\s+", " ", value).strip()
+    return value
+
+
+def is_non_answer_noise(text: str) -> bool:
+    raw = sanitize_user_text(text)
+    value = compact_text(raw)
+    if not value:
+        return True
+    if value in CONFUSION_UTTERANCES or value in UNCLEAR_ACKS:
+        return True
+    if includes_any(
+        value,
+        [
+            "this call will be recorded",
+            "call will be recorded",
+            "recorded",
+            "can you hear me",
+            "are you there",
+            "kya bol rahe",
+            "kya bol raha",
+            "repeat karo",
+            "dobara bolo",
+        ],
+    ):
+        return True
+    if re.search(r"[\u092c]\u094b\u0932[\u094b\u093f\u092f\u0947]*", raw) and (
+        "haan" in value or "hello" in value or len(value) <= 18
+    ):
+        return True
+    if re.search(r"[\u0915]\u094d?[\u092f]\u093e\s+[\u092c]\u094b\u0932", raw):
+        return True
+    return False
+
+
+def meaningful_text(text: str) -> bool:
+    value = compact_text(text)
+    return len(value) >= 3 and not is_ack_only(value) and not is_non_answer_noise(text)
+
+
+def is_confusion_only(text: str, current_state: str) -> bool:
+    if current_state == "confirm_enquiry":
+        return False
+    value = compact_text(text)
+    if current_state == "decision_maker":
+        norm = normalize(text)
+        if includes_any(
+            norm,
+            [
+                "yes", "haan", "han", "ha", "ji", "right", "main", "mai", "owner",
+                "partner", "final", "decide", "tell", "nahi", "nahin", "no", "not me",
+                "ok", "okay", "theek hai", "thik hai", "correct"
+            ]
+        ):
+            return False
+    if re.search(r"[\u0915][\u094d]?[\u092f][\u093e]", str(text or "")):
+        return True
+    return value in CONFUSION_UTTERANCES or is_non_answer_noise(text)
+
+
+def detect_language(text: str) -> str:
+    if re.search(r"[\u0900-\u097f]", str(text or "")):
+        return "hindi"
+    value = normalize(text)
+    if includes_any(value, ["hai", "haan", "nahi", "chahiye", "kaise", "karna"]):
+        return "hinglish"
+    return "english"
+
+
+def is_busy_lead(text: str) -> bool:
+    value = compact_text(text)
+    return includes_any(
+        value,
+        [
+            "busy hoon",
+            "busy hun",
+            "meeting mein hoon",
+            "meeting me hoon",
+            "abhi baat nahi kar sakta",
+            "abhi baat nahi kar sakti",
+            "abhi baat nahi ho payegi",
+            "call later",
+            "later call",
+        ],
+    )
+
+
+def is_not_interested(text: str) -> bool:
+    value = compact_text(text)
+    return includes_any(
+        value,
+        [
+            "interest nahi hai",
+            "interested nahi hoon",
+            "not interested",
+            "requirement nahi hai",
+            "requirement nhi hai",
+            "no requirement",
+            "zarurat nahi hai",
+            "need nahi hai",
+        ],
+    )
+
+
+def is_budget_services_question(text: str) -> bool:
+    value = compact_text(text)
+    budget_terms = [
+        "budget kya hoga",
+        "budget kya hoga?",
+        "pricing batao",
+        "price kya hoga",
+        "kitna charge",
+        "cost kya",
+    ]
+    service_terms = [
+        "kya services dete ho",
+        "services kya hai",
+        "kya service dete ho",
+        "what services",
+        "services batao",
+    ]
+    return "?" in sanitize_user_text(text) or includes_any(value, budget_terms + service_terms)
+
+
+def budget_services_reply() -> str:
+    return (
+        "Hum ads, automation aur lead follow-up systems mein help karte hain. "
+        "Pricing aapke business need ke hisaab se hoti hai."
+    )
+
+
+def should_block_fallback_capture(text: str) -> bool:
+    return is_busy_lead(text) or is_not_interested(text) or is_budget_services_question(text)
+
+
+def detect_business_category(text: str) -> str:
+    value = normalize(text)
+    categories = [
+        "interior",
+        "decor",
+        "salon",
+        "clinic",
+        "restaurant",
+        "real estate",
+        "education",
+        "coaching",
+        "gym",
+        "jewellery",
+        "fashion",
+        "travel",
+        "hotel",
+        "agency",
+        "designing",
+        "designer",
+        "architect",
+        "architecture",
+        "furniture",
+        "shop",
+        "store",
+    ]
+    for category in categories:
+        if category in value:
+            return category
+    return ""
+
+
+def word_count(text: str) -> int:
+    return len([word for word in compact_text(text).split() if word])
+
+
+def is_weak_business_fallback(text: str) -> bool:
+    value = compact_text(text)
+    if not value:
+        return True
+    if is_non_answer_noise(text):
+        return True
+    if len(value) < 4:
+        return True
+    if "business" in value and word_count(value) <= 3:
+        return True
+    if includes_any(value, ["mera business", "my business", "business hai"]):
+        return True
+    if includes_any(value, ["uh", "umm", "à¤…", "à¤†"]) and word_count(value) <= 4:
+        return True
+    return False
+
+
+def is_plausible_city_fallback(text: str) -> bool:
+    value = compact_text(text)
+    if not meaningful_text(text):
+        return False
+    if word_count(value) > 5:
+        return False
+    if includes_any(
+        value,
+        [
+            "business",
+            "interior",
+            "design",
+            "designing",
+            "designer",
+            "salon",
+            "clinic",
+            "restaurant",
+            "ads",
+            "lead",
+            "leads",
+            "follow-up",
+            "automation",
+            "problem",
+            "issue",
+            "chahiye",
+            "decision",
+            "ma'am",
+            "mam",
+        ],
+    ):
+        return False
+    return True
+
+
+def is_plausible_timeline_fallback(text: str) -> bool:
+    value = compact_text(text)
+    if not meaningful_text(text):
+        return False
+    if includes_any(
+        value,
+        [
+            "ads",
+            "automation",
+            "follow-up",
+            "lead",
+            "leads",
+            "chahiye",
+            "problem",
+            "issue",
+            "decision",
+            "team",
+        ],
+    ):
+        return False
+    return includes_any(
+        value,
+        [
+            "today",
+            "kal",
+            "tomorrow",
+            "week",
+            "din",
+            "month",
+            "mahine",
+            "jaldi",
+            "urgent",
+            "abhi",
+            "baad",
+            "start",
+        ],
+    )
+
+
+def detect_city(text: str) -> str:
+    value = normalize(text)
+    cities = {
+        "ranchi": "Ranchi",
+        "pune": "Pune",
+        "mumbai": "Mumbai",
+        "delhi": "Delhi",
+        "bangalore": "Bangalore",
+        "bengaluru": "Bengaluru",
+        "hyderabad": "Hyderabad",
+        "patna": "Patna",
+        "kolkata": "Kolkata",
+        "jaipur": "Jaipur",
+        "lucknow": "Lucknow",
+        "nagpur": "Nagpur",
+    }
+    for city, normalized_city in cities.items():
+        if city in value:
+            return normalized_city
+    return ""
+
+
+def detect_lead_process(text: str, current_state: str) -> str:
+    value = normalize(text)
+    if current_state == "current_lead_process" and includes_any(
+        value, ["nahi", "none", "kuch nahi", "abhi nahi"]
+    ):
+        return "no_current_marketing"
+    if includes_any(
+        value,
+        [
+            "instagram",
+            "facebook",
+            "meta",
+            "google",
+            "ads",
+            "referral",
+            "walk",
+            "organic",
+            "website",
+            "whatsapp",
+            "telecaller",
+            "sales team",
+            "manual",
+            "manually",
+            "khud",
+            "follow-up",
+            "crm",
+        ],
+    ):
+        if includes_any(value, ["manual", "manually", "khud"]):
+            return "manual"
+        return sanitize_user_text(text)
+    return ""
+
+
+def detect_pain_points(text: str, current_state: str) -> List[str]:
+    value = normalize(text)
+    points: List[str] = []
+    explicit_pain = current_state == "pain_point" or includes_any(
+        value,
+        [
+            "problem",
+            "issue",
+            "main issue",
+            "dikkat",
+            "slow",
+            "kam",
+            "cold",
+            "quality",
+            "fake",
+            "convert",
+        ],
+    )
+    if not explicit_pain:
+        return points
+
+    lead_terms = ["lead", "leads", "enquiry", "enquiries", "inquiry"]
+    follow_terms = ["follow-up", "callback", "call back", "convert"]
+    both_terms = [
+        "both",
+        "dono",
+        "dono hi",
+        "dono mein",
+        "leads aur follow-up",
+        "leads and follow-up",
+    ]
+    has_lead = includes_any(value, lead_terms)
+    has_follow = includes_any(value, follow_terms)
+
+    if (has_lead and has_follow) or includes_any(value, ["leads and follow-up", "lead and follow up"]):
+        points.extend(["leads", "follow_up"])
+    elif current_state == "pain_point" and includes_any(value, both_terms):
+        points.extend(["leads", "follow_up"])
+    else:
+        if has_lead:
+            points.append("leads")
+        if has_follow:
+            points.append("follow_up")
+    if includes_any(value, ["slow", "late", "cold"]):
+        points.append("follow_up")
+    if includes_any(value, ["quality", "fake", "bad"]):
+        points.append("leads")
+    if includes_any(value, both_terms) and has_lead:
+        points.extend(["leads", "follow_up"])
+    return sorted(set(points))
+
+
+def detect_service_interest(text: str, current_state: str) -> List[str]:
+    value = normalize(text)
+    services: List[str] = []
+    explicit_need = current_state == "service_interest" or includes_any(
+        value, ["chahiye", "need", "help", "karwana", "start", "looking for"]
+    )
+    if explicit_need and includes_any(value, ["ads", "advertising", "meta", "google"]):
+        services.append("ads")
+    if explicit_need and includes_any(value, ["dono", "dono mein", "both"]):
+        services.extend(["ads", "automation"])
+    if explicit_need and includes_any(
+        value, ["lead generation", "more leads", "zyada leads", "leads"]
+    ):
+        services.append("lead_generation")
+    if explicit_need and includes_any(value, ["follow-up", "calling", "telecaller"]):
+        services.append("follow_up")
+    if "website" in value:
+        services.append("website")
+    if includes_any(value, ["social", "content", "reels", "post"]):
+        services.append("social_media_content")
+    if includes_any(value, ["automation", "crm", "ai calling"]):
+        services.append("automation")
+    return sorted(set(services))
+
+
+def detect_urgency(text: str, current_state: str) -> str:
+    value = normalize(text)
+    explicit_start = current_state == "urgency_timeline" or includes_any(
+        value,
+        [
+            "start",
+            "shuru",
+            "karna hai",
+            "urgent",
+            "jaldi",
+            "week",
+            "month",
+            "mahine",
+            "days",
+            "din",
+            "as soon as possible",
+        ],
+    )
+    if not explicit_start:
+        return ""
+    if includes_any(value, ["15 din", "15 days", "next 15 days", "within 15 days"]):
+        return "within_15_days"
+    if includes_any(
+        value,
+        [
+            "today",
+            "abhi",
+            "jaldi",
+            "urgent",
+            "this week",
+            "next week",
+            "agle week",
+            "week",
+            "kal",
+            "tomorrow",
+            "as soon as possible",
+        ],
+    ):
+        return "this_week"
+    if includes_any(value, ["next month", "agle mahine", "agle month"]):
+        return "later"
+    if includes_any(value, ["month", "mahine"]):
+        return "this_month"
+    if includes_any(value, ["later", "baad", "next month"]):
+        return "later"
+    return ""
+
+
+def detect_decision_maker(text: str, current_state: str) -> str:
+    value = normalize(text)
+    explicit_decision = current_state == "decision_maker" or includes_any(
+        value,
+        [
+            "decision",
+            "owner",
+            "partner",
+            "final",
+            "main leta",
+            "main hi",
+            "main bataunga",
+            "main hi bataunga",
+            "main decide",
+            "mai leta",
+            "mai hi",
+            "mai bataunga",
+            "mai hi bataunga",
+            "owner hoon",
+            "final main",
+            "i decide",
+            "i will tell",
+        ],
+    )
+    if not explicit_decision:
+        return ""
+    if includes_any(
+        value,
+        [
+            "nahi",
+            "nahin",
+            "no",
+            "not me",
+            "decision nahi",
+            "nahi leta",
+            "main nahi",
+            "mai nahi",
+            "boss",
+            "manager",
+            "partner se",
+            "owner se",
+        ],
+    ):
+        return "decision_maker_unavailable"
+    if includes_any(
+        value,
+        [
+            "yes",
+            "haan",
+            "han",
+            "ha",
+            "ji",
+            "ji haan",
+            "ji han",
+            "right",
+            "ok",
+            "okay",
+            "theek hai",
+            "thik hai",
+            "main",
+            "i am",
+            "i decide",
+            "owner",
+            "owner hoon",
+            "partner",
+            "final",
+            "leta hoon",
+            "main hi leta hoon",
+            "main leta hoon",
+            "main bataunga",
+            "main hi bataunga",
+            "mai hi",
+            "mai bataunga",
+            "mai hi bataunga",
+            "i will tell",
+        ],
+    ):
+        return "decision_maker"
+    return ""
+
+
+def detect_callback_time(text: str, current_state: str) -> str:
+    value = normalize(text)
+    if current_state == "callback_time":
+        current_state = "callback_or_demo"
+    if includes_any(value, ["start", "shuru"]) and not includes_any(
+        value, ["call", "callback", "call back"]
+    ):
+        return ""
+    if (
+        current_state != "callback_or_demo"
+        and not includes_any(value, ["call", "callback", "call back", "baje"])
+        and not re.search(r"\b([1-9]|1[0-2])(:[0-5][0-9])?\s*(am|pm)\b", value)
+    ):
+        return ""
+    if current_state == "callback_or_demo" and (
+        includes_any(
+            value,
+            [
+                "today",
+                "tomorrow",
+                "kal",
+                "morning",
+                "afternoon",
+                "evening",
+                "shaam",
+                "dopahar",
+                "raat",
+                "next week",
+                "this week",
+                "next month",
+                "monday",
+                "tuesday",
+                "wednesday",
+                "thursday",
+                "friday",
+                "saturday",
+                "sunday",
+                "somvar",
+                "mangalvar",
+                "budhvar",
+                "guruwar",
+                "shukrawar",
+                "shanivar",
+                "ravivar",
+                "after",
+                "baad",
+                "any time",
+                "anytime",
+            ],
+        )
+        or re.search(r"\b([1-9]|1[0-2])(:[0-5][0-9])?\s*(am|pm|baje)?\b", value)
+        or re.search(r"\b([1-9]|1[0-2])\s*(to|-)\s*([1-9]|1[0-2])\b", value)
+    ):
+        return sanitize_user_text(text)
+    if re.search(r"\b([1-9]|1[0-2])(:[0-5][0-9])?\s*(am|pm)?\b", value) and includes_any(
+        value,
+        ["kal", "tomorrow", "baje", "shaam", "morning", "afternoon", "evening", "dopahar"],
+    ):
+        return sanitize_user_text(text)
+    if includes_any(
+        value,
+        [
+            "call me",
+            "callback",
+            "call back",
+            "kal",
+            "shaam",
+            "evening",
+            "morning",
+            "tomorrow",
+            "afternoon",
+            "baje",
+            "dopahar",
+            "5",
+            "6",
+            "7",
+        ],
+    ):
+        return sanitize_user_text(text)
+    return ""
+
+
+def merge_fields(existing: Dict[str, Any], extracted: Dict[str, Any]) -> Dict[str, Any]:
+    merged = deepcopy(existing)
+    for key, value in extracted.items():
+        if isinstance(value, list):
+            merged[key] = sorted(set((merged.get(key) or []) + value))
+        elif value and not merged.get(key):
+            merged[key] = value
+    return merged
+
+
+def qualification_gate_complete(fields: Dict[str, Any]) -> bool:
+    for field in REQUIRED_BEFORE_CALLBACK:
+        value = fields.get(field)
+        if isinstance(value, list):
+            if not value:
+                return False
+        elif not value:
+            return False
+    return True
+
+
+def _as_list(value: Any) -> List[str]:
+    if isinstance(value, list):
+        return [str(item) for item in value if item]
+    if value:
+        return [str(value)]
+    return []
+
+
+def build_bot1_handoff(fields: Dict[str, Any], current_state: str = "") -> Dict[str, Any]:
+    gate_complete = qualification_gate_complete(fields)
+    callback_time = str(fields.get("callback_time") or "")
+    completed = current_state in {"call_summary", "completed"} or bool(
+        fields.get("conversation_completed")
+    )
+    call_outcome = ""
+    lead_temperature = ""
+    next_action = ""
+
+    if fields.get("disposition") == "not_interested":
+        call_outcome = "not_interested"
+        lead_temperature = "cold"
+        next_action = "close"
+    elif fields.get("busy_callback_requested") and callback_time:
+        call_outcome = "callback_requested"
+        lead_temperature = "warm"
+        next_action = "human_callback"
+    elif completed and callback_time:
+        call_outcome = "qualified_callback_scheduled"
+        lead_temperature = "warm"
+        next_action = "human_callback"
+    elif gate_complete:
+        call_outcome = "qualified_lead"
+        lead_temperature = "warm"
+        next_action = "continue_qualification"
+
+    return {
+        "source_bot": "bot1_lead_qualification",
+        "handoff_version": "v1",
+        "lead_profile": {
+            "business_category": str(fields.get("business_category") or ""),
+            "city": str(fields.get("city_or_area") or ""),
+            "lead_source": str(fields.get("current_lead_process") or ""),
+            "pain": _as_list(fields.get("pain_points")),
+            "service_interest": _as_list(fields.get("service_interest")),
+            "timeline": str(fields.get("urgency_timeline") or ""),
+            "decision_maker": str(fields.get("decision_maker_status") or ""),
+            "callback_time": callback_time,
+        },
+        "qualification": {
+            "call_outcome": call_outcome,
+            "lead_temperature": lead_temperature,
+            "next_action": next_action,
+        },
+        "bot2_ready": bool(gate_complete and completed),
+    }
+
+
+def earliest_missing_state(fields: Dict[str, Any]) -> str:
+    if fields.get("conversation_completed"):
+        return "completed"
+    if fields.get("disposition") == "not_interested":
+        return "completed"
+    if fields.get("busy_callback_requested"):
+        if fields.get("callback_time"):
+            return "call_summary"
+        return "callback_or_demo"
+    if not fields.get("enquiry_confirmed"):
+        return "confirm_enquiry"
+    for state in FLOW:
+        field = FIELD_BY_STATE.get(state)
+        if not field:
+            continue
+        if state == "callback_or_demo" and not qualification_gate_complete(fields):
+            continue
+        value = fields.get(field)
+        if isinstance(value, list):
+            if not value:
+                return state
+        elif not value:
+            return state
+    return "call_summary"
+
+
+def missing_required_field(fields: Dict[str, Any]) -> str:
+    for field in REQUIRED_BEFORE_CALLBACK:
+        value = fields.get(field)
+        if isinstance(value, list):
+            if not value:
+                return field
+        elif not value:
+            return field
+    return ""
+
+
+def service_interest_question(fields: Dict[str, Any]) -> str:
+    return QUESTIONS["service_interest"]
+
+
+def callback_question(fields: Dict[str, Any]) -> str:
+    return QUESTIONS["callback_or_demo"]
+
+
+def clean_city_for_reply(city: Any) -> str:
+    raw = sanitize_user_text(str(city or ""))
+    if not raw or is_non_answer_noise(raw):
+        return ""
+    detected = detect_city(raw)
+    if detected:
+        return detected
+    value = compact_text(raw)
+    if not value or word_count(value) > 3:
+        return ""
+    if includes_any(
+        value,
+        [
+            "business",
+            "lead",
+            "leads",
+            "follow-up",
+            "ads",
+            "automation",
+            "not sure",
+            "unclear",
+            "maybe",
+            "pata nahi",
+        ],
+    ):
+        return ""
+    if not re.fullmatch(r"[a-zA-Z][a-zA-Z ]{1,39}", raw):
+        return ""
+    return " ".join(part.capitalize() for part in raw.split())
+
+
+def question_for(state: str, fields: Dict[str, Any], _history: List[Dict[str, Any]]) -> str:
+    if state == "completed":
+        if fields.get("disposition") == "not_interested":
+            return "Theek hai, samajh gaya. Agar future mein requirement ho, to hamari team available hai. Thank you."
+        return QUESTIONS["completed"]
+    if state == "current_lead_process":
+        city = clean_city_for_reply(fields.get("city_or_area"))
+        question = f"{city}. Abhi leads aapko kahan se mil rahi hain?" if city else QUESTIONS["current_lead_process"]
+    elif state == "callback_or_demo":
+        question = callback_question(fields)
+    else:
+        question = service_interest_question(fields) if state == "service_interest" else QUESTIONS[state]
+    if fields.get("early_callback_time") and not qualification_gate_complete(fields):
+        return f"Theek hai. Pehle {question}"
+    return question
+
+
+def repeat_question_for(state: str, fields: Dict[str, Any], history: List[Dict[str, Any]]) -> str:
+    value = compact_text(history[-1]["text"]) if history else ""
+    if state == "business_category" and includes_any(
+        value, ["kya bol", "repeat", "dobara", "samajh nahi"]
+    ):
+        return REPEAT_QUESTIONS["business_category"]
+    if state == "current_lead_process" and fields.get("city_or_area"):
+        return QUESTIONS["current_lead_process"]
+    return REPEAT_QUESTIONS.get(state) or question_for(state, fields, history)
+
+
+def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
+    clean_text = sanitize_user_text(user_text)
+    extracted: Dict[str, Any] = {"lead_language": detect_language(clean_text)}
+    value = normalize(clean_text)
+
+    if is_busy_lead(clean_text):
+        extracted["busy_callback_requested"] = True
+
+    if is_not_interested(clean_text):
+        extracted["disposition"] = "not_interested"
+        extracted["conversation_completed"] = True
+
+    if current_state == "confirm_enquiry" or includes_any(
+        value, ["yes", "haan", "ji", "boliye", "bolo", "right", "ki thi"]
+    ):
+        extracted["enquiry_confirmed"] = True
+
+    callback_time = detect_callback_time(clean_text, current_state)
+    if callback_time and current_state != "callback_or_demo":
+        extracted["early_callback_time"] = callback_time
+
+    business = detect_business_category(clean_text)
+    if business:
+        extracted["business_category"] = business
+
+    city = detect_city(clean_text)
+    if city:
+        extracted["city_or_area"] = city
+
+    lead_process = detect_lead_process(clean_text, current_state)
+    if lead_process:
+        extracted["current_lead_process"] = lead_process
+
+    pain_points = detect_pain_points(clean_text, current_state)
+    if pain_points:
+        extracted["pain_points"] = pain_points
+        if "leads" in pain_points and "follow_up" in pain_points:
+            extracted["pain_point_status"] = "both"
+        elif "leads" in pain_points:
+            extracted["pain_point_status"] = "leads"
+        elif "follow_up" in pain_points:
+            extracted["pain_point_status"] = "follow_up"
+    elif current_state == "pain_point" and meaningful_text(clean_text):
+        extracted["pain_points"] = ["leads"]
+        extracted["pain_point_status"] = "best_effort"
+
+    service_interest = detect_service_interest(clean_text, current_state)
+    if service_interest:
+        extracted["service_interest"] = service_interest
+
+    urgency = detect_urgency(clean_text, current_state)
+    if urgency:
+        extracted["urgency_timeline"] = urgency
+
+    decision_maker = detect_decision_maker(clean_text, current_state)
+    if decision_maker:
+        extracted["decision_maker_status"] = decision_maker
+
+    if (
+        current_state == "business_category"
+        and not callback_time
+        and not extracted.get("business_category")
+        and meaningful_text(clean_text)
+        and not is_weak_business_fallback(clean_text)
+        and not should_block_fallback_capture(clean_text)
+    ):
+        extracted["business_category"] = clean_text
+    if (
+        current_state == "city_or_area"
+        and not callback_time
+        and not extracted.get("city_or_area")
+        and is_plausible_city_fallback(clean_text)
+        and not should_block_fallback_capture(clean_text)
+    ):
+        extracted["city_or_area"] = clean_text
+    if (
+        current_state == "current_lead_process"
+        and not callback_time
+        and not extracted.get("current_lead_process")
+        and meaningful_text(clean_text)
+        and not should_block_fallback_capture(clean_text)
+    ):
+        extracted["current_lead_process"] = clean_text
+    if (
+        current_state == "service_interest"
+        and not callback_time
+        and not extracted.get("service_interest")
+        and meaningful_text(clean_text)
+        and not should_block_fallback_capture(clean_text)
+    ):
+        extracted["service_interest"] = [clean_text]
+    if (
+        current_state == "urgency_timeline"
+        and not callback_time
+        and not extracted.get("urgency_timeline")
+        and is_plausible_timeline_fallback(clean_text)
+        and not should_block_fallback_capture(clean_text)
+    ):
+        extracted["urgency_timeline"] = clean_text
+
+    if (
+        current_state == "decision_maker"
+        and not extracted.get("decision_maker_status")
+        and not is_confusion_only(clean_text, current_state)
+    ):
+        if includes_any(normalize(clean_text), ["nahi", "nahin", "no", "not me", "partner se", "boss"]):
+            extracted["decision_maker_status"] = "decision_maker_unavailable"
+        else:
+            extracted["decision_maker_status"] = "decision_maker"
+
+    if (
+        current_state in {"callback_or_demo", "callback_time"}
+        and not extracted.get("callback_time")
+        and not is_confusion_only(clean_text, current_state)
+        and not should_block_fallback_capture(clean_text)
+    ):
+        extracted["callback_time"] = clean_text
+
+    if callback_time and (
+        current_state in {"callback_or_demo", "callback_time"}
+        or qualification_gate_complete(merge_fields(empty_fields(), extracted))
+    ):
+        extracted["callback_time"] = callback_time
+
+    return extracted
+
+
+class Bot1StateController:
+    def __init__(
+        self,
+        lead_id: str = "",
+        agency_id: str = "",
+        client_id: str = "",
+        conversation_id: str = "",
+    ):
+        self.lead_id = lead_id
+        self.agency_id = agency_id
+        self.client_id = client_id
+        self.conversation_id = conversation_id
+        self.fields = empty_fields()
+        self.current_state = "confirm_enquiry"
+        self.history: List[Dict[str, Any]] = []
+        self.exact_next_question = QUESTIONS["confirm_enquiry"]
+
+    def _build_response(self) -> Dict[str, Any]:
+        scheduling_allowed = qualification_gate_complete(self.fields)
+        conversation_completed = bool(self.fields.get("conversation_completed"))
+        should_end_call = conversation_completed or self.current_state in {
+            "call_summary",
+            "completed",
+        }
+        return {
+            "lead_id": self.lead_id,
+            "agency_id": self.agency_id,
+            "client_id": self.client_id,
+            "conversation_id": self.conversation_id,
+            "current_state": self.current_state,
+            "captured_fields": deepcopy(self.fields),
+            "missing_required_field": missing_required_field(self.fields),
+            "exact_next_question": self.exact_next_question,
+            "scheduling_allowed": scheduling_allowed,
+            "conversation_completed": conversation_completed,
+            "should_end_call": should_end_call,
+            "end_call": should_end_call,
+            "bot1_handoff": build_bot1_handoff(self.fields, self.current_state),
+            "history": deepcopy(self.history),
+        }
+
+    def response(self) -> Dict[str, Any]:
+        return self._build_response()
+
+    def advance(self, user_text: str) -> Dict[str, Any]:
+        text = sanitize_user_text(user_text)
+        if self.current_state == "callback_time":
+            self.current_state = "callback_or_demo"
+
+        if self.current_state in {"call_summary", "completed"}:
+            self.fields["conversation_completed"] = True
+            self.current_state = "completed"
+            self.exact_next_question = QUESTIONS["completed"]
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {
+                        "speaker": "bot",
+                        "text": self.exact_next_question,
+                        "state": self.current_state,
+                    },
+                ]
+            )
+            return self._build_response()
+
+        if is_confusion_only(text, self.current_state):
+            next_question = repeat_question_for(self.current_state, self.fields, self.history)
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {"speaker": "bot", "text": next_question, "state": self.current_state},
+                ]
+            )
+            self.exact_next_question = next_question
+            return self._build_response()
+
+        extracted = extract_fields(text, self.current_state)
+        self.fields = merge_fields(self.fields, extracted)
+
+        if (
+            self.fields.get("early_callback_time")
+            and qualification_gate_complete(self.fields)
+            and not self.fields.get("callback_time")
+        ):
+            self.fields["callback_time"] = self.fields["early_callback_time"]
+
+        next_state = earliest_missing_state(self.fields)
+        if next_state == "call_summary":
+            self.fields["conversation_completed"] = True
+
+        next_question = question_for(next_state, self.fields, self.history)
+        if is_budget_services_question(text) and self.fields.get("disposition") != "not_interested":
+            next_question = f"{budget_services_reply()} {next_question}"
+        self.history.extend(
+            [
+                {"speaker": "user", "text": text},
+                {"speaker": "bot", "text": next_question, "state": next_state},
+            ]
+        )
+        self.current_state = next_state
+        self.exact_next_question = next_question
+        return self._build_response()
