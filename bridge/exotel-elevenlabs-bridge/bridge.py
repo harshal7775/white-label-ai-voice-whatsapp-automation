@@ -5,24 +5,626 @@ import wave
 import array
 import base64
 import audioop
+import re
 import signal
 import logging
 import asyncio
 import argparse
 import threading
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime
 from typing import Optional, Dict, Any
 from dataclasses import dataclass, field
 from queue import Queue, Empty
+from contextlib import contextmanager
+from copy import deepcopy
 
 import websockets
 from flask import Flask, request
 from flask_sock import Sock
 from dotenv import load_dotenv
 
+try:
+    from exotel.bot1_state_controller import Bot1StateController
+except Exception:
+    try:
+        from bot1_state_controller import Bot1StateController
+    except Exception:
+        Bot1StateController = None
+
+try:
+    from exotel.bot1_session_policy import (
+        bot1_fallback_call_id,
+        bot1_resolve_session_key,
+        bot1_should_reset_fallback_session,
+    )
+except Exception:
+    from bot1_session_policy import (
+        bot1_fallback_call_id,
+        bot1_resolve_session_key,
+        bot1_should_reset_fallback_session,
+    )
+
 LOGS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs")
 os.makedirs(LOGS_DIR, exist_ok=True)
+BOT1_BRAIN_LOG_PATH = os.path.join(LOGS_DIR, "bot1-openai-brain.log")
+BOT1_RECENT_EXOTEL_CALL_CONTEXT_PATH = os.path.join(
+    LOGS_DIR, "bot1-recent-exotel-call-context.json"
+)
+BOT1_RECENT_EXOTEL_CALL_CONTEXT_LOCK_PATH = (
+    BOT1_RECENT_EXOTEL_CALL_CONTEXT_PATH + ".lock"
+)
+BOT1_RECENT_EXOTEL_CALL_TTL_SECONDS = 120
+BOT1_SESSION_TTL_SECONDS = 20 * 60
+BOT1_TOOL_UNCLEAR_AUDIO_REPLY = "Sorry ji, audio clear nahi aaya. Ek baar repeat karenge?"
+BOT1_TOOL_COMPLETED_REPLY = "Thank you."
+BOT1_TOOL_INTERNAL_ERROR_REPLY = (
+    "Sorry, system side se issue aa raha hai. Team aapse connect karegi."
+)
+BOT1_OPENAI_URL = "https://api.openai.com/v1/chat/completions"
+BOT1_OPENAI_DEFAULT_MODEL = "gpt-4.1-mini"
+bot1_tool_sessions = {}
+bot1_tool_sessions_lock = threading.Lock()
+bot1_recent_call_context_lock = threading.Lock()
+
+
+def append_bot1_brain_log(entry: Dict[str, Any]):
+    with open(BOT1_BRAIN_LOG_PATH, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def bot1_log_event(label: str, payload: Dict[str, Any]):
+    entry = {"label": label, **payload}
+    logger.info(f"BOT1_BRAIN {label}: {json.dumps(payload, ensure_ascii=False)}")
+    append_bot1_brain_log(entry)
+
+
+def bot1_safe_headers(headers) -> Dict[str, str]:
+    redacted_terms = (
+        "authorization",
+        "api-key",
+        "apikey",
+        "token",
+        "secret",
+        "signature",
+        "password",
+        "credential",
+        "cookie",
+    )
+    safe = {}
+    for key, value in headers.items():
+        key_text = str(key)
+        if any(term in key_text.lower() for term in redacted_terms):
+            safe[key_text] = "[REDACTED]"
+        else:
+            safe[key_text] = str(value)
+    return safe
+
+
+def bot1_safe_payload_for_log(payload: Dict[str, Any]) -> Dict[str, Any]:
+    safe_payload = deepcopy(payload)
+    context = safe_payload.get("_request_context")
+    if isinstance(context, dict):
+        headers = context.get("headers")
+        if isinstance(headers, dict):
+            context["headers"] = bot1_safe_headers(headers)
+    return safe_payload
+
+
+def bot1_is_real_call_sid(call_sid: Any) -> bool:
+    value = str(call_sid or "").strip()
+    return bool(value and value.upper() != "N/A" and not value.startswith("unknown_"))
+
+
+def bot1_load_recent_call_context_unlocked() -> Dict[str, Any]:
+    try:
+        with open(BOT1_RECENT_EXOTEL_CALL_CONTEXT_PATH, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def bot1_save_recent_call_context_unlocked(data: Dict[str, Any]):
+    tmp_path = BOT1_RECENT_EXOTEL_CALL_CONTEXT_PATH + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, ensure_ascii=False)
+    os.replace(tmp_path, BOT1_RECENT_EXOTEL_CALL_CONTEXT_PATH)
+
+
+@contextmanager
+def bot1_recent_call_file_lock():
+    fd = None
+    deadline = time.time() + 1.0
+    while fd is None:
+        try:
+            fd = os.open(
+                BOT1_RECENT_EXOTEL_CALL_CONTEXT_LOCK_PATH,
+                os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+            )
+            os.write(fd, str(os.getpid()).encode("utf-8"))
+        except FileExistsError:
+            try:
+                lock_age = time.time() - os.path.getmtime(
+                    BOT1_RECENT_EXOTEL_CALL_CONTEXT_LOCK_PATH
+                )
+                if lock_age > 5:
+                    os.remove(BOT1_RECENT_EXOTEL_CALL_CONTEXT_LOCK_PATH)
+                    continue
+            except Exception:
+                pass
+            if time.time() >= deadline:
+                break
+            time.sleep(0.02)
+    try:
+        yield
+    finally:
+        if fd is not None:
+            try:
+                os.close(fd)
+            finally:
+                try:
+                    os.remove(BOT1_RECENT_EXOTEL_CALL_CONTEXT_LOCK_PATH)
+                except FileNotFoundError:
+                    pass
+
+
+def bot1_record_recent_exotel_call(call_sid: Any, stream_sid: Any = ""):
+    if not bot1_is_real_call_sid(call_sid):
+        return
+
+    now = time.time()
+    call_sid_text = str(call_sid).strip()
+    stream_sid_text = str(stream_sid or "").strip()
+    active_key = stream_sid_text or call_sid_text
+
+    with bot1_recent_call_context_lock:
+        with bot1_recent_call_file_lock():
+            data = bot1_load_recent_call_context_unlocked()
+            active_calls = data.get("active_calls")
+            if not isinstance(active_calls, dict):
+                active_calls = {}
+
+            active_calls[active_key] = {
+                "call_sid": call_sid_text,
+                "stream_sid": stream_sid_text,
+                "updated_at": now,
+            }
+            data["active_calls"] = active_calls
+            data["latest_recent_exotel_call_sid"] = call_sid_text
+            data["latest_recent_exotel_call_seen_at"] = now
+            bot1_save_recent_call_context_unlocked(data)
+
+
+def bot1_clear_recent_exotel_call(call_sid: Any = "", stream_sid: Any = ""):
+    call_sid_text = str(call_sid or "").strip()
+    stream_sid_text = str(stream_sid or "").strip()
+
+    with bot1_recent_call_context_lock:
+        with bot1_recent_call_file_lock():
+            data = bot1_load_recent_call_context_unlocked()
+            active_calls = data.get("active_calls")
+            if not isinstance(active_calls, dict):
+                return
+
+            for key, entry in list(active_calls.items()):
+                if stream_sid_text and key == stream_sid_text:
+                    active_calls.pop(key, None)
+                    continue
+                if call_sid_text and str(entry.get("call_sid") or "").strip() == call_sid_text:
+                    active_calls.pop(key, None)
+
+            data["active_calls"] = active_calls
+            bot1_save_recent_call_context_unlocked(data)
+
+
+def bot1_recent_exotel_call_context(now: Optional[float] = None) -> Dict[str, Any]:
+    now = time.time() if now is None else now
+
+    with bot1_recent_call_context_lock:
+        with bot1_recent_call_file_lock():
+            data = bot1_load_recent_call_context_unlocked()
+            active_calls = data.get("active_calls")
+            if not isinstance(active_calls, dict):
+                active_calls = {}
+
+            fresh_active_calls = {}
+            fresh_call_sids = []
+            for key, entry in active_calls.items():
+                if not isinstance(entry, dict):
+                    continue
+                call_sid = str(entry.get("call_sid") or "").strip()
+                updated_at = float(entry.get("updated_at") or 0)
+                if (
+                    bot1_is_real_call_sid(call_sid)
+                    and updated_at
+                    and now - updated_at <= BOT1_RECENT_EXOTEL_CALL_TTL_SECONDS
+                ):
+                    fresh_active_calls[key] = entry
+                    if call_sid not in fresh_call_sids:
+                        fresh_call_sids.append(call_sid)
+
+            if fresh_active_calls != active_calls:
+                data["active_calls"] = fresh_active_calls
+                bot1_save_recent_call_context_unlocked(data)
+
+            latest_sid = str(data.get("latest_recent_exotel_call_sid") or "").strip()
+            latest_seen_at = float(data.get("latest_recent_exotel_call_seen_at") or 0)
+            latest_age = None
+            if bot1_is_real_call_sid(latest_sid) and latest_seen_at:
+                latest_age = max(0.0, now - latest_seen_at)
+                if latest_age > BOT1_RECENT_EXOTEL_CALL_TTL_SECONDS:
+                    latest_sid = ""
+                    latest_age = None
+            else:
+                latest_sid = ""
+
+        active_calls_count = len(fresh_call_sids)
+        return {
+            "recent_active_calls_count": active_calls_count,
+            "recent_active_call_sids": fresh_call_sids,
+            "recent_active_call_sid_candidate": (
+                fresh_call_sids[0] if active_calls_count == 1 else ""
+            ),
+            "latest_recent_exotel_call_sid": latest_sid,
+            "latest_recent_exotel_call_age_seconds": latest_age,
+            "ambiguous_active_calls": active_calls_count > 1,
+        }
+
+
+def bot1_cleanup_sessions():
+    now = time.time()
+    expired = []
+    with bot1_tool_sessions_lock:
+        for call_id, session in bot1_tool_sessions.items():
+            if now - session.get("updated_at", 0) > BOT1_SESSION_TTL_SECONDS:
+                expired.append(call_id)
+        for call_id in expired:
+            bot1_tool_sessions.pop(call_id, None)
+
+
+def bot1_get_session(call_id: str) -> Optional[Dict[str, Any]]:
+    bot1_cleanup_sessions()
+    with bot1_tool_sessions_lock:
+        return bot1_tool_sessions.get(call_id)
+
+
+def bot1_delete_session(call_id: str):
+    with bot1_tool_sessions_lock:
+        bot1_tool_sessions.pop(call_id, None)
+
+
+def bot1_save_session(call_id: str, controller: "Bot1StateController", missing_count: int = 0):
+    with bot1_tool_sessions_lock:
+        bot1_tool_sessions[call_id] = {
+            "controller": controller,
+            "missing_transcript_count": missing_count,
+            "updated_at": time.time(),
+        }
+
+
+def bot1_increment_missing_count(call_id: str) -> int:
+    with bot1_tool_sessions_lock:
+        session = bot1_tool_sessions.get(call_id, {})
+        next_count = int(session.get("missing_transcript_count", 0)) + 1
+        bot1_tool_sessions[call_id] = {
+            **session,
+            "missing_transcript_count": next_count,
+            "updated_at": time.time(),
+        }
+    return next_count
+
+
+def bot1_reset_missing_count(call_id: str):
+    with bot1_tool_sessions_lock:
+        session = bot1_tool_sessions.get(call_id)
+        if not session:
+            return
+        session["missing_transcript_count"] = 0
+        session["updated_at"] = time.time()
+
+
+def bot1_first_non_blank(*values) -> str:
+    for value in values:
+        if value is None:
+            continue
+        text = str(value).strip()
+        if text:
+            return text
+    return ""
+
+
+def bot1_parse_maybe_json(value):
+    if not isinstance(value, str):
+        return value
+    trimmed = value.strip()
+    if not trimmed:
+        return value
+    if not (trimmed.startswith("{") or trimmed.startswith("[")):
+        return value
+    try:
+        return json.loads(trimmed)
+    except Exception:
+        return value
+
+
+def bot1_merge_payloads(base: Dict[str, Any], extra: Dict[str, Any]) -> Dict[str, Any]:
+    if not isinstance(extra, dict):
+        return base
+    merged = dict(base)
+    merged.update(extra)
+    return merged
+
+
+def bot1_normalize_payload(payload: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    queue = [payload or {}]
+    merged: Dict[str, Any] = {}
+    while queue:
+        current = bot1_parse_maybe_json(queue.pop(0))
+        if not isinstance(current, dict):
+            continue
+        merged = bot1_merge_payloads(merged, current)
+        for key in ["args", "arguments", "body", "payload", "data", "input"]:
+            nested = bot1_parse_maybe_json(current.get(key))
+            if isinstance(nested, dict):
+                queue.append(nested)
+    return merged
+
+
+def bot1_extract_user_transcript(payload: Dict[str, Any]) -> str:
+    return bot1_first_non_blank(
+        payload.get("user_transcript"),
+        payload.get("transcript"),
+        payload.get("input"),
+        payload.get("message"),
+        payload.get("text"),
+        payload.get("latest_user_message"),
+        payload.get("userMessage"),
+        payload.get("prompt"),
+        payload.get("query"),
+        payload.get("utterance"),
+    )
+
+
+def bot1_should_end_call(state_name: str) -> bool:
+    return state_name in {"call_summary", "completed"}
+
+
+def bot1_disposition_candidate(state_name: str, scheduling_allowed: bool) -> str:
+    if state_name in {"call_summary", "completed"}:
+        return "qualified_callback_scheduled"
+    if scheduling_allowed:
+        return "qualified_follow_up"
+    return "qualification_in_progress"
+
+
+def bot1_build_tool_response(
+    call_id: str,
+    state_result: Dict[str, Any],
+    spoken_reply: str,
+    latency_ms: int,
+    fallback_reason: Optional[str] = None,
+    tool_ok: bool = True,
+    used_openai_api: bool = False,
+    openai_model: str = "",
+    openai_available: Optional[bool] = None,
+    openai_latency_ms: Optional[int] = None,
+) -> Dict[str, Any]:
+    current_state = state_result.get("current_state", "")
+    scheduling_allowed = bool(state_result.get("scheduling_allowed", False))
+    captured_fields = state_result.get("captured_fields", {})
+    conversation_completed = bool(
+        state_result.get("conversation_completed")
+        or captured_fields.get("conversation_completed")
+        or bot1_should_end_call(current_state)
+    )
+    should_end_call = bool(
+        state_result.get("should_end_call")
+        or conversation_completed
+        or bot1_should_end_call(current_state)
+    )
+    response = {
+        "call_id": call_id,
+        "current_state": current_state,
+        "captured_fields": captured_fields,
+        "bot1_handoff": state_result.get("bot1_handoff", {}),
+        "missing_required_field": state_result.get("missing_required_field", ""),
+        "exact_next_question": spoken_reply,
+        "spoken_reply": spoken_reply,
+        "used_openai_api": used_openai_api,
+        "openai_model": openai_model if used_openai_api else "",
+        "fallback_reason": fallback_reason,
+        "latency_ms": latency_ms,
+        "tool_ok": tool_ok,
+        "scheduling_allowed": scheduling_allowed,
+        "conversation_completed": conversation_completed,
+        "should_end_call": should_end_call,
+        "end_call": should_end_call,
+        "disposition_candidate": bot1_disposition_candidate(
+            current_state, scheduling_allowed
+        ),
+        "bot1_openai_brain_enabled": True,
+        "openai_available": False if openai_available is None else openai_available,
+    }
+    if openai_latency_ms is not None:
+        response["openai_latency_ms"] = openai_latency_ms
+    return response
+
+
+def bot1_bool_env(name: str, default: bool = False) -> bool:
+    value = str(os.getenv(name, "true" if default else "false")).strip().lower()
+    return value in {"1", "true", "yes", "on"}
+
+
+def bot1_openai_available() -> bool:
+    return bool(os.getenv("OPENAI_API_KEY", "").strip())
+
+
+def bot1_openai_model() -> str:
+    return os.getenv("OPENAI_MODEL", BOT1_OPENAI_DEFAULT_MODEL).strip() or BOT1_OPENAI_DEFAULT_MODEL
+
+
+def bot1_openai_rewrite_enabled() -> bool:
+    return bot1_bool_env("BOT1_OPENAI_REWRITE_ENABLED", False)
+
+
+def bot1_openai_timeout_seconds() -> float:
+    raw = os.getenv("BOT1_OPENAI_REWRITE_TIMEOUT_MS", "900").strip()
+    try:
+        return max(0.2, min(float(raw) / 1000.0, 3.0))
+    except ValueError:
+        return 0.9
+
+
+def bot1_word_count(text: str) -> int:
+    return len([part for part in str(text or "").strip().split() if part])
+
+
+def bot1_sanitize_openai_reply(reply: str, base_reply: str) -> str:
+    value = re.sub(r"\s+", " ", str(reply or "")).strip()
+    if not value:
+        return base_reply
+    value = value.replace("?", "?", 1)
+    if value.count("?") > 1:
+        value = value.split("?")[0].strip() + "?"
+    if bot1_word_count(value) > 14 or len(value) > 120:
+        return base_reply
+    forbidden = [
+        "thank you for your response",
+        "i understand",
+        "let me assist",
+        "qualification",
+        "decision maker status",
+        "current lead process",
+        "details noted",
+        "senior team",
+        "complete digital marketing",
+        "regarding your enquiry",
+        "solutions",
+        "consultation schedule",
+    ]
+    lower = value.lower()
+    if any(term in lower for term in forbidden):
+        return base_reply
+    if base_reply.endswith("?") and not value.endswith("?"):
+        return base_reply
+    if not base_reply.endswith("?") and value.endswith("?"):
+        return base_reply
+    return value
+
+
+def bot1_openai_rewrite_guard(state_result: Dict[str, Any], base_reply: str) -> bool:
+    if not bot1_openai_rewrite_enabled() or not bot1_openai_available():
+        return False
+    state_name = state_result.get("current_state", "")
+    if state_name in {"call_summary", "completed"}:
+        return False
+    if not base_reply or base_reply in {
+        BOT1_TOOL_UNCLEAR_AUDIO_REPLY,
+        BOT1_TOOL_INTERNAL_ERROR_REPLY,
+        BOT1_TOOL_COMPLETED_REPLY,
+    }:
+        return False
+    return True
+
+
+def bot1_rewrite_spoken_reply(
+    state_result: Dict[str, Any],
+    base_reply: str,
+    user_transcript: str,
+) -> Dict[str, Any]:
+    if not bot1_openai_rewrite_guard(state_result, base_reply):
+        return {
+            "reply": base_reply,
+            "used_openai_api": False,
+            "openai_model": "",
+            "openai_latency_ms": 0,
+            "fallback_reason": None,
+        }
+
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    model = bot1_openai_model()
+    started_at = time.time()
+    payload = {
+        "model": model,
+        "temperature": float(os.getenv("BOT1_OPENAI_REWRITE_TEMPERATURE", "0.25")),
+        "max_completion_tokens": int(os.getenv("BOT1_OPENAI_REWRITE_MAX_TOKENS", "32")),
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {
+                "role": "system",
+                "content": (
+                    "Rewrite one deterministic Bot 1 phone reply into natural Indian Hinglish. "
+                    "Do not change the meaning or next field. Keep one sentence only. "
+                    "Keep under 10-12 words where possible. No advice, no pitch, no extra question. "
+                    "Return JSON only: {\"reply\":\"...\"}."
+                ),
+            },
+            {
+                "role": "user",
+                "content": json.dumps(
+                    {
+                        "base_reply": base_reply,
+                        "current_state": state_result.get("current_state", ""),
+                        "missing_required_field": state_result.get("missing_required_field", ""),
+                        "captured_fields": state_result.get("captured_fields", {}),
+                        "user_transcript": user_transcript,
+                    },
+                    ensure_ascii=False,
+                ),
+            },
+        ],
+    }
+    request_obj = urllib.request.Request(
+        BOT1_OPENAI_URL,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(
+            request_obj, timeout=bot1_openai_timeout_seconds()
+        ) as response:
+            raw = response.read().decode("utf-8")
+        data = json.loads(raw)
+        content = (
+            data.get("choices", [{}])[0]
+            .get("message", {})
+            .get("content", "")
+        )
+        parsed = json.loads(content)
+        reply = bot1_sanitize_openai_reply(parsed.get("reply", ""), base_reply)
+        return {
+            "reply": reply,
+            "used_openai_api": reply != base_reply,
+            "openai_model": model if reply != base_reply else "",
+            "openai_latency_ms": int((time.time() - started_at) * 1000),
+            "fallback_reason": None if reply != base_reply else "openai_sanitized_to_base",
+        }
+    except urllib.error.HTTPError as exc:
+        fallback_reason = f"openai_http_{exc.code}"
+    except Exception as exc:
+        fallback_reason = "openai_timeout_or_error"
+        if "timed out" not in str(exc).lower():
+            fallback_reason = "openai_error"
+    return {
+        "reply": base_reply,
+        "used_openai_api": False,
+        "openai_model": "",
+        "openai_latency_ms": int((time.time() - started_at) * 1000),
+        "fallback_reason": fallback_reason,
+    }
+
+
+def iso_from_timestamp(timestamp: float) -> str:
+    if not timestamp:
+        return ""
+    return datetime.utcfromtimestamp(timestamp).isoformat() + "Z"
 
 
 class CallLogger:
@@ -153,6 +755,13 @@ DEFAULT_CHUNK_SIZE = 6400
 DEFAULT_URL_AGENT_ID_FALLBACK = os.getenv(
     "DEFAULT_URL_AGENT_ID_FALLBACK", os.getenv("ELEVENLABS_AGENT_ID", "")
 )
+BOT1_STATE_CONTROLLER_TOOL_NAME = os.getenv(
+    "BOT1_STATE_CONTROLLER_TOOL_NAME", "bot1_next_question"
+)
+
+
+def env_bool(name: str, default: str = "false") -> bool:
+    return os.getenv(name, default).strip().lower() in {"1", "true", "yes", "on"}
 
 
 @dataclass
@@ -166,6 +775,8 @@ class BridgeConfig:
     log_level: str = "INFO"
     bg_sound_file: str = ""
     bg_sound_volume: float = 0.3
+    bot1_state_controller_enabled: bool = False
+    bot1_state_controller_tool_name: str = BOT1_STATE_CONTROLLER_TOOL_NAME
 
 
 @dataclass
@@ -412,6 +1023,22 @@ class ElevenLabsClient:
             elevenlabs_logger.debug(f">>> SEND pong (event_id: {event_id})")
             await self.ws.send(json.dumps(message))
 
+    async def send_client_tool_result(
+        self, tool_call_id: str, result: Dict[str, Any], is_error: bool = False
+    ):
+        if self.ws and self.connected:
+            message = {
+                "type": "client_tool_result",
+                "tool_call_id": tool_call_id,
+                "result": json.dumps(result),
+                "is_error": is_error,
+            }
+            elevenlabs_logger.info(
+                f">>> SEND client_tool_result (tool_call_id: {tool_call_id}, is_error: {is_error})"
+            )
+            elevenlabs_logger.debug(f">>> Tool result: {json.dumps(result, indent=2)}")
+            await self.ws.send(json.dumps(message))
+
     async def send_conversation_config(self, initiation_data: dict = None):
         """Send conversation initiation client data to ElevenLabs.
 
@@ -480,6 +1107,213 @@ class ConversationBridge:
         self.agent_playback_remainder = b""
         self.logged_user_resample = False
         self.logged_agent_resample = False
+        self.last_user_transcript = ""
+        self.bot1_controller = None
+        self.first_user_audio_at: float = 0.0
+        self.first_user_audio_after_agent_at: float = 0.0
+        self.first_user_audio_forwarded_to_elevenlabs_at: float = 0.0
+        self.first_user_audio_forwarded_after_agent_at: float = 0.0
+        self.first_agent_response_at: float = 0.0
+        self.first_agent_audio_sent_at: float = 0.0
+        self.first_user_transcript_at: float = 0.0
+        self.first_client_tool_call_at: float = 0.0
+        self.forwarded_user_audio_chunks: int = 0
+        self.forwarded_user_audio_chunks_after_agent: int = 0
+        self.turn_latency_counter: int = 0
+        self.current_turn_latency: Dict[str, Any] = {}
+        self.waiting_for_user_audio_logged = False
+        self.waiting_for_user_transcript_logged = False
+        self.closed_before_user_transcript_logged = False
+        self.elevenlabs_close_code: Optional[int] = None
+        self.elevenlabs_close_reason: str = ""
+        self.exotel_close_reason: str = ""
+        self.exotel_close_source: str = ""
+        self.elevenlabs_session_closed_by_remote = False
+
+    def _elapsed_ms(self) -> int:
+        if not self.start_time:
+            return 0
+        return int((time.time() - self.start_time) * 1000)
+
+    def _log_lifecycle(self, message: str, level: str = "INFO"):
+        bridge_message = f"[LIFECYCLE] {message}"
+        getattr(logger, level.lower(), logger.info)(bridge_message)
+        if self.call_logger:
+            self.call_logger.log_bridge(bridge_message, level)
+
+    def _start_or_update_turn_audio(
+        self, now: float, chunk: Any = None, timestamp: Any = None
+    ):
+        if (
+            not self.current_turn_latency
+            or self.current_turn_latency.get("agent_audio_sent_at")
+        ):
+            self.turn_latency_counter += 1
+            self.current_turn_latency = {
+                "turn_id": self.turn_latency_counter,
+                "first_user_audio_at": now,
+                "first_user_audio_elapsed_ms": self._elapsed_ms(),
+                "first_user_audio_chunk": chunk,
+                "first_user_audio_exotel_timestamp": timestamp,
+            }
+
+        self.current_turn_latency["last_user_audio_at"] = now
+        self.current_turn_latency["last_user_audio_elapsed_ms"] = self._elapsed_ms()
+        self.current_turn_latency["last_user_audio_chunk"] = chunk
+        self.current_turn_latency["last_user_audio_exotel_timestamp"] = timestamp
+
+    def _mark_turn_transcript(self, transcript: str):
+        if not self.current_turn_latency:
+            self.turn_latency_counter += 1
+            self.current_turn_latency = {"turn_id": self.turn_latency_counter}
+        if self.current_turn_latency.get("user_transcript_at"):
+            return
+        now = time.time()
+        self.current_turn_latency["user_transcript_at"] = now
+        self.current_turn_latency["user_transcript_elapsed_ms"] = self._elapsed_ms()
+        self.current_turn_latency["user_transcript"] = transcript
+
+    def _mark_turn_agent_response(self, response: str):
+        if not self.current_turn_latency.get("user_transcript_at"):
+            return
+        if self.current_turn_latency.get("agent_response_at"):
+            return
+        now = time.time()
+        self.current_turn_latency["agent_response_at"] = now
+        self.current_turn_latency["agent_response_elapsed_ms"] = self._elapsed_ms()
+        self.current_turn_latency["agent_response"] = response
+
+    def _mark_turn_agent_audio_sent(self):
+        if not self.current_turn_latency.get("agent_response_at"):
+            return
+        if self.current_turn_latency.get("agent_audio_sent_at"):
+            return
+        now = time.time()
+        self.current_turn_latency["agent_audio_sent_at"] = now
+        self.current_turn_latency["agent_audio_sent_elapsed_ms"] = self._elapsed_ms()
+        self._log_turn_latency()
+
+    def _delta_ms(self, newer_key: str, older_key: str) -> Optional[int]:
+        newer = self.current_turn_latency.get(newer_key)
+        older = self.current_turn_latency.get(older_key)
+        if not newer or not older:
+            return None
+        return int((newer - older) * 1000)
+
+    def _log_turn_latency(self):
+        turn = self.current_turn_latency
+        bot1_record_recent_exotel_call(self.call_sid, self.stream_sid)
+        payload = {
+            "event": "TURN_LATENCY",
+            "call_sid": self.call_sid or "",
+            "stream_sid": self.stream_sid or "",
+            "turn_id": turn.get("turn_id"),
+            "first_user_audio_at": iso_from_timestamp(
+                turn.get("first_user_audio_at", 0.0)
+            ),
+            "last_user_audio_before_transcript_at": iso_from_timestamp(
+                turn.get("last_user_audio_at", 0.0)
+            ),
+            "user_transcript_received_at": iso_from_timestamp(
+                turn.get("user_transcript_at", 0.0)
+            ),
+            "elevenlabs_agent_response_at": iso_from_timestamp(
+                turn.get("agent_response_at", 0.0)
+            ),
+            "first_agent_audio_sent_to_exotel_at": iso_from_timestamp(
+                turn.get("agent_audio_sent_at", 0.0)
+            ),
+            "first_user_audio_elapsed_ms": turn.get("first_user_audio_elapsed_ms"),
+            "last_user_audio_elapsed_ms": turn.get("last_user_audio_elapsed_ms"),
+            "user_transcript_elapsed_ms": turn.get("user_transcript_elapsed_ms"),
+            "agent_response_elapsed_ms": turn.get("agent_response_elapsed_ms"),
+            "agent_audio_sent_elapsed_ms": turn.get("agent_audio_sent_elapsed_ms"),
+            "stt_wait_ms": self._delta_ms(
+                "user_transcript_at", "last_user_audio_at"
+            ),
+            "transcript_to_agent_response_ms": self._delta_ms(
+                "agent_response_at", "user_transcript_at"
+            ),
+            "tts_first_audio_wait_ms": self._delta_ms(
+                "agent_audio_sent_at", "agent_response_at"
+            ),
+            "total_first_audio_to_reply_audio_ms": self._delta_ms(
+                "agent_audio_sent_at", "first_user_audio_at"
+            ),
+            "user_transcript": turn.get("user_transcript", ""),
+            "agent_response": turn.get("agent_response", ""),
+            "note": (
+                "webhook/brain timings are logged separately in "
+                "bot1_next_question_request/response"
+            ),
+        }
+        message = f"TURN_LATENCY {json.dumps(payload, ensure_ascii=False)}"
+        logger.info(message)
+        if self.call_logger:
+            self.call_logger.log_bridge(message)
+
+    def _warn_closed_before_user_transcript(self, origin: str):
+        if self.closed_before_user_transcript_logged:
+            return
+        if self.first_user_transcript_at:
+            return
+
+        warning_payload = {
+            "warning": "CALL_CLOSED_BEFORE_USER_TRANSCRIPT",
+            "call_sid": self.call_sid or "",
+            "stream_sid": self.stream_sid or "",
+            "origin": origin,
+            "elapsed_ms": self._elapsed_ms(),
+            "first_agent_response_ms": (
+                int((self.first_agent_response_at - self.start_time) * 1000)
+                if self.first_agent_response_at and self.start_time
+                else None
+            ),
+            "first_agent_audio_sent_ms": (
+                int((self.first_agent_audio_sent_at - self.start_time) * 1000)
+                if self.first_agent_audio_sent_at and self.start_time
+                else None
+            ),
+            "first_user_audio_ms": (
+                int((self.first_user_audio_at - self.start_time) * 1000)
+                if self.first_user_audio_at and self.start_time
+                else None
+            ),
+            "first_user_audio_after_agent_ms": (
+                int((self.first_user_audio_after_agent_at - self.start_time) * 1000)
+                if self.first_user_audio_after_agent_at and self.start_time
+                else None
+            ),
+            "first_user_audio_forwarded_to_elevenlabs_ms": (
+                int(
+                    (self.first_user_audio_forwarded_to_elevenlabs_at - self.start_time)
+                    * 1000
+                )
+                if self.first_user_audio_forwarded_to_elevenlabs_at and self.start_time
+                else None
+            ),
+            "first_user_audio_forwarded_after_agent_ms": (
+                int(
+                    (self.first_user_audio_forwarded_after_agent_at - self.start_time)
+                    * 1000
+                )
+                if self.first_user_audio_forwarded_after_agent_at and self.start_time
+                else None
+            ),
+            "forwarded_user_audio_chunks": self.forwarded_user_audio_chunks,
+            "forwarded_user_audio_chunks_after_agent": self.forwarded_user_audio_chunks_after_agent,
+            "elevenlabs_close_code": self.elevenlabs_close_code,
+            "elevenlabs_close_reason": self.elevenlabs_close_reason,
+            "exotel_close_source": self.exotel_close_source,
+            "exotel_close_reason": self.exotel_close_reason,
+        }
+        logger.warning(json.dumps(warning_payload, ensure_ascii=False))
+        if self.call_logger:
+            self.call_logger.log_bridge(
+                f"CALL_CLOSED_BEFORE_USER_TRANSCRIPT {json.dumps(warning_payload, ensure_ascii=False)}",
+                "WARNING",
+            )
+        self.closed_before_user_transcript_logged = True
 
     def start(self, exotel_ws, metadata: StreamMetadata):
         self.exotel_ws = exotel_ws
@@ -488,6 +1322,7 @@ class ConversationBridge:
         self.metadata = metadata
         self.active = True
         self.start_time = time.time()
+        bot1_record_recent_exotel_call(metadata.call_sid, metadata.stream_sid)
 
         self.call_logger = CallLogger(
             call_sid=metadata.call_sid, stream_sid=metadata.stream_sid
@@ -503,6 +1338,24 @@ class ConversationBridge:
             self.call_logger.log_exotel(
                 f"Custom Parameters: {json.dumps(metadata.custom_parameters)}"
             )
+
+        if self.config.bot1_state_controller_enabled:
+            if Bot1StateController is None:
+                logger.error("BOT1 state controller enabled but module is unavailable")
+                self.call_logger.log_bridge(
+                    "BOT1 state controller enabled but module is unavailable", "ERROR"
+                )
+            else:
+                params = metadata.custom_parameters or {}
+                self.bot1_controller = Bot1StateController(
+                    lead_id=params.get("lead_id") or metadata.call_sid or "",
+                    agency_id=params.get("agency_id") or "",
+                    client_id=params.get("client_id") or "",
+                    conversation_id=metadata.stream_sid or "",
+                )
+                self.call_logger.log_bridge(
+                    f"BOT1 state controller enabled; tool={self.config.bot1_state_controller_tool_name}"
+                )
 
         self.outbound_sequence = 0
         self.outbound_chunk = 0
@@ -547,6 +1400,9 @@ class ConversationBridge:
 
         logger.info(f"Bridge started for stream: {self.stream_sid}")
         self.call_logger.log_bridge(f"Bridge started for stream: {self.stream_sid}")
+        self._log_lifecycle(
+            f"Exotel WebSocket opened call_sid={self.call_sid or 'N/A'} stream_sid={self.stream_sid or 'N/A'}"
+        )
 
     def _run_elevenlabs_client(self):
         self.loop = asyncio.new_event_loop()
@@ -578,6 +1434,10 @@ class ConversationBridge:
                     "Failed to establish ElevenLabs connection", "ERROR"
                 )
             return
+
+        self._log_lifecycle(
+            f"ElevenLabs connected conversation_agent_id={self.elevenlabs_agent_id}"
+        )
 
         # Pass caller info to ElevenLabs agent as dynamic variables
         # These can be used in the agent's prompt with {{caller_number}}, {{called_number}}, etc.
@@ -619,20 +1479,36 @@ class ConversationBridge:
             self.call_logger.log_bridge(
                 "ElevenLabs session active - starting audio streams"
             )
+        if not self.waiting_for_user_audio_logged:
+            self._log_lifecycle("Waiting for user audio from Exotel")
+            self.waiting_for_user_audio_logged = True
 
-        await asyncio.gather(
+        session_results = await asyncio.gather(
             self._send_audio_to_elevenlabs(),
             self._receive_from_elevenlabs(),
             return_exceptions=True,
         )
 
+        for result in session_results:
+            if isinstance(result, Exception):
+                self._log_lifecycle(
+                    f"Session task returned exception: {result}", "ERROR"
+                )
+
         logger.info("ElevenLabs session ended")
         if self.call_logger:
             self.call_logger.log_bridge("ElevenLabs session ended")
+        self._log_lifecycle(
+            "ElevenLabs session ended "
+            f"remote_closed={self.elevenlabs_session_closed_by_remote} "
+            f"close_code={self.elevenlabs_close_code} "
+            f"close_reason={self.elevenlabs_close_reason or 'N/A'}"
+        )
+        self._warn_closed_before_user_transcript("elevenlabs_session_end")
 
         # Close Exotel WebSocket to trigger transfer flow
         # When we close, Exotel will proceed to the next applet (Connect)
-        self._close_exotel_stream()
+        self._close_exotel_stream("elevenlabs_session_end")
 
     async def _send_audio_to_elevenlabs(self):
         """Send caller audio to ElevenLabs after any required resampling."""
@@ -647,6 +1523,27 @@ class ConversationBridge:
             if audio_base64:
                 await self.elevenlabs.send_audio(audio_base64)
                 chunks_sent += 1
+                self.forwarded_user_audio_chunks = chunks_sent
+
+                if not self.first_user_audio_forwarded_to_elevenlabs_at:
+                    self.first_user_audio_forwarded_to_elevenlabs_at = time.time()
+                    self._log_lifecycle(
+                        "First caller audio forwarded to ElevenLabs "
+                        f"at {self._elapsed_ms()}ms"
+                    )
+
+                if (
+                    self.first_agent_audio_sent_at
+                    and not self.first_user_audio_forwarded_after_agent_at
+                ):
+                    self.first_user_audio_forwarded_after_agent_at = time.time()
+                    self.forwarded_user_audio_chunks_after_agent = 1
+                    self._log_lifecycle(
+                        "First caller audio forwarded to ElevenLabs after agent greeting "
+                        f"at {self._elapsed_ms()}ms"
+                    )
+                elif self.first_agent_audio_sent_at:
+                    self.forwarded_user_audio_chunks_after_agent += 1
 
                 if chunks_sent == 1:
                     elevenlabs_logger.info(
@@ -658,6 +1555,10 @@ class ConversationBridge:
             await asyncio.sleep(0.01)
 
         elevenlabs_logger.info(f"Audio passthrough stopped (sent {chunks_sent} chunks)")
+        if self.call_logger:
+            self.call_logger.log_bridge(
+                f"[LIFECYCLE] Caller audio passthrough stopped after {chunks_sent} chunks"
+            )
 
     async def _receive_from_elevenlabs(self):
         elevenlabs_logger.info("Starting receiver thread (ElevenLabs -> Bridge)")
@@ -674,8 +1575,21 @@ class ConversationBridge:
                     await self._handle_elevenlabs_message(data)
             except asyncio.TimeoutError:
                 continue
-            except websockets.ConnectionClosed:
-                elevenlabs_logger.info("ElevenLabs WebSocket connection closed")
+            except websockets.ConnectionClosed as exc:
+                self.elevenlabs_session_closed_by_remote = True
+                self.elevenlabs_close_code = getattr(exc, "code", None)
+                self.elevenlabs_close_reason = getattr(exc, "reason", "") or ""
+                if self.elevenlabs:
+                    self.elevenlabs.connected = False
+                elevenlabs_logger.info(
+                    "ElevenLabs WebSocket connection closed "
+                    f"(code={self.elevenlabs_close_code}, reason={self.elevenlabs_close_reason or 'N/A'})"
+                )
+                if self.call_logger:
+                    self.call_logger.log_elevenlabs(
+                        "WebSocket connection closed "
+                        f"(code={self.elevenlabs_close_code}, reason={self.elevenlabs_close_reason or 'N/A'})"
+                    )
                 break
             except json.JSONDecodeError as e:
                 elevenlabs_logger.error(f"JSON decode error: {e}")
@@ -773,6 +1687,17 @@ class ConversationBridge:
         elif msg_type == "agent_response":
             event = data.get("agent_response_event", {})
             response = event.get("agent_response", "")
+            self._mark_turn_agent_response(response)
+            if not self.first_agent_response_at:
+                self.first_agent_response_at = time.time()
+                self._log_lifecycle(
+                    f"First agent response received at {self._elapsed_ms()}ms"
+                )
+                if not self.waiting_for_user_transcript_logged:
+                    self._log_lifecycle(
+                        "Waiting for user transcript after first agent response"
+                    )
+                    self.waiting_for_user_transcript_logged = True
             elevenlabs_logger.info(f'    Agent says: "{response}"')
             if self.call_logger:
                 self.call_logger.log_transcript("AGENT", response)
@@ -780,6 +1705,14 @@ class ConversationBridge:
         elif msg_type == "user_transcript":
             event = data.get("user_transcription_event", {})
             transcript = event.get("user_transcript", "")
+            self.last_user_transcript = transcript or self.last_user_transcript
+            if transcript and transcript.strip() and transcript.strip() != "...":
+                if not self.first_user_transcript_at:
+                    self.first_user_transcript_at = time.time()
+                    self._log_lifecycle(
+                        f"First user transcript received at {self._elapsed_ms()}ms"
+                    )
+                self._mark_turn_transcript(transcript)
             elevenlabs_logger.info(f'    User said: "{transcript}"')
             if transcript and transcript.strip() and transcript.strip() != "...":
                 # Drop any stale TTS that may still be queued locally. This keeps
@@ -822,9 +1755,15 @@ class ConversationBridge:
             tool_name = tool_call.get("tool_name")
             tool_call_id = tool_call.get("tool_call_id")
             parameters = tool_call.get("parameters", {})
+            if not self.first_client_tool_call_at:
+                self.first_client_tool_call_at = time.time()
+                self._log_lifecycle(
+                    f"First client tool call received at {self._elapsed_ms()}ms tool={tool_name}"
+                )
             elevenlabs_logger.info(f"    Tool call: {tool_name}")
             elevenlabs_logger.info(f"       Call ID: {tool_call_id}")
             elevenlabs_logger.info(f"       Parameters: {json.dumps(parameters)}")
+            await self._handle_client_tool_call(tool_name, tool_call_id, parameters)
 
         elif msg_type == "vad_score":
             event = data.get("vad_score_event", {})
@@ -844,6 +1783,95 @@ class ConversationBridge:
             elevenlabs_logger.warning(f"    Unhandled message type: {msg_type}")
             elevenlabs_logger.debug(f"    Full data: {json.dumps(data, indent=2)}")
 
+    async def _handle_client_tool_call(
+        self, tool_name: str, tool_call_id: str, parameters: Dict[str, Any]
+    ):
+        """Handle ElevenLabs client tools without touching the audio stream."""
+        received_at = time.time()
+        received_at_iso = iso_from_timestamp(received_at)
+        if (
+            not self.config.bot1_state_controller_enabled
+            or tool_name != self.config.bot1_state_controller_tool_name
+        ):
+            return
+
+        if not self.elevenlabs or not tool_call_id:
+            return
+
+        if not self.bot1_controller:
+            result = {
+                "error": "bot1_state_controller_not_available",
+                "exact_next_question": "",
+                "scheduling_allowed": False,
+            }
+            await self.elevenlabs.send_client_tool_result(
+                tool_call_id, result, is_error=True
+            )
+            return
+
+        user_text = (
+            parameters.get("user_transcript")
+            or parameters.get("transcript")
+            or parameters.get("user_text")
+            or self.last_user_transcript
+            or ""
+        )
+        elevenlabs_logger.info(
+            "    CLIENT_TOOL_CALL_RECEIVED "
+            f"timestamp={received_at_iso} tool={tool_name} "
+            f"tool_call_id={tool_call_id} user_transcript={json.dumps(user_text, ensure_ascii=False)}"
+        )
+        if self.call_logger:
+            self.call_logger.log_bridge(
+                "CLIENT_TOOL_CALL_RECEIVED "
+                f"timestamp={received_at_iso} tool={tool_name} "
+                f"user_transcript={json.dumps(user_text, ensure_ascii=False)}"
+            )
+
+        if user_text:
+            result = self.bot1_controller.advance(user_text)
+        else:
+            result = self.bot1_controller.response()
+
+        controller_latency_ms = int((time.time() - received_at) * 1000)
+        base_spoken_reply = result.get("exact_next_question", "")
+        safe_result = bot1_build_tool_response(
+            call_id=self.stream_sid or self.call_sid or "",
+            state_result=result,
+            spoken_reply=base_spoken_reply,
+            latency_ms=controller_latency_ms,
+            used_openai_api=False,
+            openai_model="",
+            openai_available=False,
+        )
+        safe_result["client_tool_received_at"] = received_at_iso
+        safe_result["client_tool_result_sent_at"] = iso_from_timestamp(time.time())
+        safe_result["client_tool_ms"] = controller_latency_ms
+        safe_result["deterministic_base_reply"] = base_spoken_reply
+        elevenlabs_logger.info(
+            f"    BOT1 controller state={safe_result['current_state']} "
+            f"missing={safe_result['missing_required_field']} "
+            f"scheduling_allowed={safe_result['scheduling_allowed']} "
+            f"client_tool_ms={safe_result['client_tool_ms']} "
+            f"used_openai_api={safe_result['used_openai_api']}"
+        )
+        elevenlabs_logger.info(
+            "    CLIENT_TOOL_RESULT_READY "
+            f"timestamp={safe_result['client_tool_result_sent_at']} "
+            f"tool={tool_name} tool_call_id={tool_call_id} "
+            f"spoken_reply={json.dumps(safe_result['spoken_reply'], ensure_ascii=False)} "
+            f"latency_ms={safe_result['latency_ms']}"
+        )
+        if self.call_logger:
+            self.call_logger.log_bridge(
+                "CLIENT_TOOL_RESULT_READY "
+                f"timestamp={safe_result['client_tool_result_sent_at']} "
+                f"tool={tool_name} "
+                f"client_tool_ms={safe_result['client_tool_ms']} "
+                f"spoken_reply={json.dumps(safe_result['spoken_reply'], ensure_ascii=False)}"
+            )
+        await self.elevenlabs.send_client_tool_result(tool_call_id, safe_result)
+
     def _send_clear_to_exotel(self):
         if self.exotel_ws and self.active:
             try:
@@ -853,7 +1881,7 @@ class ConversationBridge:
             except Exception as e:
                 exotel_logger.error(f"Error sending clear to Exotel: {e}")
 
-    def _close_exotel_stream(self):
+    def _close_exotel_stream(self, reason: str = "bridge_requested_close"):
         """Close the Exotel WebSocket to signal end of stream.
 
         This triggers Exotel to proceed to the next applet in the flow,
@@ -861,9 +1889,14 @@ class ConversationBridge:
         """
         if self.exotel_ws:
             try:
+                self.exotel_close_source = "bridge"
+                self.exotel_close_reason = reason
                 exotel_logger.info(">>> Closing Exotel WebSocket (AI ended call)")
                 exotel_logger.info(
                     ">>> This will trigger Exotel to proceed to Connect applet"
+                )
+                self._log_lifecycle(
+                    f"Closing Exotel WebSocket reason={reason} elapsed_ms={self._elapsed_ms()}"
                 )
                 self.active = False
                 # Flask-Sock uses .close() without .closed attribute
@@ -892,6 +1925,12 @@ class ConversationBridge:
         """Send a media event to the Exotel WebSocket."""
         elapsed_ms = int((time.time() - self.start_time) * 1000)
         self.outbound_sequence += 1
+        if not self.first_agent_audio_sent_at:
+            self.first_agent_audio_sent_at = time.time()
+            self._log_lifecycle(
+                f"First agent audio sent back to Exotel at {elapsed_ms}ms"
+            )
+        self._mark_turn_agent_audio_sent()
 
         message = json.dumps(
             {
@@ -996,6 +2035,19 @@ class ConversationBridge:
     ):
         """Convert caller audio to the sample rate ElevenLabs expects."""
         if self.active and payload:
+            now = time.time()
+            self._start_or_update_turn_audio(now, chunk=chunk, timestamp=timestamp)
+            if not self.first_user_audio_at:
+                self.first_user_audio_at = now
+                self._log_lifecycle(
+                    f"First user audio received from Exotel at {self._elapsed_ms()}ms"
+                )
+            if self.first_agent_audio_sent_at and not self.first_user_audio_after_agent_at:
+                self.first_user_audio_after_agent_at = now
+                self._log_lifecycle(
+                    "First caller audio received from Exotel after agent greeting "
+                    f"at {self._elapsed_ms()}ms"
+                )
             source_rate = (
                 self.metadata.sample_rate
                 if self.metadata and self.metadata.sample_rate
@@ -1032,10 +2084,40 @@ class ConversationBridge:
 
     def stop(self):
         logger.info(f"Stopping bridge for stream: {self.stream_sid}")
+        bot1_clear_recent_exotel_call(self.call_sid, self.stream_sid)
         if self.call_logger:
             self.call_logger.log_bridge(
                 f"Stopping bridge for stream: {self.stream_sid}"
             )
+        self._warn_closed_before_user_transcript(
+            self.exotel_close_reason or "bridge_stop"
+        )
+        self._log_lifecycle(
+            "Bridge stop summary "
+            f"duration_ms={self._elapsed_ms()} "
+            f"first_agent_response_ms="
+            f"{int((self.first_agent_response_at - self.start_time) * 1000) if self.first_agent_response_at and self.start_time else 'N/A'} "
+            f"first_agent_audio_ms="
+            f"{int((self.first_agent_audio_sent_at - self.start_time) * 1000) if self.first_agent_audio_sent_at and self.start_time else 'N/A'} "
+            f"first_user_audio_ms="
+            f"{int((self.first_user_audio_at - self.start_time) * 1000) if self.first_user_audio_at and self.start_time else 'N/A'} "
+            f"first_user_audio_after_agent_ms="
+            f"{int((self.first_user_audio_after_agent_at - self.start_time) * 1000) if self.first_user_audio_after_agent_at and self.start_time else 'N/A'} "
+            f"first_user_audio_forwarded_to_elevenlabs_ms="
+            f"{int((self.first_user_audio_forwarded_to_elevenlabs_at - self.start_time) * 1000) if self.first_user_audio_forwarded_to_elevenlabs_at and self.start_time else 'N/A'} "
+            f"first_user_audio_forwarded_after_agent_ms="
+            f"{int((self.first_user_audio_forwarded_after_agent_at - self.start_time) * 1000) if self.first_user_audio_forwarded_after_agent_at and self.start_time else 'N/A'} "
+            f"first_user_transcript_ms="
+            f"{int((self.first_user_transcript_at - self.start_time) * 1000) if self.first_user_transcript_at and self.start_time else 'N/A'} "
+            f"first_client_tool_call_ms="
+            f"{int((self.first_client_tool_call_at - self.start_time) * 1000) if self.first_client_tool_call_at and self.start_time else 'N/A'} "
+            f"forwarded_user_audio_chunks={self.forwarded_user_audio_chunks} "
+            f"forwarded_user_audio_chunks_after_agent={self.forwarded_user_audio_chunks_after_agent} "
+            f"elevenlabs_close_code={self.elevenlabs_close_code if self.elevenlabs_close_code is not None else 'N/A'} "
+            f"elevenlabs_close_reason={self.elevenlabs_close_reason or 'N/A'} "
+            f"exotel_close_source={self.exotel_close_source or 'N/A'} "
+            f"exotel_close_reason={self.exotel_close_reason or 'N/A'}"
+        )
 
         self.active = False
 
@@ -1088,6 +2170,34 @@ init_config()
 active_bridges: dict = {}
 
 
+def bot1_active_call_context() -> Dict[str, Any]:
+    recent_context = bot1_recent_exotel_call_context()
+    active_call_sids = []
+    for bridge in active_bridges.values():
+        candidate = str(getattr(bridge, "call_sid", "") or "").strip()
+        if bot1_is_real_call_sid(candidate) and candidate not in active_call_sids:
+            active_call_sids.append(candidate)
+    for candidate in recent_context["recent_active_call_sids"]:
+        if candidate not in active_call_sids:
+            active_call_sids.append(candidate)
+
+    active_calls_count = len(active_call_sids)
+    active_call_sid_candidate = (
+        active_call_sids[0] if active_calls_count == 1 else ""
+    )
+    return {
+        "active_calls_count": active_calls_count,
+        "active_call_sid_candidate": active_call_sid_candidate,
+        "latest_recent_exotel_call_sid": recent_context[
+            "latest_recent_exotel_call_sid"
+        ],
+        "latest_recent_exotel_call_age_seconds": recent_context[
+            "latest_recent_exotel_call_age_seconds"
+        ],
+        "ambiguous_active_calls": active_calls_count > 1,
+    }
+
+
 def _handle_exotel_stream(ws, agent_id_override: Optional[str] = None):
     exotel_logger.info("=" * 60)
     exotel_logger.info("New WebSocket connection accepted")
@@ -1106,6 +2216,9 @@ def _handle_exotel_stream(ws, agent_id_override: Optional[str] = None):
                 message = ws.receive(timeout=1)
             except Exception as recv_error:
                 if "closed" in str(recv_error).lower():
+                    if bridge:
+                        bridge.exotel_close_source = "remote"
+                        bridge.exotel_close_reason = str(recv_error)
                     exotel_logger.info("WebSocket connection closed by remote")
                     break
                 continue
@@ -1243,6 +2356,9 @@ def _handle_exotel_stream(ws, agent_id_override: Optional[str] = None):
                 reason = stop_data.get("reason", "N/A")
                 call_sid = stop_data.get("call_sid", "N/A")
                 account_sid = stop_data.get("account_sid", "N/A")
+                if bridge:
+                    bridge.exotel_close_source = "stop_event"
+                    bridge.exotel_close_reason = reason
                 exotel_logger.info(f"    Reason: {reason}")
                 exotel_logger.info(f"    Call SID: {call_sid}")
                 exotel_logger.info(f"    Account SID: {account_sid}")
@@ -1304,6 +2420,309 @@ def health_check():
         200,
         {"Content-Type": "application/json"},
     )
+
+
+@app.route("/bot1/openai-brain/next", methods=["POST"])
+def bot1_openai_brain_next():
+    started_at = time.time()
+    request_received_at = datetime.utcnow().isoformat() + "Z"
+    raw_body = request.get_data(as_text=True)
+    parsed_body: Dict[str, Any] = {}
+    normalized_payload: Dict[str, Any] = {}
+    call_id = ""
+    session_key_source = ""
+    raw_call_id = ""
+    call_id_missing = True
+    active_call_sid_candidate = ""
+    active_calls_count = 0
+    latest_recent_exotel_call_sid = ""
+    latest_recent_exotel_call_age_seconds = None
+    ambiguous_active_calls = False
+    session_created = False
+    session_reused = False
+    current_state_before = ""
+    current_state_after = ""
+    captured_fields_before: Dict[str, Any] = {}
+    captured_fields_after: Dict[str, Any] = {}
+    response_json: Dict[str, Any]
+
+    try:
+        parsed_body = request.get_json(silent=True) or {}
+        normalized_payload = bot1_normalize_payload(parsed_body)
+        normalized_payload["_request_context"] = {
+            "user_agent": request.headers.get("User-Agent", ""),
+            "host": request.host or "",
+            "content_type": request.headers.get("Content-Type", ""),
+            "remote_addr": request.remote_addr or "",
+            "headers": {key: value for key, value in request.headers.items()},
+        }
+        raw_call_id = bot1_first_non_blank(
+            normalized_payload.get("call_id"),
+            normalized_payload.get("callId"),
+        )
+        call_id_missing = not raw_call_id
+        active_call_context = bot1_active_call_context()
+        active_call_sid_candidate = active_call_context["active_call_sid_candidate"]
+        active_calls_count = active_call_context["active_calls_count"]
+        latest_recent_exotel_call_sid = active_call_context[
+            "latest_recent_exotel_call_sid"
+        ]
+        latest_recent_exotel_call_age_seconds = active_call_context[
+            "latest_recent_exotel_call_age_seconds"
+        ]
+        ambiguous_active_calls = active_call_context["ambiguous_active_calls"]
+        session_identity = bot1_resolve_session_key(
+            raw_call_id,
+            normalized_payload,
+            active_call_sid_candidate=active_call_sid_candidate,
+            active_calls_count=active_calls_count,
+            latest_recent_exotel_call_sid=latest_recent_exotel_call_sid,
+            latest_recent_exotel_call_age_seconds=(
+                latest_recent_exotel_call_age_seconds
+            ),
+            ambiguous_active_calls=ambiguous_active_calls,
+        )
+        call_id = session_identity["session_key"]
+        session_key_source = session_identity["session_key_source"]
+        user_transcript = bot1_extract_user_transcript(normalized_payload)
+        session = bot1_get_session(call_id)
+        controller = session.get("controller") if session else None
+        previous_response = controller.response() if controller else {}
+        previous_state = previous_response.get("current_state", "") if controller else ""
+        current_state_before = previous_state
+        captured_fields_before = deepcopy(
+            previous_response.get("captured_fields", {}) if controller else {}
+        )
+        session_reset = False
+        session_reset_reason = ""
+
+        should_reset_session, session_reset_reason = bot1_should_reset_fallback_session(
+            session=session,
+            user_transcript=user_transcript,
+            call_id_missing=call_id_missing,
+        )
+        if should_reset_session:
+            bot1_delete_session(call_id)
+            session = None
+            controller = None
+            session_reset = True
+            current_state_before = ""
+            captured_fields_before = {}
+
+        if controller is None:
+            controller = Bot1StateController(
+                lead_id=str(normalized_payload.get("lead_id", "")),
+                agency_id=str(normalized_payload.get("agency_id", "")),
+                client_id=str(normalized_payload.get("client_id", "")),
+                conversation_id=call_id,
+            )
+            bot1_save_session(call_id, controller, 0)
+            session_created = True
+        else:
+            session_reused = True
+
+        if not user_transcript:
+            state_result = controller.response()
+            if bot1_should_end_call(state_result.get("current_state", "")):
+                controller.fields["conversation_completed"] = True
+                controller.current_state = "completed"
+                controller.exact_next_question = BOT1_TOOL_COMPLETED_REPLY
+                state_result = controller.response()
+                response_json = bot1_build_tool_response(
+                    call_id=call_id,
+                    state_result=state_result,
+                    spoken_reply=BOT1_TOOL_COMPLETED_REPLY,
+                    latency_ms=int((time.time() - started_at) * 1000),
+                    fallback_reason="missing_user_transcript_after_final",
+                )
+            elif state_result.get("exact_next_question"):
+                missing_count = bot1_increment_missing_count(call_id)
+                spoken_reply = (
+                    BOT1_TOOL_UNCLEAR_AUDIO_REPLY
+                    if missing_count == 1
+                    else state_result.get("exact_next_question", BOT1_TOOL_UNCLEAR_AUDIO_REPLY)
+                )
+                response_json = bot1_build_tool_response(
+                    call_id=call_id,
+                    state_result=state_result,
+                    spoken_reply=spoken_reply,
+                    latency_ms=int((time.time() - started_at) * 1000),
+                    fallback_reason=(
+                        "missing_user_transcript_soft_repeat"
+                        if missing_count == 1
+                        else "missing_user_transcript_reused_state"
+                    ),
+                )
+            else:
+                response_json = bot1_build_tool_response(
+                    call_id=call_id,
+                    state_result={
+                        "current_state": "",
+                        "captured_fields": {},
+                        "missing_required_field": "",
+                        "scheduling_allowed": False,
+                    },
+                    spoken_reply=BOT1_TOOL_UNCLEAR_AUDIO_REPLY,
+                    latency_ms=int((time.time() - started_at) * 1000),
+                    fallback_reason="missing_user_transcript",
+                )
+        else:
+            bot1_reset_missing_count(call_id)
+            state_result = controller.advance(user_transcript)
+            bot1_save_session(call_id, controller, 0)
+            base_spoken_reply = state_result.get("exact_next_question", "")
+            response_json = bot1_build_tool_response(
+                call_id=call_id,
+                state_result=state_result,
+                spoken_reply=base_spoken_reply,
+                latency_ms=int((time.time() - started_at) * 1000),
+                used_openai_api=False,
+                openai_model="",
+                openai_available=False,
+            )
+            response_json["deterministic_base_reply"] = base_spoken_reply
+
+        current_state_after = response_json.get("current_state", "")
+        captured_fields_after = deepcopy(response_json.get("captured_fields", {}))
+        response_json["session_key"] = call_id
+        response_json["session_key_source"] = session_key_source
+        response_json["raw_call_id"] = raw_call_id
+        response_json["session_created"] = session_created
+        response_json["session_reused"] = session_reused
+        response_json["session_reset"] = session_reset
+        response_json["session_reset_reason"] = session_reset_reason
+        response_json["current_state_before"] = current_state_before
+        response_json["current_state_after"] = current_state_after
+        response_json["captured_fields_before"] = captured_fields_before
+        response_json["captured_fields_after"] = captured_fields_after
+        response_generated_at = datetime.utcnow().isoformat() + "Z"
+        response_json["timings"] = {
+            "request_received_at": request_received_at,
+            "brain_response_generated_at": response_generated_at,
+            "webhook_response_sent_at": datetime.utcnow().isoformat() + "Z",
+            "webhook_brain_ms": response_json.get("latency_ms", 0),
+            "total_response_ms": int((time.time() - started_at) * 1000),
+        }
+
+        bot1_log_event(
+            "bot1_next_question_request",
+            {
+                "timestamp": request_received_at,
+                "method": request.method,
+                "path": request.path,
+                "headers": {
+                    **bot1_safe_headers(request.headers),
+                    "host": request.host or "",
+                },
+                "raw_body": raw_body,
+                "parsed_body": parsed_body,
+                "normalized_payload": bot1_safe_payload_for_log(normalized_payload),
+                "raw_call_id": raw_call_id,
+                "resolved_session_key": call_id,
+                "session_key": call_id,
+                "session_key_source": session_key_source,
+                "session_created": session_created,
+                "session_reused": session_reused,
+                "active_call_sid_candidate": active_call_sid_candidate,
+                "latest_recent_exotel_call_sid": latest_recent_exotel_call_sid,
+                "latest_recent_exotel_call_age_seconds": (
+                    latest_recent_exotel_call_age_seconds
+                ),
+                "active_calls_count": active_calls_count,
+                "ambiguous_active_calls": ambiguous_active_calls,
+                "call_id_missing": call_id_missing,
+                "session_reset": session_reset,
+                "session_reset_reason": session_reset_reason,
+                "current_state_before": current_state_before,
+                "current_state_after": current_state_after,
+                "captured_fields_before": captured_fields_before,
+                "captured_fields_after": captured_fields_after,
+            },
+        )
+        bot1_log_event(
+            "bot1_next_question_response",
+            {
+                "timestamp": response_generated_at,
+                "call_id": call_id,
+                "raw_call_id": raw_call_id,
+                "resolved_session_key": call_id,
+                "session_key": call_id,
+                "session_key_source": session_key_source,
+                "session_created": session_created,
+                "session_reused": session_reused,
+                "active_call_sid_candidate": active_call_sid_candidate,
+                "latest_recent_exotel_call_sid": latest_recent_exotel_call_sid,
+                "latest_recent_exotel_call_age_seconds": (
+                    latest_recent_exotel_call_age_seconds
+                ),
+                "active_calls_count": active_calls_count,
+                "ambiguous_active_calls": ambiguous_active_calls,
+                "previous_state": previous_state,
+                "call_id_missing": call_id_missing,
+                "session_reset": session_reset,
+                "session_reset_reason": session_reset_reason,
+                "current_state_before": current_state_before,
+                "current_state_after": current_state_after,
+                "captured_fields_before": captured_fields_before,
+                "captured_fields_after": captured_fields_after,
+                "response_json": response_json,
+            },
+        )
+        return (
+            json.dumps(response_json, ensure_ascii=False),
+            200,
+            {"Content-Type": "application/json"},
+        )
+    except Exception as exc:
+        response_json = bot1_build_tool_response(
+            call_id=call_id or bot1_fallback_call_id(""),
+            state_result={
+                "current_state": "",
+                "captured_fields": {},
+                "missing_required_field": "",
+                "scheduling_allowed": False,
+            },
+            spoken_reply=BOT1_TOOL_INTERNAL_ERROR_REPLY,
+            latency_ms=int((time.time() - started_at) * 1000),
+            fallback_reason="internal_error",
+            tool_ok=False,
+        )
+        response_json["error_message"] = str(exc)
+        response_json["session_key"] = call_id
+        response_json["session_key_source"] = session_key_source
+        response_json["timings"] = {
+            "request_received_at": request_received_at,
+            "brain_response_generated_at": datetime.utcnow().isoformat() + "Z",
+            "webhook_response_sent_at": datetime.utcnow().isoformat() + "Z",
+            "webhook_brain_ms": response_json.get("latency_ms", 0),
+            "total_response_ms": int((time.time() - started_at) * 1000),
+        }
+        bot1_log_event(
+            "bot1_next_question_error",
+            {
+                "timestamp": datetime.utcnow().isoformat() + "Z",
+                "call_id": call_id,
+                "session_key": call_id,
+                "session_key_source": session_key_source,
+                "active_call_sid_candidate": active_call_sid_candidate,
+                "latest_recent_exotel_call_sid": latest_recent_exotel_call_sid,
+                "latest_recent_exotel_call_age_seconds": (
+                    latest_recent_exotel_call_age_seconds
+                ),
+                "active_calls_count": active_calls_count,
+                "ambiguous_active_calls": ambiguous_active_calls,
+                "raw_call_id": raw_call_id,
+                "call_id_missing": call_id_missing,
+                "raw_body": raw_body,
+                "parsed_body": parsed_body,
+                "error": str(exc),
+            },
+        )
+        return (
+            json.dumps(response_json, ensure_ascii=False),
+            200,
+            {"Content-Type": "application/json"},
+        )
 
 
 # ============================================================================
@@ -1857,6 +3276,12 @@ def main():
         log_level=args.log_level,
         bg_sound_file=args.bg_sound_file,
         bg_sound_volume=args.bg_sound_volume,
+        bot1_state_controller_enabled=env_bool(
+            "BOT1_STATE_CONTROLLER_ENABLED", "false"
+        ),
+        bot1_state_controller_tool_name=os.getenv(
+            "BOT1_STATE_CONTROLLER_TOOL_NAME", BOT1_STATE_CONTROLLER_TOOL_NAME
+        ),
     )
 
     signal.signal(signal.SIGINT, signal_handler)
@@ -1873,6 +3298,9 @@ def main():
     print(f"  Region:      {args.region}")
     print(f"  Chunk Size:  {args.chunk_size} bytes ({args.chunk_size // 16}ms @ 8kHz)")
     print(f"  Log Level:   {args.log_level}")
+    print(
+        f"  Bot1 State:  {'enabled' if config.bot1_state_controller_enabled else 'disabled'}"
+    )
     if args.bg_sound_file:
         print(f"  BG Sound:    {args.bg_sound_file} (volume={args.bg_sound_volume})")
     else:
