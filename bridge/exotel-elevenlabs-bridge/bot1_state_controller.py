@@ -459,6 +459,13 @@ def is_plausible_timeline_fallback(text: str) -> bool:
             "abhi",
             "baad",
             "start",
+            "shuru",
+            "planning",
+            "sochna",
+            "soch",
+            "thoda",
+            "time",
+            "baad mein",
         ],
     )
 
@@ -639,8 +646,16 @@ def detect_urgency(text: str, current_state: str) -> str:
         return "later"
     if includes_any(value, ["month", "mahine"]):
         return "this_month"
-    if includes_any(value, ["later", "baad", "next month"]):
+    if includes_any(value, ["later", "baad"]):
         return "later"
+    # If we're explicitly in urgency_timeline state and text is meaningful,
+    # capture it as best-effort so the conversation can advance
+    if current_state == "urgency_timeline" and meaningful_text(text):
+        if includes_any(value, ["start", "shuru"]):
+            return "this_week"
+        if includes_any(value, ["planning", "soch", "decide"]):
+            return "planning_stage"
+        return sanitize_user_text(text)  # store raw answer, don't block
     return ""
 
 
@@ -1164,9 +1179,10 @@ def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
         current_state == "urgency_timeline"
         and not callback_time
         and not extracted.get("urgency_timeline")
-        and is_plausible_timeline_fallback(clean_text)
+        and meaningful_text(clean_text)
         and not should_block_fallback_capture(clean_text)
     ):
+        # Capture any meaningful response in urgency_timeline state to unblock the flow
         extracted["urgency_timeline"] = clean_text
 
     if (

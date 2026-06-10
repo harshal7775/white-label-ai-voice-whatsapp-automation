@@ -15,7 +15,7 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 from dataclasses import dataclass, field
 from queue import Queue, Empty
 from contextlib import contextmanager
@@ -69,16 +69,52 @@ bot1_tool_sessions = {}
 bot1_tool_sessions_lock = threading.Lock()
 bot1_recent_call_context_lock = threading.Lock()
 
+# ── Async log writer (keeps file I/O off the request path) ──────────────────
+_bot1_log_queue: Queue = Queue(maxsize=2000)
+
+
+def _bot1_log_writer():
+    """Background thread: drains the log queue and writes to disk."""
+    while True:
+        entry = _bot1_log_queue.get()
+        if entry is None:          # sentinel → thread exit
+            break
+        try:
+            with open(BOT1_BRAIN_LOG_PATH, "a", encoding="utf-8") as handle:
+                handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        except Exception:
+            pass
+
+
+_bot1_log_writer_thread = threading.Thread(
+    target=_bot1_log_writer, daemon=True, name="bot1-log-writer"
+)
+_bot1_log_writer_thread.start()
+
 
 def append_bot1_brain_log(entry: Dict[str, Any]):
-    with open(BOT1_BRAIN_LOG_PATH, "a", encoding="utf-8") as handle:
-        handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    try:
+        _bot1_log_queue.put_nowait(entry)
+    except Exception:
+        pass  # queue full – drop silently rather than block the request
 
 
 def bot1_log_event(label: str, payload: Dict[str, Any]):
     entry = {"label": label, **payload}
-    logger.info(f"BOT1_BRAIN {label}: {json.dumps(payload, ensure_ascii=False)}")
+    logger.info("BOT1_BRAIN %s", label)  # avoid expensive json.dumps on the hot path
     append_bot1_brain_log(entry)
+
+
+# ── In-memory cache for recent-call context (avoid file read per request) ───
+_bot1_call_ctx_cache: Dict[str, Any] = {}
+_bot1_call_ctx_cache_lock = threading.Lock()
+_BOT1_CALL_CTX_CACHE_TTL = 2.0  # seconds – refresh at most every 2 s
+
+
+def _bot1_invalidate_call_ctx_cache():
+    """Call this whenever the on-disk call context changes."""
+    with _bot1_call_ctx_cache_lock:
+        _bot1_call_ctx_cache.clear()
 
 
 def bot1_safe_headers(headers) -> Dict[str, str]:
@@ -132,6 +168,8 @@ def bot1_save_recent_call_context_unlocked(data: Dict[str, Any]):
     with open(tmp_path, "w", encoding="utf-8") as handle:
         json.dump(data, handle, ensure_ascii=False)
     os.replace(tmp_path, BOT1_RECENT_EXOTEL_CALL_CONTEXT_PATH)
+    _bot1_invalidate_call_ctx_cache()  # keep in-memory cache consistent
+
 
 
 @contextmanager
@@ -223,6 +261,13 @@ def bot1_clear_recent_exotel_call(call_sid: Any = "", stream_sid: Any = ""):
 def bot1_recent_exotel_call_context(now: Optional[float] = None) -> Dict[str, Any]:
     now = time.time() if now is None else now
 
+    # ── Fast path: serve from in-memory cache (2 s TTL) ────────────────────
+    cache_bucket = int(now / _BOT1_CALL_CTX_CACHE_TTL)
+    with _bot1_call_ctx_cache_lock:
+        cached = _bot1_call_ctx_cache.get("result")
+        if cached and _bot1_call_ctx_cache.get("bucket") == cache_bucket:
+            return cached
+    # ── Slow path: read file ─────────────────────────────────────────────────
     with bot1_recent_call_context_lock:
         with bot1_recent_call_file_lock():
             data = bot1_load_recent_call_context_unlocked()
@@ -262,7 +307,7 @@ def bot1_recent_exotel_call_context(now: Optional[float] = None) -> Dict[str, An
                 latest_sid = ""
 
         active_calls_count = len(fresh_call_sids)
-        return {
+        result = {
             "recent_active_calls_count": active_calls_count,
             "recent_active_call_sids": fresh_call_sids,
             "recent_active_call_sid_candidate": (
@@ -272,6 +317,11 @@ def bot1_recent_exotel_call_context(now: Optional[float] = None) -> Dict[str, An
             "latest_recent_exotel_call_age_seconds": latest_age,
             "ambiguous_active_calls": active_calls_count > 1,
         }
+        with _bot1_call_ctx_cache_lock:
+            _bot1_call_ctx_cache["result"] = result
+            _bot1_call_ctx_cache["bucket"] = cache_bucket
+        return result
+
 
 
 def bot1_cleanup_sessions():
@@ -285,8 +335,21 @@ def bot1_cleanup_sessions():
             bot1_tool_sessions.pop(call_id, None)
 
 
+# Periodic background cleanup – runs every 5 min, keeps request path clean
+def _bot1_session_cleanup_loop():
+    while True:
+        time.sleep(300)
+        bot1_cleanup_sessions()
+
+
+_bot1_session_cleanup_thread = threading.Thread(
+    target=_bot1_session_cleanup_loop, daemon=True, name="bot1-session-cleanup"
+)
+_bot1_session_cleanup_thread.start()
+
+
 def bot1_get_session(call_id: str) -> Optional[Dict[str, Any]]:
-    bot1_cleanup_sessions()
+    # No cleanup here – done periodically in background
     with bot1_tool_sessions_lock:
         return bot1_tool_sessions.get(call_id)
 
