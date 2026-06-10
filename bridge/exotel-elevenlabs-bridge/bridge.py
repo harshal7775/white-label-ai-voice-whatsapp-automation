@@ -2422,6 +2422,21 @@ def health_check():
     )
 
 
+@app.route("/bot1/logs")
+def get_bot1_logs():
+    token = request.args.get("token")
+    if token != "ylo-debug-token-2026":
+        return "Unauthorized", 401
+    try:
+        if not os.path.exists(BOT1_BRAIN_LOG_PATH):
+            return f"Log file not found at: {BOT1_BRAIN_LOG_PATH}", 404
+        with open(BOT1_BRAIN_LOG_PATH, "r", encoding="utf-8", errors="replace") as f:
+            lines = f.readlines()
+            return "".join(lines[-150:]), 200, {"Content-Type": "text/plain; charset=utf-8"}
+    except Exception as e:
+        return f"Error reading log: {str(e)}", 500
+
+
 @app.route("/bot1/openai-brain/next", methods=["POST"])
 def bot1_openai_brain_next():
     started_at = time.time()
