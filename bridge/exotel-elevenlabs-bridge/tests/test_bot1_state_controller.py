@@ -782,6 +782,21 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["current_state"], "callback_or_demo")
         self.assertEqual(result["exact_next_question"], "Achha, thik hai. Hamari Team aapse kab connect kare toh sahi rahega?")
 
+    def test_devanagari_urgency_timeline_advances(self):
+        controller = Bot1StateController(lead_id="lead_devanagari_urgency")
+        controller.advance("haan")
+        controller.advance("interior designing")
+        controller.advance("pune")
+        controller.advance("manually")
+        controller.advance("dono")
+        controller.advance("dono")
+        # In state urgency_timeline, send Devanagari Hindi text "अ, अगले 15 दिनों से।"
+        result = controller.advance("\u0905, \u0905\u0917\u0932\u0947 15 \u0926\u093f\u0928\u094b\u0902 \u0938\u0947\u0964")
+        
+        self.assertEqual(result["captured_fields"]["urgency_timeline"], "within_15_days")
+        self.assertEqual(result["current_state"], "decision_maker")
+        self.assertEqual(result["exact_next_question"], "Noted. Yeh decision aap hi lete hain, ya koi aur bhi involved hai?")
+
 
 if __name__ == "__main__":
     unittest.main()
