@@ -209,7 +209,35 @@ def bot1_recent_call_file_lock():
                     pass
 
 
-def bot1_record_recent_exotel_call(call_sid: Any, stream_sid: Any = ""):
+# Background queue and worker thread for recent call context operations
+_bot1_call_ctx_queue: Queue = Queue()
+
+
+def _bot1_call_ctx_worker():
+    """Background thread: drains call context updates and writes them to disk sequentially."""
+    while True:
+        item = _bot1_call_ctx_queue.get()
+        if item is None:
+            break
+        op, call_sid, stream_sid = item
+        try:
+            if op == "record":
+                _bot1_record_recent_exotel_call_sync(call_sid, stream_sid)
+            elif op == "clear":
+                _bot1_clear_recent_exotel_call_sync(call_sid, stream_sid)
+        except Exception as e:
+            logger.error(f"Error in background call context worker: {e}")
+        finally:
+            _bot1_call_ctx_queue.task_done()
+
+
+_bot1_call_ctx_thread = threading.Thread(
+    target=_bot1_call_ctx_worker, daemon=True, name="bot1-call-ctx-worker"
+)
+_bot1_call_ctx_thread.start()
+
+
+def _bot1_record_recent_exotel_call_sync(call_sid: Any, stream_sid: Any = ""):
     if not bot1_is_real_call_sid(call_sid):
         return
 
@@ -236,7 +264,7 @@ def bot1_record_recent_exotel_call(call_sid: Any, stream_sid: Any = ""):
             bot1_save_recent_call_context_unlocked(data)
 
 
-def bot1_clear_recent_exotel_call(call_sid: Any = "", stream_sid: Any = ""):
+def _bot1_clear_recent_exotel_call_sync(call_sid: Any = "", stream_sid: Any = ""):
     call_sid_text = str(call_sid or "").strip()
     stream_sid_text = str(stream_sid or "").strip()
 
@@ -256,6 +284,22 @@ def bot1_clear_recent_exotel_call(call_sid: Any = "", stream_sid: Any = ""):
 
             data["active_calls"] = active_calls
             bot1_save_recent_call_context_unlocked(data)
+
+
+def bot1_record_recent_exotel_call(call_sid: Any, stream_sid: Any = ""):
+    if not bot1_is_real_call_sid(call_sid):
+        return
+    try:
+        _bot1_call_ctx_queue.put(("record", call_sid, stream_sid))
+    except Exception:
+        pass
+
+
+def bot1_clear_recent_exotel_call(call_sid: Any = "", stream_sid: Any = ""):
+    try:
+        _bot1_call_ctx_queue.put(("clear", call_sid, stream_sid))
+    except Exception:
+        pass
 
 
 def bot1_recent_exotel_call_context(now: Optional[float] = None) -> Dict[str, Any]:
@@ -863,8 +907,8 @@ class AudioBuffer:
         self.closed = False
         self.chunk_size = chunk_size
 
-    def put(self, data: str):
-        """Put base64 audio string directly into the buffer."""
+    def put(self, data: Any):
+        """Put audio data directly into the buffer."""
         if not self.closed and data:
             self.buffer.put(data)
 
@@ -1744,7 +1788,7 @@ class ConversationBridge:
                             f"Resampling agent audio {source_rate}Hz -> {target_rate}Hz"
                         )
                         self.logged_agent_resample = True
-                    self.agent_audio_buffer.put(base64.b64encode(agent_pcm).decode())
+                    self.agent_audio_buffer.put(agent_pcm)
                 except Exception as e:
                     elevenlabs_logger.error(f"Error converting agent audio: {e}")
 
@@ -2030,25 +2074,29 @@ class ConversationBridge:
             else self.config.audio_sample_rate
         )
         BYTES_PER_SECOND = playback_sample_rate * BYTES_PER_SAMPLE
-        BG_CHUNK_DURATION_S = 0.02  # 20ms
+        # Optimize pacing to 50ms (within Exotel's recommended 40-100ms range)
+        BG_CHUNK_DURATION_S = 0.05  # 50ms
         BG_CHUNK_BYTES = int(BYTES_PER_SECOND * BG_CHUNK_DURATION_S)
         FRAME_BYTES = BG_CHUNK_BYTES - (BG_CHUNK_BYTES % BYTES_PER_SAMPLE)
         exotel_logger.info(
-            f"Playback pacing: {playback_sample_rate}Hz, {BYTES_PER_SECOND} bytes/sec"
+            f"Playback pacing: {playback_sample_rate}Hz, {BYTES_PER_SECOND} bytes/sec, frame_duration={BG_CHUNK_DURATION_S}s"
         )
 
         # Use a shorter poll timeout when background sound is active so we
         # keep sending ambient audio even while the agent is silent.
         poll_timeout = BG_CHUNK_DURATION_S if self.bg_mixer else 0.1
 
-        while self.active and self.exotel_ws:
-            audio_base64 = self.agent_audio_buffer.get(timeout=poll_timeout)
+        # Track pacing start to prevent cumulative delay drift
+        burst_start: Optional[float] = None
+        sent_duration = 0.0
 
-            if audio_base64:
+        while self.active and self.exotel_ws:
+            agent_pcm_bytes = self.agent_audio_buffer.get(timeout=poll_timeout)
+
+            if agent_pcm_bytes:
                 try:
-                    agent_bytes = self.agent_playback_remainder + base64.b64decode(
-                        audio_base64
-                    )
+                    # agent_pcm_bytes contains raw PCM bytes, avoiding double base64 conversion
+                    agent_bytes = self.agent_playback_remainder + agent_pcm_bytes
 
                     full_frame_bytes = len(agent_bytes) - (len(agent_bytes) % FRAME_BYTES)
                     if full_frame_bytes <= 0:
@@ -2057,6 +2105,11 @@ class ConversationBridge:
 
                     self.agent_playback_remainder = agent_bytes[full_frame_bytes:]
                     frames = agent_bytes[:full_frame_bytes]
+
+                    # Initialize pacing clock at the start of a new audio stream segment
+                    if burst_start is None:
+                        burst_start = time.time()
+                        sent_duration = 0.0
 
                     for offset in range(0, len(frames), FRAME_BYTES):
                         if not self.active:
@@ -2077,27 +2130,39 @@ class ConversationBridge:
                                 f"{len(frame_base64)} b64 chars"
                             )
 
-                        time.sleep(BG_CHUNK_DURATION_S * 0.95)
+                        # Accumulate sent audio duration
+                        sent_duration += BG_CHUNK_DURATION_S
+
+                        # Clock-synchronized pacing to prevent accumulative drift under GIL / network write block
+                        target_time = burst_start + sent_duration
+                        sleep_time = target_time - time.time()
+                        if sleep_time > 0:
+                            time.sleep(sleep_time)
 
                 except Exception as e:
                     exotel_logger.error(f"Error sending audio to Exotel: {e}")
 
-            elif self.bg_mixer and self.bg_mixer.enabled and self.bg_mixer.volume > 0:
-                # Agent is silent -- keep the ambient sound playing
-                try:
-                    bg_bytes = self.bg_mixer.get_chunk(BG_CHUNK_BYTES)
-                    # Apply volume (bg_bytes is raw PCM, scale each sample)
-                    samples = array.array("h")
-                    samples.frombytes(bg_bytes)
-                    vol = self.bg_mixer.volume
-                    scaled = array.array(
-                        "h",
-                        [max(-32768, min(32767, int(s * vol))) for s in samples],
-                    )
-                    bg_base64 = base64.b64encode(scaled.tobytes()).decode()
-                    self._send_media_to_exotel(bg_base64)
-                except Exception as e:
-                    exotel_logger.error(f"Error sending background audio: {e}")
+            else:
+                # Reset pacing clock when the playback buffer runs dry
+                burst_start = None
+                sent_duration = 0.0
+
+                if self.bg_mixer and self.bg_mixer.enabled and self.bg_mixer.volume > 0:
+                    # Agent is silent -- keep the ambient sound playing
+                    try:
+                        bg_bytes = self.bg_mixer.get_chunk(BG_CHUNK_BYTES)
+                        # Apply volume (bg_bytes is raw PCM, scale each sample)
+                        samples = array.array("h")
+                        samples.frombytes(bg_bytes)
+                        vol = self.bg_mixer.volume
+                        scaled = array.array(
+                            "h",
+                            [max(-32768, min(32767, int(s * vol))) for s in samples],
+                        )
+                        bg_base64 = base64.b64encode(scaled.tobytes()).decode()
+                        self._send_media_to_exotel(bg_base64)
+                    except Exception as e:
+                        exotel_logger.error(f"Error sending background audio: {e}")
 
         exotel_logger.info(
             f"Agent audio playback stopped (sent {self.outbound_chunk} chunks)"
