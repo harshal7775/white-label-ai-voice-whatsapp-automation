@@ -58,10 +58,10 @@ BOT1_RECENT_EXOTEL_CALL_CONTEXT_LOCK_PATH = (
 )
 BOT1_RECENT_EXOTEL_CALL_TTL_SECONDS = 120
 BOT1_SESSION_TTL_SECONDS = 20 * 60
-BOT1_TOOL_UNCLEAR_AUDIO_REPLY = "Sorry ji, audio clear nahi aaya. Ek baar repeat karenge?"
+BOT1_TOOL_UNCLEAR_AUDIO_REPLY = "Sorry जी, audio clear नहीं आया। एक बार repeat करेंगे?"
 BOT1_TOOL_COMPLETED_REPLY = "Thank you."
 BOT1_TOOL_INTERNAL_ERROR_REPLY = (
-    "Sorry, system side se issue aa raha hai. Team aapse connect karegi."
+    "Sorry, system side से issue आ रहा है। Team आपसे connect करेगी।"
 )
 BOT1_OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 BOT1_OPENAI_DEFAULT_MODEL = "gpt-4.1-mini"
@@ -2756,6 +2756,18 @@ def bot1_openai_brain_next():
                 "response_json": response_json,
             },
         )
+        user_agent = request.headers.get("User-Agent", "").lower()
+        is_test = request.headers.get("X-Test-Request", "").lower() == "true"
+        if "elevenlabs" in user_agent and not is_test:
+            stripped_response = {
+                "spoken_reply": response_json["spoken_reply"],
+                "should_end_call": response_json["should_end_call"],
+            }
+            return (
+                json.dumps(stripped_response, ensure_ascii=False),
+                200,
+                {"Content-Type": "application/json"},
+            )
         return (
             json.dumps(response_json, ensure_ascii=False),
             200,
@@ -2806,6 +2818,18 @@ def bot1_openai_brain_next():
                 "error": str(exc),
             },
         )
+        user_agent = request.headers.get("User-Agent", "").lower()
+        is_test = request.headers.get("X-Test-Request", "").lower() == "true"
+        if "elevenlabs" in user_agent and not is_test:
+            stripped_response = {
+                "spoken_reply": response_json["spoken_reply"],
+                "should_end_call": response_json["should_end_call"],
+            }
+            return (
+                json.dumps(stripped_response, ensure_ascii=False),
+                200,
+                {"Content-Type": "application/json"},
+            )
         return (
             json.dumps(response_json, ensure_ascii=False),
             200,

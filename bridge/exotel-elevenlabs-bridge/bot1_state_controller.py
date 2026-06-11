@@ -36,28 +36,28 @@ FIELD_BY_STATE = {
 }
 
 QUESTIONS = {
-    "confirm_enquiry": "Hello, Your Local Online team se bol raha hoon. Marketing enquiry ke regarding call kiya tha. Kya abhi baat kar sakte hain?",
-    "business_category": "Aapka business kis type ka hai?",
-    "city_or_area": "Aur aapka business kaun se city mein hai?",
-    "current_lead_process": "Abhi leads kahan se aa rahi hain aapko?",
-    "pain_point": "Sabse bada issue kya hai, leads ki quality, follow-up, ya dono?",
-    "service_interest": "Toh mainly kisme help chahiye, ads, automation, ya dono?",
-    "urgency_timeline": "Aur kab se start karna chahenge?",
-    "decision_maker": "Yeh decision aap hi lete hain, ya koi aur bhi involved hai?",
-    "callback_or_demo": "Hamari team aapse kab connect kare toh theek rahega?",
-    "call_summary": "Theek hai. Saari details note kar li hain. Hamari team jald connect karegi.",
-    "completed": "Theek hai.",
+    "confirm_enquiry": "Hello, Your Local Online team से बोल रहा हूँ। Marketing enquiry के regarding call किया था। क्या अभी बात कर सकते हैं?",
+    "business_category": "आपका business किस type का है?",
+    "city_or_area": "और आपका business कौन से city में है?",
+    "current_lead_process": "अभी leads कहाँ से आ रही हैं आपको?",
+    "pain_point": "सबसे बड़ा issue क्या है, leads की quality, follow-up, या दोनों?",
+    "service_interest": "तो mainly किसमें help चाहिए, ads, automation, या दोनों?",
+    "urgency_timeline": "और कब से start करना चाहेंगे?",
+    "decision_maker": "यह decision आप ही लेते हैं, या कोई और भी involved है?",
+    "callback_or_demo": "हमारी team आपसे कब connect करे तो ठीक रहेगा?",
+    "call_summary": "ठीक है। सारी details note कर ली हैं। हमारी team जल्द connect करेगी।",
+    "completed": "ठीक है।",
 }
 
 REPEAT_QUESTIONS = {
-    "business_category": "Aapka business kis type ka hai, jaise salon, clinic, real estate?",
-    "city_or_area": "Aapka business kaun se city mein hai?",
-    "current_lead_process": "Abhi leads kahan se aa rahi hain aapko?",
-    "pain_point": "Sabse bada issue kya hai, leads ki quality, follow-up, ya dono?",
-    "service_interest": "Mainly kisme help chahiye, ads, automation, ya dono?",
-    "urgency_timeline": "Kab se start karna chahenge?",
-    "decision_maker": "Yeh decision aap hi lete hain, ya koi aur bhi involved hai?",
-    "callback_or_demo": "Hamari team aapse kab connect kare?",
+    "business_category": "आपका business किस type का है, जैसे salon, clinic, real estate?",
+    "city_or_area": "आपका business कौन से city में है?",
+    "current_lead_process": "अभी leads कहाँ से आ रही हैं आपको?",
+    "pain_point": "सबसे बड़ा issue क्या है, leads की quality, follow-up, या दोनों?",
+    "service_interest": "mainly किसमें help चाहिए, ads, automation, या दोनों?",
+    "urgency_timeline": "कब से start करना चाहेंगे?",
+    "decision_maker": "यह decision आप ही लेते हैं, या कोई और भी involved है?",
+    "callback_or_demo": "हमारी team आपसे कब connect करे?",
 }
 
 ACKNOWLEDGEMENTS = [
@@ -158,15 +158,16 @@ def normalize(text: str) -> str:
         (r"\u0928\u093e\u0917\u092a\u0941\u093e", "nagpur"),
         (r"\u0926\u094b\u0928\u094b\u0902", "dono"),
         (r"\u0926\u094b\u0928\u094b", "dono"),
+        (r"\bdino\b", "din"),
+        (r"\bdinon\b", "din"),
         (r"\u091c\u0940\s+\u0939\u093e\u0901", "ji haan"),
-        (r"\u091c\u0940\s+\u0939\u093e\u0902", "ji haan"),
         (r"\u0939\u093e\u0901", "haan"),
         (r"\u0939\u093e\u0902", "haan"),
         (r"\u0928\u093e\u0939\u0940\u0902", "nahi"),
         (r"\u0928\u093e\u0939\u0940", "nahi"),
         (r"\u0916\u0941\u0926", "khud"),
         (r"\u0915\u0932", "kal"),
-        (r"\u0926\u093f\u0928\u094b\u0902", "din"),
+        (r"\u0926\u093f\u0928\u094b\u0902?", "din"),
         (r"\u0926\u093f\u0928", "din"),
         (r"\u092e\u0939\u0940\u0928\u0947", "mahine"),
         (r"\u092e\u0939\u0940\u0928\u093e", "mahine"),
@@ -176,7 +177,9 @@ def normalize(text: str) -> str:
         (r"\u0938\u094d\u091f\u093e\u0930\u094d\u091f", "start"),
         (r"\u0905\u092d\u0940", "abhi"),
         (r"\u0924\u0941\u0930\u0902\u0924", "turant"),
-        (r"\u0905\u0917\u0932\u0947", "agle"),
+        (r"\u0905\u0917\u0932[\u0947\u094e]", "agle"),
+        (r"\bagale\b", "agle"),
+        (r"\bagley\b", "agle"),
         (r"\binter\s*design\b", "interior"),
         (r"\binterior designing\b", "interior"),
         (r"\binterior design\b", "interior"),
@@ -329,8 +332,8 @@ def is_budget_services_question(text: str) -> bool:
 
 def budget_services_reply() -> str:
     return (
-        "Hum ads, automation aur lead follow up systems mein help karte hain. "
-        "Pricing aapke business need ke hisaab se hoti hai."
+        "हम ads, automation और lead follow up systems में help करते हैं। "
+        "Pricing आपके business need के हिसाब से होती है।"
     )
 
 
@@ -623,7 +626,7 @@ def detect_urgency(text: str, current_state: str) -> str:
     )
     if not explicit_start:
         return ""
-    if includes_any(value, ["15 din", "15 days", "next 15 days", "within 15 days"]):
+    if includes_any(value, ["15 din", "15 days", "15 day", "next 15 days", "within 15 days"]):
         return "within_15_days"
     if includes_any(
         value,
@@ -984,10 +987,10 @@ def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], 
     if next_state in {"call_summary", "completed"}:
         return ""
     if fields.get("busy_callback_requested"):
-        return "Bilkul. "
+        return "बिल्कुल। "
 
     if prev_state == "confirm_enquiry":
-        return "Haan ji. Toh "
+        return "हाँ जी। तो "
 
     elif prev_state == "business_category":
         cat = fields.get("business_category") or ""
@@ -1012,39 +1015,39 @@ def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], 
         if display_cat:
             display_cat = " ".join(word.capitalize() for word in display_cat.split())
             if cat.lower() in {"interior", "gym", "salon", "coaching"}:
-                return f"Achha, {display_cat}! Nice. "
+                return f"अच्छा, {display_cat}! Nice. "
             else:
-                return f"Achha, {display_cat}. "
-        return "Achha. "
+                return f"अच्छा, {display_cat}। "
+        return "अच्छा। "
 
     elif prev_state == "city_or_area":
         city = fields.get("city_or_area") or ""
         if city:
             city = " ".join(word.capitalize() for word in city.split())
-            return f"{city} mein. Theek hai. "
-        return "Theek hai. "
+            return f"{city} में। ठीक है। "
+        return "ठीक है। "
 
     elif prev_state == "current_lead_process":
-        return "Samajh gaya. "
+        return "समझ गया। "
 
     elif prev_state == "pain_point":
         pain_points = fields.get("pain_points") or []
         if "leads" in pain_points and "follow_up" in pain_points:
-            return "Haan, yeh dono hi common problem hai. "
+            return "हाँ, यह दोनों ही common problem है। "
         elif "leads" in pain_points:
-            return "Haan, leads badhana hi priority hai. "
+            return "हाँ, leads बढ़ाना ही priority है। "
         elif "follow_up" in pain_points:
-            return "Haan, follow up sahi nahi ho toh conversion nahi hota. "
-        return "Samajh gaya. "
+            return "हाँ, follow up सही नहीं हो तो conversion नहीं होता। "
+        return "समझ गया। "
 
     elif prev_state == "service_interest":
-        return "Theek hai. "
+        return "ठीक है। "
 
     elif prev_state == "urgency_timeline":
         return "Noted. "
 
     elif prev_state == "decision_maker":
-        return "Achha, theek hai. "
+        return "अच्छा, ठीक है। "
 
     return ""
 
@@ -1053,7 +1056,7 @@ def combine_prefix_and_question(prefix: str, question: str) -> str:
     if not prefix:
         return question
     stripped = prefix.strip()
-    if stripped and stripped[-1] in {'.', '!', '?'}:
+    if stripped and stripped[-1] in {'.', '!', '?', '।', '\u0964'}:
         return prefix + question[0].upper() + question[1:]
     else:
         return prefix + question[0].lower() + question[1:]
@@ -1062,7 +1065,7 @@ def combine_prefix_and_question(prefix: str, question: str) -> str:
 def question_for(state: str, fields: Dict[str, Any], _history: List[Dict[str, Any]]) -> str:
     if state == "completed":
         if fields.get("disposition") == "not_interested":
-            return "Theek hai ji, koi baat nahi. Kabhi bhi zaroorat ho toh hamari team available hai. Thank you."
+            return "ठीक है जी, कोई बात नहीं। कभी भी ज़रूरत हो तो हमारी team available है। Thank you."
         return QUESTIONS["completed"]
     if state == "current_lead_process":
         question = QUESTIONS["current_lead_process"]
