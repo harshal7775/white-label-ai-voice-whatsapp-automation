@@ -36,28 +36,28 @@ FIELD_BY_STATE = {
 }
 
 QUESTIONS = {
-    "confirm_enquiry": "Hello, Your Local Online team se bol raha hoon. Marketing enquiry ke regarding call kiya tha. kya abhi baat kar sakte hain?",
+    "confirm_enquiry": "Hello, Your Local Online team se bol raha hoon. Marketing enquiry ke regarding call kiya tha. Kya abhi baat kar sakte hain?",
     "business_category": "Aapka business kis type ka hai?",
     "city_or_area": "Aur aapka business kon se city mein hai?",
     "current_lead_process": "Abhi leads kahan se aa rahi hain aapko?",
-    "pain_point": "Sabse bada issue kya hai, leads ki quality, follow up, ya dono?",
-    "service_interest": "Toh aapko mainly kisme help chahiye, ads, automation, ya dono?",
-    "urgency_timeline": "Aur kab se start karna chahenge aap?",
+    "pain_point": "Sabse bada issue kya hai, leads ki quality, follow-up, ya dono?",
+    "service_interest": "Toh mainly kisme help chahiye, ads, automation, ya dono?",
+    "urgency_timeline": "Aur kab se start karna chahenge?",
     "decision_maker": "Yeh decision aap hi lete hain, ya koi aur bhi involved hai?",
-    "callback_or_demo": "Hamari Team aapse kab connect kare toh sahi rahega?",
-    "call_summary": "Perfect. Saari details note kar li hain. Hamari team aapse jald connect karegi. Thank you!",
-    "completed": "Thank you.",
+    "callback_or_demo": "Hamari team aapse kab connect kare toh theek rahega?",
+    "call_summary": "Thik hai. Saari details note kar li hain. Hamari team jald connect karegi.",
+    "completed": "Thik hai.",
 }
 
 REPEAT_QUESTIONS = {
     "business_category": "Aapka business kis type ka hai, jaise salon, clinic, real estate?",
     "city_or_area": "Aapka business kon se city mein hai?",
     "current_lead_process": "Abhi leads kahan se aa rahi hain aapko?",
-    "pain_point": "Sabse bada issue kya hai, leads ki quality, follow up, ya dono?",
-    "service_interest": "Aapko mainly kisme help chahiye, ads, automation, ya dono?",
-    "urgency_timeline": "Kab se start karna chahenge aap?",
+    "pain_point": "Sabse bada issue kya hai, leads ki quality, follow-up, ya dono?",
+    "service_interest": "Mainly kisme help chahiye, ads, automation, ya dono?",
+    "urgency_timeline": "Kab se start karna chahenge?",
     "decision_maker": "Yeh decision aap hi lete hain, ya koi aur bhi involved hai?",
-    "callback_or_demo": "Hamari Team aapse kab connect kare toh sahi rahega?",
+    "callback_or_demo": "Hamari team aapse kab connect kare?",
 }
 
 ACKNOWLEDGEMENTS = [
@@ -324,7 +324,7 @@ def is_budget_services_question(text: str) -> bool:
         "what services",
         "services batao",
     ]
-    return "?" in sanitize_user_text(text) or includes_any(value, budget_terms + service_terms)
+    return includes_any(value, budget_terms + service_terms)
 
 
 def budget_services_reply() -> str:

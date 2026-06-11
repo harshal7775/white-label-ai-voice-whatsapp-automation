@@ -1933,7 +1933,15 @@ class ConversationBridge:
                 f"client_tool_ms={safe_result['client_tool_ms']} "
                 f"spoken_reply={json.dumps(safe_result['spoken_reply'], ensure_ascii=False)}"
             )
-        await self.elevenlabs.send_client_tool_result(tool_call_id, safe_result)
+        # ── Send ONLY spoken_reply + should_end_call to ElevenLabs ──────────
+        # If we send the full result (current_state, missing_required_field etc.)
+        # the LLM reads those fields and generates its OWN question instead of
+        # speaking spoken_reply verbatim. Stripping them forces verbatim output.
+        elevenlabs_result = {
+            "spoken_reply": safe_result["spoken_reply"],
+            "should_end_call": safe_result["should_end_call"],
+        }
+        await self.elevenlabs.send_client_tool_result(tool_call_id, elevenlabs_result)
 
     def _send_clear_to_exotel(self):
         if self.exotel_ws and self.active:
