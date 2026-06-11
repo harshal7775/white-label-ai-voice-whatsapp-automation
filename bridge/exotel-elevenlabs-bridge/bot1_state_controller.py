@@ -38,20 +38,20 @@ FIELD_BY_STATE = {
 QUESTIONS = {
     "confirm_enquiry": "Hello, Your Local Online team se bol raha hoon. Marketing enquiry ke regarding call kiya tha. Kya abhi baat kar sakte hain?",
     "business_category": "Aapka business kis type ka hai?",
-    "city_or_area": "Aur aapka business kon se city mein hai?",
+    "city_or_area": "Aur aapka business kaun se city mein hai?",
     "current_lead_process": "Abhi leads kahan se aa rahi hain aapko?",
     "pain_point": "Sabse bada issue kya hai, leads ki quality, follow-up, ya dono?",
     "service_interest": "Toh mainly kisme help chahiye, ads, automation, ya dono?",
     "urgency_timeline": "Aur kab se start karna chahenge?",
     "decision_maker": "Yeh decision aap hi lete hain, ya koi aur bhi involved hai?",
     "callback_or_demo": "Hamari team aapse kab connect kare toh theek rahega?",
-    "call_summary": "Thik hai. Saari details note kar li hain. Hamari team jald connect karegi.",
-    "completed": "Thik hai.",
+    "call_summary": "Theek hai. Saari details note kar li hain. Hamari team jald connect karegi.",
+    "completed": "Theek hai.",
 }
 
 REPEAT_QUESTIONS = {
     "business_category": "Aapka business kis type ka hai, jaise salon, clinic, real estate?",
-    "city_or_area": "Aapka business kon se city mein hai?",
+    "city_or_area": "Aapka business kaun se city mein hai?",
     "current_lead_process": "Abhi leads kahan se aa rahi hain aapko?",
     "pain_point": "Sabse bada issue kya hai, leads ki quality, follow-up, ya dono?",
     "service_interest": "Mainly kisme help chahiye, ads, automation, ya dono?",
@@ -651,6 +651,8 @@ def detect_urgency(text: str, current_state: str) -> str:
     # If we're explicitly in urgency_timeline state and text is meaningful,
     # capture it as best-effort so the conversation can advance
     if current_state == "urgency_timeline" and meaningful_text(text):
+        if includes_any(value, ["ads", "advertisement", "marketing", "campaign", "lead generation", "follow up"]):
+            return ""
         if includes_any(value, ["start", "shuru"]):
             return "this_week"
         if includes_any(value, ["planning", "soch", "decide"]):
@@ -1019,8 +1021,8 @@ def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], 
         city = fields.get("city_or_area") or ""
         if city:
             city = " ".join(word.capitalize() for word in city.split())
-            return f"{city} mein. Thik hai. "
-        return "Thik hai. "
+            return f"{city} mein. Theek hai. "
+        return "Theek hai. "
 
     elif prev_state == "current_lead_process":
         return "Samajh gaya. "
@@ -1036,13 +1038,13 @@ def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], 
         return "Samajh gaya. "
 
     elif prev_state == "service_interest":
-        return "Thik hai. "
+        return "Theek hai. "
 
     elif prev_state == "urgency_timeline":
         return "Noted. "
 
     elif prev_state == "decision_maker":
-        return "Achha, thik hai. "
+        return "Achha, theek hai. "
 
     return ""
 
@@ -1060,7 +1062,7 @@ def combine_prefix_and_question(prefix: str, question: str) -> str:
 def question_for(state: str, fields: Dict[str, Any], _history: List[Dict[str, Any]]) -> str:
     if state == "completed":
         if fields.get("disposition") == "not_interested":
-            return "Thik hai ji, koi baat nahi. Kabhi bhi zaroorat ho toh hamari team available hai. Thank you."
+            return "Theek hai ji, koi baat nahi. Kabhi bhi zaroorat ho toh hamari team available hai. Thank you."
         return QUESTIONS["completed"]
     if state == "current_lead_process":
         question = QUESTIONS["current_lead_process"]
@@ -1181,6 +1183,7 @@ def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
         and not extracted.get("urgency_timeline")
         and meaningful_text(clean_text)
         and not should_block_fallback_capture(clean_text)
+        and not includes_any(normalize(clean_text), ["ads", "advertisement", "marketing", "campaign", "lead generation", "follow up"])
     ):
         # Capture any meaningful response in urgency_timeline state to unblock the flow
         extracted["urgency_timeline"] = clean_text

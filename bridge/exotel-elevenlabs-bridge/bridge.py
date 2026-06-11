@@ -1171,6 +1171,7 @@ class ConversationBridge:
         self.logged_user_resample = False
         self.logged_agent_resample = False
         self.last_user_transcript = ""
+        self.last_safe_result = None
         self.bot1_controller = None
         self.first_user_audio_at: float = 0.0
         self.first_user_audio_after_agent_at: float = 0.0
@@ -1909,6 +1910,7 @@ class ConversationBridge:
         )
         safe_result["client_tool_received_at"] = received_at_iso
         safe_result["client_tool_result_sent_at"] = iso_from_timestamp(time.time())
+        self.last_safe_result = safe_result
         safe_result["client_tool_ms"] = controller_latency_ms
         safe_result["deterministic_base_reply"] = base_spoken_reply
         elevenlabs_logger.info(

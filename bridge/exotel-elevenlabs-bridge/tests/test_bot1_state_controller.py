@@ -28,7 +28,7 @@ class Bot1StateControllerTests(unittest.TestCase):
 
         self.assertEqual(result["captured_fields"]["business_category"], "interior")
         self.assertEqual(result["current_state"], "city_or_area")
-        self.assertEqual(result["exact_next_question"], "Achha, Interior Designing! Nice. Aur aapka business kon se city mein hai?")
+        self.assertEqual(result["exact_next_question"], "Achha, Interior Designing! Nice. Aur aapka business kaun se city mein hai?")
 
     def test_live_noise_does_not_capture_business_category(self):
         controller = Bot1StateController(lead_id="lead_live_noise")
@@ -47,7 +47,7 @@ class Bot1StateControllerTests(unittest.TestCase):
 
         self.assertEqual(result["current_state"], "city_or_area")
         self.assertEqual(result["captured_fields"]["city_or_area"], "")
-        self.assertEqual(result["exact_next_question"], "Aapka business kon se city mein hai?")
+        self.assertEqual(result["exact_next_question"], "Aapka business kaun se city mein hai?")
 
     def test_city_only_answer_moves_to_lead_source(self):
         controller = Bot1StateController(lead_id="lead_city")
@@ -59,7 +59,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["current_state"], "current_lead_process")
         self.assertEqual(
             result["exact_next_question"],
-            "Pune mein. Thik hai. Abhi leads kahan se aa rahi hain aapko?",
+            "Pune mein. Theek hai. Abhi leads kahan se aa rahi hain aapko?",
         )
 
     def test_unclean_city_does_not_get_noted_in_lead_source_question(self):
@@ -97,7 +97,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["current_state"], "pain_point")
         self.assertEqual(
             result["exact_next_question"],
-            "Samajh gaya. Sabse bada issue kya hai, leads ki quality, follow up, ya dono?",
+            "Samajh gaya. Sabse bada issue kya hai, leads ki quality, follow-up, ya dono?",
         )
 
     def test_dono_issue_moves_to_service_interest(self):
@@ -112,7 +112,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["current_state"], "service_interest")
         self.assertEqual(
             result["exact_next_question"],
-            "Haan, yeh dono hi common problem hai. Toh aapko mainly kisme help chahiye, ads, automation, ya dono?",
+            "Haan, yeh dono hi common problem hai. Toh mainly kisme help chahiye, ads, automation, ya dono?",
         )
 
     def test_dono_service_interest_moves_to_timeline(self):
@@ -127,7 +127,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertIn("ads", result["captured_fields"]["service_interest"])
         self.assertIn("automation", result["captured_fields"]["service_interest"])
         self.assertEqual(result["current_state"], "urgency_timeline")
-        self.assertEqual(result["exact_next_question"], "Thik hai. Aur kab se start karna chahenge aap?")
+        self.assertEqual(result["exact_next_question"], "Theek hai. Aur kab se start karna chahenge?")
 
     def test_hindi_city_pune_is_normalized(self):
         controller = Bot1StateController(lead_id="lead_hindi_city")
@@ -139,7 +139,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["current_state"], "current_lead_process")
         self.assertEqual(
             result["exact_next_question"],
-            "Pune mein. Thik hai. Abhi leads kahan se aa rahi hain aapko?",
+            "Pune mein. Theek hai. Abhi leads kahan se aa rahi hain aapko?",
         )
 
     def test_hindi_ranchi_is_normalized(self):
@@ -152,7 +152,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["current_state"], "current_lead_process")
         self.assertEqual(
             result["exact_next_question"],
-            "Ranchi mein. Thik hai. Abhi leads kahan se aa rahi hain aapko?",
+            "Ranchi mein. Theek hai. Abhi leads kahan se aa rahi hain aapko?",
         )
 
     def test_hindi_service_both_moves_to_timeline(self):
@@ -180,7 +180,7 @@ class Bot1StateControllerTests(unittest.TestCase):
 
         self.assertEqual(result["captured_fields"]["decision_maker_status"], "decision_maker")
         self.assertEqual(result["current_state"], "callback_or_demo")
-        self.assertEqual(result["exact_next_question"], "Achha, thik hai. Hamari Team aapse kab connect kare toh sahi rahega?")
+        self.assertEqual(result["exact_next_question"], "Achha, theek hai. Hamari team aapse kab connect kare toh theek rahega?")
 
     def test_live_decision_confirmation_moves_to_callback(self):
         for answer in [
@@ -220,7 +220,7 @@ class Bot1StateControllerTests(unittest.TestCase):
                 self.assertEqual(result["current_state"], "callback_or_demo")
                 self.assertEqual(
                     result["exact_next_question"],
-                    "Achha, thik hai. Hamari Team aapse kab connect kare toh sahi rahega?",
+                    "Achha, theek hai. Hamari team aapse kab connect kare toh theek rahega?",
                 )
 
     def test_non_decision_maker_still_moves_to_callback(self):
@@ -245,7 +245,7 @@ class Bot1StateControllerTests(unittest.TestCase):
             "decision_maker_unavailable",
         )
         self.assertEqual(result["current_state"], "callback_or_demo")
-        self.assertEqual(result["exact_next_question"], "Achha, thik hai. Hamari Team aapse kab connect kare toh sahi rahega?")
+        self.assertEqual(result["exact_next_question"], "Achha, theek hai. Hamari team aapse kab connect kare toh theek rahega?")
 
     def test_out_of_order_answers_capture_multiple_fields(self):
         controller = Bot1StateController(lead_id="lead_3")
@@ -263,7 +263,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertIn("automation", captured["service_interest"])
         self.assertTrue(result["scheduling_allowed"])
         self.assertEqual(result["current_state"], "urgency_timeline")
-        self.assertEqual(result["exact_next_question"], "Haan ji. Toh aur kab se start karna chahenge aap?")
+        self.assertEqual(result["exact_next_question"], "Haan ji. Toh aur kab se start karna chahenge?")
 
     def test_callback_is_not_reasked_after_capture(self):
         controller = Bot1StateController(lead_id="lead_4")
@@ -286,7 +286,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         follow_up = controller.advance("kal 6 baje")
         self.assertEqual(follow_up["current_state"], "completed")
         self.assertEqual(
-            follow_up["exact_next_question"], "Thank you."
+            follow_up["exact_next_question"], "Theek hai."
         )
         self.assertEqual(follow_up["captured_fields"]["callback_time"], "kal 5 baje")
 
@@ -309,12 +309,12 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertTrue(result["end_call"])
         self.assertEqual(
             result["exact_next_question"],
-            "Perfect. Saari details note kar li hain. Hamari team aapse jald connect karegi. Thank you!",
+            "Theek hai. Saari details note kar li hain. Hamari team jald connect karegi.",
         )
         final_result = controller.advance("okay thank you")
         self.assertEqual(final_result["current_state"], "completed")
         self.assertEqual(
-            final_result["exact_next_question"], "Thank you."
+            final_result["exact_next_question"], "Theek hai."
         )
         self.assertTrue(final_result["captured_fields"]["conversation_completed"])
         self.assertTrue(final_result["conversation_completed"])
@@ -337,7 +337,7 @@ class Bot1StateControllerTests(unittest.TestCase):
 
         decision = controller.advance("Ji haan, main hi bataunga.")
         self.assertEqual(decision["current_state"], "callback_or_demo")
-        self.assertEqual(decision["exact_next_question"], "Achha, thik hai. Hamari Team aapse kab connect kare toh sahi rahega?")
+        self.assertEqual(decision["exact_next_question"], "Achha, theek hai. Hamari team aapse kab connect kare toh theek rahega?")
 
         result = controller.advance("kal 5 baje")
         self.assertEqual(result["captured_fields"]["callback_time"], "kal 5 baje")
@@ -347,7 +347,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertTrue(result["end_call"])
         self.assertEqual(
             result["exact_next_question"],
-            "Perfect. Saari details note kar li hain. Hamari team aapse jald connect karegi. Thank you!",
+            "Theek hai. Saari details note kar li hain. Hamari team jald connect karegi.",
         )
 
     def test_callback_time_variants_close_conversation(self):
@@ -389,7 +389,7 @@ class Bot1StateControllerTests(unittest.TestCase):
                 self.assertTrue(result["end_call"])
                 self.assertEqual(
                     result["exact_next_question"],
-                    "Perfect. Saari details note kar li hain. Hamari team aapse jald connect karegi. Thank you!",
+                    "Theek hai. Saari details note kar li hain. Hamari team jald connect karegi.",
                 )
 
     def test_callback_time_state_alias_closes_conversation(self):
@@ -441,7 +441,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(callback_result["current_state"], "callback_or_demo")
         self.assertEqual(
             callback_result["exact_next_question"],
-            "Hamari Team aapse kab connect kare toh sahi rahega?",
+            "Hamari team aapse kab connect kare?",
         )
         self.assertNotEqual(callback_result["current_state"], "business_category")
 
@@ -459,7 +459,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         result = controller.advance("okay")
 
         self.assertEqual(result["current_state"], "completed")
-        self.assertEqual(result["exact_next_question"], "Thank you.")
+        self.assertEqual(result["exact_next_question"], "Theek hai.")
         self.assertTrue(result["captured_fields"]["conversation_completed"])
         self.assertTrue(result["conversation_completed"])
         self.assertTrue(result["should_end_call"])
@@ -479,7 +479,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         result = controller.advance("thank you")
 
         self.assertEqual(result["current_state"], "completed")
-        self.assertEqual(result["exact_next_question"], "Thank you.")
+        self.assertEqual(result["exact_next_question"], "Theek hai.")
         self.assertTrue(result["captured_fields"]["conversation_completed"])
         self.assertTrue(result["conversation_completed"])
         self.assertTrue(result["should_end_call"])
@@ -499,7 +499,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         result = controller.advance("")
 
         self.assertEqual(result["current_state"], "completed")
-        self.assertEqual(result["exact_next_question"], "Thank you.")
+        self.assertEqual(result["exact_next_question"], "Theek hai.")
         self.assertTrue(result["captured_fields"]["conversation_completed"])
         self.assertTrue(result["conversation_completed"])
         self.assertTrue(result["should_end_call"])
@@ -519,7 +519,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         result = controller.advance("haan")
 
         self.assertEqual(result["current_state"], "completed")
-        self.assertEqual(result["exact_next_question"], "Thank you.")
+        self.assertEqual(result["exact_next_question"], "Theek hai.")
         self.assertNotEqual(result["current_state"], "business_category")
         self.assertNotEqual(
             result["exact_next_question"], "Aapka business kis type ka hai?"
@@ -588,17 +588,17 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(captured["urgency_timeline"], "this_week")
         self.assertEqual(captured["decision_maker_status"], "decision_maker")
         self.assertEqual(final_result["current_state"], "completed")
-        self.assertEqual(final_result["exact_next_question"], "Thank you.")
+        self.assertEqual(final_result["exact_next_question"], "Theek hai.")
 
         bot_lines = [turn["text"] for turn in controller.history if turn["speaker"] == "bot"]
-        self.assertEqual(bot_lines.count("Achha, thik hai. Hamari Team aapse kab connect kare toh sahi rahega?"), 1)
+        self.assertEqual(bot_lines.count("Achha, theek hai. Hamari team aapse kab connect kare toh theek rahega?"), 1)
         self.assertEqual(
             bot_lines.count(
-                "Perfect. Saari details note kar li hain. Hamari team aapse jald connect karegi. Thank you!"
+                "Theek hai. Saari details note kar li hain. Hamari team jald connect karegi."
             ),
             1,
         )
-        self.assertEqual(bot_lines.count("Thank you."), 1)
+        self.assertEqual(bot_lines.count("Theek hai."), 1)
 
     def test_callback_phrase_is_captured_and_closes(self):
         controller = Bot1StateController(lead_id="lead_callback")
@@ -625,7 +625,7 @@ class Bot1StateControllerTests(unittest.TestCase):
 
         self.assertTrue(result["captured_fields"]["busy_callback_requested"])
         self.assertEqual(result["current_state"], "callback_or_demo")
-        self.assertEqual(result["exact_next_question"], "Bilkul. Hamari Team aapse kab connect kare toh sahi rahega?")
+        self.assertEqual(result["exact_next_question"], "Bilkul. Hamari team aapse kab connect kare toh theek rahega?")
 
     def test_not_interested_uses_updated_closeout(self):
         controller = Bot1StateController(lead_id="lead_not_interested")
@@ -635,7 +635,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["current_state"], "completed")
         self.assertEqual(
             result["exact_next_question"],
-            "Thik hai ji, koi baat nahi. Kabhi bhi zaroorat ho toh hamari team available hai. Thank you.",
+            "Theek hai ji, koi baat nahi. Kabhi bhi zaroorat ho toh hamari team available hai. Thank you.",
         )
 
     def test_pricing_services_question_stays_short_and_natural(self):
@@ -711,7 +711,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["captured_fields"]["pain_points"], [])
         self.assertEqual(
             result["exact_next_question"],
-            "Sabse bada issue kya hai, leads ki quality, follow up, ya dono?",
+            "Sabse bada issue kya hai, leads ki quality, follow-up, ya dono?",
         )
 
     def test_hello_does_not_capture_service_interest_mid_call(self):
@@ -727,7 +727,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["captured_fields"]["service_interest"], [])
         self.assertEqual(
             result["exact_next_question"],
-            "Aapko mainly kisme help chahiye, ads, automation, ya dono?",
+            "Mainly kisme help chahiye, ads, automation, ya dono?",
         )
 
     def test_partial_business_transcript_does_not_advance(self):
@@ -748,7 +748,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["captured_fields"]["business_category"], "interior")
         self.assertEqual(result["captured_fields"]["city_or_area"], "")
         self.assertEqual(result["current_state"], "city_or_area")
-        self.assertEqual(result["exact_next_question"], "Achha, Interior Designing! Nice. Aur aapka business kon se city mein hai?")
+        self.assertEqual(result["exact_next_question"], "Achha, Interior Designing! Nice. Aur aapka business kaun se city mein hai?")
 
     def test_service_fragment_does_not_become_timeline(self):
         controller = Bot1StateController(lead_id="lead_service_fragment")
@@ -762,7 +762,7 @@ class Bot1StateControllerTests(unittest.TestCase):
 
         self.assertEqual(result["current_state"], "urgency_timeline")
         self.assertEqual(result["captured_fields"]["urgency_timeline"], "")
-        self.assertEqual(result["exact_next_question"], "Aur kab se start karna chahenge aap?")
+        self.assertEqual(result["exact_next_question"], "Aur kab se start karna chahenge?")
 
     def test_decision_maker_unavailable_does_not_generic_schedule(self):
         controller = Bot1StateController(lead_id="lead_decision_unavailable")
@@ -780,7 +780,7 @@ class Bot1StateControllerTests(unittest.TestCase):
             "decision_maker_unavailable",
         )
         self.assertEqual(result["current_state"], "callback_or_demo")
-        self.assertEqual(result["exact_next_question"], "Achha, thik hai. Hamari Team aapse kab connect kare toh sahi rahega?")
+        self.assertEqual(result["exact_next_question"], "Achha, theek hai. Hamari team aapse kab connect kare toh theek rahega?")
 
     def test_devanagari_urgency_timeline_advances(self):
         controller = Bot1StateController(lead_id="lead_devanagari_urgency")

@@ -210,7 +210,7 @@ class BridgeLifecycleTests(unittest.TestCase):
         sent = self.bridge.elevenlabs.sent_tool_results[0]
         self.assertFalse(sent["is_error"])
         self.assertEqual(sent["tool_call_id"], "tool_call_1")
-        result = sent["result"]
+        result = self.bridge.last_safe_result
         self.assertEqual(result["spoken_reply"], "Haan ji. Toh aapka business kis type ka hai?")
         self.assertEqual(result["exact_next_question"], result["spoken_reply"])
         self.assertTrue(result["tool_ok"])
@@ -221,6 +221,7 @@ class BridgeLifecycleTests(unittest.TestCase):
         self.assertIn("client_tool_ms", result)
         self.assertIn("client_tool_received_at", result)
         self.assertIn("client_tool_result_sent_at", result)
+        self.assertEqual(sent["result"]["spoken_reply"], "Haan ji. Toh aapka business kis type ka hai?")
 
     def test_bot1_client_tool_ignores_openai_env_for_live_turns(self):
         self.bridge.config.bot1_state_controller_enabled = True
@@ -246,12 +247,13 @@ class BridgeLifecycleTests(unittest.TestCase):
                 )
             )
 
-        result = self.bridge.elevenlabs.sent_tool_results[0]["result"]
+        result = self.bridge.last_safe_result
         self.assertEqual(result["deterministic_base_reply"], "Haan ji. Toh aapka business kis type ka hai?")
         self.assertEqual(result["spoken_reply"], "Haan ji. Toh aapka business kis type ka hai?")
         self.assertFalse(result["used_openai_api"])
         self.assertFalse(result["openai_available"])
         self.assertEqual(result["openai_model"], "")
+        self.assertEqual(self.bridge.elevenlabs.sent_tool_results[0]["result"]["spoken_reply"], "Haan ji. Toh aapka business kis type ka hai?")
         urlopen_mock.assert_not_called()
 
     def test_bot1_client_tool_uses_last_transcript_without_call_id_or_conversation_id(self):
@@ -270,11 +272,12 @@ class BridgeLifecycleTests(unittest.TestCase):
         )
 
         sent = self.bridge.elevenlabs.sent_tool_results[0]
-        result = sent["result"]
+        result = self.bridge.last_safe_result
         self.assertEqual(result["current_state"], "city_or_area")
-        self.assertEqual(result["spoken_reply"], "Haan ji. Toh aur aapka business kon se city mein hai?")
+        self.assertEqual(result["spoken_reply"], "Haan ji. Toh aur aapka business kaun se city mein hai?")
         self.assertTrue(result["tool_ok"])
         self.assertFalse(result["used_openai_api"])
+        self.assertEqual(sent["result"]["spoken_reply"], "Haan ji. Toh aur aapka business kaun se city mein hai?")
 
     def test_bot1_client_tool_full_flow_reaches_final_close(self):
         self.bridge.config.bot1_state_controller_enabled = True
@@ -284,14 +287,14 @@ class BridgeLifecycleTests(unittest.TestCase):
 
         turns = [
             ("haan", "Haan ji. Toh aapka business kis type ka hai?"),
-            ("interior designing", "Achha, Interior Designing! Nice. Aur aapka business kon se city mein hai?"),
-            ("Pune", "Pune mein. Thik hai. Abhi leads kahan se aa rahi hain aapko?"),
-            ("manually", "Samajh gaya. Sabse bada issue kya hai, leads ki quality, follow up, ya dono?"),
-            ("dono", "Haan, yeh dono hi common problem hai. Toh aapko mainly kisme help chahiye, ads, automation, ya dono?"),
-            ("dono", "Thik hai. Aur kab se start karna chahenge aap?"),
+            ("interior designing", "Achha, Interior Designing! Nice. Aur aapka business kaun se city mein hai?"),
+            ("Pune", "Pune mein. Theek hai. Abhi leads kahan se aa rahi hain aapko?"),
+            ("manually", "Samajh gaya. Sabse bada issue kya hai, leads ki quality, follow-up, ya dono?"),
+            ("dono", "Haan, yeh dono hi common problem hai. Toh mainly kisme help chahiye, ads, automation, ya dono?"),
+            ("dono", "Theek hai. Aur kab se start karna chahenge?"),
             ("kal", "Noted. Yeh decision aap hi lete hain, ya koi aur bhi involved hai?"),
-            ("haan", "Achha, thik hai. Hamari Team aapse kab connect kare toh sahi rahega?"),
-            ("kal 5 baje", "Perfect. Saari details note kar li hain. Hamari team aapse jald connect karegi. Thank you!"),
+            ("haan", "Achha, theek hai. Hamari team aapse kab connect kare toh theek rahega?"),
+            ("kal 5 baje", "Theek hai. Saari details note kar li hain. Hamari team jald connect karegi."),
         ]
         for index, (transcript, expected_question) in enumerate(turns, start=1):
             asyncio.run(
@@ -301,14 +304,15 @@ class BridgeLifecycleTests(unittest.TestCase):
                     {"user_transcript": transcript},
                 )
             )
+            self.assertEqual(self.bridge.last_safe_result["spoken_reply"], expected_question)
             sent = self.bridge.elevenlabs.sent_tool_results[-1]
             self.assertEqual(sent["result"]["spoken_reply"], expected_question)
 
-        result = self.bridge.elevenlabs.sent_tool_results[-1]["result"]
+        result = self.bridge.last_safe_result
         self.assertEqual(result["current_state"], "call_summary")
         self.assertEqual(
             result["spoken_reply"],
-            "Perfect. Saari details note kar li hain. Hamari team aapse jald connect karegi. Thank you!",
+            "Theek hai. Saari details note kar li hain. Hamari team jald connect karegi.",
         )
         self.assertEqual(result["exact_next_question"], result["spoken_reply"])
         self.assertTrue(result["conversation_completed"])
@@ -379,7 +383,7 @@ class Bot1EndpointSessionIdentityTests(unittest.TestCase):
             headers={"X-ElevenLabs-Conversation-Id": first_id},
         )
         self.assertEqual(first["current_state"], "city_or_area")
-        self.assertEqual(first["spoken_reply"], "Achha, Interior Designing! Nice. Aur aapka business kon se city mein hai?")
+        self.assertEqual(first["spoken_reply"], "Achha, Interior Designing! Nice. Aur aapka business kaun se city mein hai?")
 
         second = self.post_next(
             {"user_transcript": "Ji haan bolo"},
@@ -411,7 +415,7 @@ class Bot1EndpointSessionIdentityTests(unittest.TestCase):
         self.assertEqual(second["session_key"], first["session_key"])
         self.assertEqual(second["current_state_before"], "business_category")
         self.assertEqual(second["current_state"], "city_or_area")
-        self.assertEqual(second["spoken_reply"], "Achha, Interior Designing! Nice. Aur aapka business kon se city mein hai?")
+        self.assertEqual(second["spoken_reply"], "Achha, Interior Designing! Nice. Aur aapka business kaun se city mein hai?")
         self.assertEqual(
             second["captured_fields_after"]["business_category"],
             "interior",
@@ -424,7 +428,7 @@ class Bot1EndpointSessionIdentityTests(unittest.TestCase):
         self.assertEqual(third["current_state"], "current_lead_process")
         self.assertEqual(
             third["spoken_reply"],
-            "Pune mein. Thik hai. Abhi leads kahan se aa rahi hain aapko?",
+            "Pune mein. Theek hai. Abhi leads kahan se aa rahi hain aapko?",
         )
         self.assertEqual(third["captured_fields_after"]["city_or_area"], "Pune")
         self.assertTrue(third["session_reused"])
@@ -464,7 +468,7 @@ class Bot1EndpointSessionIdentityTests(unittest.TestCase):
         self.assertEqual(final["session_key"], session_key)
         self.assertEqual(final["current_state_before"], "call_summary")
         self.assertEqual(final["current_state"], "completed")
-        self.assertEqual(final["spoken_reply"], "Thank you.")
+        self.assertEqual(final["spoken_reply"], "Theek hai.")
         self.assertTrue(final["session_reused"])
         self.assertFalse(final["session_created"])
         self.assertFalse(final["session_reset"])
