@@ -13,6 +13,7 @@ import argparse
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime
 from typing import Optional, Dict, Any, List
@@ -58,6 +59,10 @@ BOT1_RECENT_EXOTEL_CALL_CONTEXT_LOCK_PATH = (
 )
 BOT1_RECENT_EXOTEL_CALL_TTL_SECONDS = 120
 BOT1_SESSION_TTL_SECONDS = 20 * 60
+EXOTEL_PLAYBACK_FRAME_DURATION_S = 0.02
+ELEVENLABS_DIRECT_STT_SAMPLE_RATE = 16000
+ELEVENLABS_DIRECT_STT_MODEL = "scribe_v2_realtime"
+ELEVENLABS_DIRECT_TTS_FALLBACK_MODEL = "eleven_flash_v2_5"
 BOT1_TOOL_UNCLEAR_AUDIO_REPLY = "Sorry जी, audio clear नहीं आया। एक बार repeat करेंगे?"
 BOT1_TOOL_COMPLETED_REPLY = "Thank you."
 BOT1_TOOL_INTERNAL_ERROR_REPLY = (
@@ -68,6 +73,8 @@ BOT1_OPENAI_DEFAULT_MODEL = "gpt-4.1-mini"
 bot1_tool_sessions = {}
 bot1_tool_sessions_lock = threading.Lock()
 bot1_recent_call_context_lock = threading.Lock()
+_elevenlabs_agent_tts_config_cache: Dict[str, Dict[str, Any]] = {}
+_elevenlabs_agent_tts_config_lock = threading.Lock()
 
 # ── Async log writer (keeps file I/O off the request path) ──────────────────
 _bot1_log_queue: Queue = Queue(maxsize=2000)
@@ -884,6 +891,8 @@ class BridgeConfig:
     bg_sound_volume: float = 0.3
     bot1_state_controller_enabled: bool = False
     bot1_state_controller_tool_name: str = BOT1_STATE_CONTROLLER_TOOL_NAME
+    bot1_direct_voice_enabled: bool = True
+    bot1_direct_stt_silence_seconds: float = 0.55
 
 
 @dataclass
@@ -933,6 +942,9 @@ class AudioBuffer:
                 self.buffer.get_nowait()
             except Empty:
                 break
+
+    def empty(self) -> bool:
+        return self.buffer.empty()
 
     def flush(self):
         """No-op for compatibility."""
@@ -1179,6 +1191,102 @@ class ElevenLabsClient:
         elevenlabs_logger.info("ElevenLabs connection closed")
 
 
+class ElevenLabsRealtimeSTTClient:
+    REGION_URLS = ElevenLabsClient.REGION_URLS
+
+    def __init__(
+        self,
+        api_key: str,
+        region: str = "default",
+        silence_seconds: float = 0.55,
+        call_logger: CallLogger = None,
+    ):
+        self.api_key = api_key
+        self.base_url = self.REGION_URLS.get(region, self.REGION_URLS["default"])
+        self.silence_seconds = silence_seconds
+        self.call_logger = call_logger
+        self.ws: Optional[websockets.WebSocketClientProtocol] = None
+        self.connected = False
+
+    @property
+    def ws_url(self) -> str:
+        query = urllib.parse.urlencode(
+            {
+                "model_id": ELEVENLABS_DIRECT_STT_MODEL,
+                "audio_format": f"pcm_{ELEVENLABS_DIRECT_STT_SAMPLE_RATE}",
+                "commit_strategy": "vad",
+                "vad_silence_threshold_secs": self.silence_seconds,
+                "vad_threshold": 0.5,
+                "min_speech_duration_ms": 100,
+                "min_silence_duration_ms": 100,
+            }
+        )
+        return f"{self.base_url}/v1/speech-to-text/realtime?{query}"
+
+    async def connect(self) -> bool:
+        headers = {"xi-api-key": self.api_key} if self.api_key else {}
+        bases = [self.base_url]
+        default_base = self.REGION_URLS["default"]
+        if default_base not in bases:
+            bases.append(default_base)
+
+        last_error = None
+        for base_url in bases:
+            self.base_url = base_url
+            try:
+                self.ws = await websockets.connect(
+                    self.ws_url,
+                    additional_headers=headers,
+                    ping_interval=20,
+                    ping_timeout=10,
+                )
+                self.connected = True
+                elevenlabs_logger.info(
+                    "Connected to ElevenLabs realtime STT "
+                    f"base_url={base_url} "
+                    f"model={ELEVENLABS_DIRECT_STT_MODEL} "
+                    f"silence_seconds={self.silence_seconds}"
+                )
+                if self.call_logger:
+                    self.call_logger.log_elevenlabs(
+                        "Connected to realtime STT "
+                        f"base_url={base_url} "
+                        f"model={ELEVENLABS_DIRECT_STT_MODEL} "
+                        f"silence_seconds={self.silence_seconds}"
+                    )
+                return True
+            except Exception as exc:
+                last_error = exc
+                elevenlabs_logger.warning(
+                    f"Realtime STT connection failed base_url={base_url}: {exc}"
+                )
+
+        elevenlabs_logger.error(f"Failed to connect to realtime STT: {last_error}")
+        if self.call_logger:
+            self.call_logger.log_elevenlabs(
+                f"Failed to connect to realtime STT: {last_error}", "ERROR"
+            )
+        self.connected = False
+        return False
+
+    async def send_audio(self, audio_base64: str):
+        if self.ws and self.connected:
+            await self.ws.send(
+                json.dumps(
+                    {
+                        "message_type": "input_audio_chunk",
+                        "audio_base_64": audio_base64,
+                    }
+                )
+            )
+
+    async def close(self):
+        self.connected = False
+        if self.ws:
+            await self.ws.close()
+            self.ws = None
+
+
 class ConversationBridge:
     def __init__(self, config: BridgeConfig, agent_id_override: Optional[str] = None):
         self.config = config
@@ -1217,6 +1325,14 @@ class ConversationBridge:
         self.last_user_transcript = ""
         self.last_safe_result = None
         self.bot1_controller = None
+        self.direct_voice_active = False
+        self.direct_reply_lock: Optional[asyncio.Lock] = None
+        self.direct_reply_tasks = set()
+        self.direct_audio_generation = 0
+        self.direct_tts_in_progress = 0
+        self.direct_tts_finished_at = 0.0
+        self.direct_close_after_playback = False
+        self.direct_tts_config: Dict[str, Any] = {}
         self.first_user_audio_at: float = 0.0
         self.first_user_audio_after_agent_at: float = 0.0
         self.first_user_audio_forwarded_to_elevenlabs_at: float = 0.0
@@ -1252,6 +1368,12 @@ class ConversationBridge:
     def _start_or_update_turn_audio(
         self, now: float, chunk: Any = None, timestamp: Any = None
     ):
+        if (
+            self.current_turn_latency.get("user_transcript_at")
+            and not self.current_turn_latency.get("agent_audio_sent_at")
+        ):
+            return
+
         if (
             not self.current_turn_latency
             or self.current_turn_latency.get("agent_audio_sent_at")
@@ -1423,6 +1545,250 @@ class ConversationBridge:
             )
         self.closed_before_user_transcript_logged = True
 
+    def _elevenlabs_http_base_url(self) -> str:
+        ws_base = ElevenLabsClient.REGION_URLS.get(
+            self.config.elevenlabs_region,
+            ElevenLabsClient.REGION_URLS["default"],
+        )
+        return ws_base.replace("wss://", "https://", 1)
+
+    def _load_direct_tts_config_sync(self) -> Dict[str, Any]:
+        preferred_base = self._elevenlabs_http_base_url()
+        base_urls = [preferred_base]
+        if "https://api.elevenlabs.io" not in base_urls:
+            base_urls.append("https://api.elevenlabs.io")
+
+        for base_url in base_urls:
+            cache_key = f"{base_url}:{self.elevenlabs_agent_id}"
+            with _elevenlabs_agent_tts_config_lock:
+                cached = _elevenlabs_agent_tts_config_cache.get(cache_key)
+            if cached:
+                return deepcopy(cached)
+
+            try:
+                request_obj = urllib.request.Request(
+                    f"{base_url}/v1/convai/agents/"
+                    f"{urllib.parse.quote(self.elevenlabs_agent_id)}",
+                    headers={"xi-api-key": self.config.elevenlabs_api_key},
+                )
+                with urllib.request.urlopen(request_obj, timeout=15) as response:
+                    agent_data = json.load(response)
+            except Exception:
+                if base_url != base_urls[-1]:
+                    continue
+                raise
+
+            tts_config = (
+                agent_data.get("conversation_config", {}).get("tts", {}) or {}
+            )
+            config = {
+                "voice_id": str(tts_config.get("voice_id") or "").strip(),
+                "model_id": str(
+                    tts_config.get("model_id")
+                    or ELEVENLABS_DIRECT_TTS_FALLBACK_MODEL
+                ).strip(),
+                "stability": tts_config.get("stability"),
+                "similarity_boost": tts_config.get("similarity_boost"),
+                "style": tts_config.get("style"),
+                "use_speaker_boost": tts_config.get("use_speaker_boost"),
+                "speed": tts_config.get("speed"),
+                "pronunciation_dictionary_locators": tts_config.get(
+                    "pronunciation_dictionary_locators"
+                )
+                or [],
+                "base_url": base_url,
+            }
+            if not config["voice_id"]:
+                raise ValueError("ElevenLabs agent configuration has no TTS voice_id")
+            with _elevenlabs_agent_tts_config_lock:
+                _elevenlabs_agent_tts_config_cache[cache_key] = deepcopy(config)
+            return config
+        raise RuntimeError("Unable to load ElevenLabs direct TTS configuration")
+
+    def _stream_direct_tts_sync(self, text: str, generation: int):
+        config = self.direct_tts_config
+        voice_id = config["voice_id"]
+        output_rate = ELEVENLABS_DIRECT_STT_SAMPLE_RATE
+        query = urllib.parse.urlencode(
+            {
+                "output_format": f"pcm_{output_rate}",
+                "optimize_streaming_latency": 2,
+            }
+        )
+        url = (
+            f"{config.get('base_url') or self._elevenlabs_http_base_url()}"
+            f"/v1/text-to-speech/"
+            f"{urllib.parse.quote(voice_id)}/stream?{query}"
+        )
+        voice_settings = {
+            key: config.get(key)
+            for key in (
+                "stability",
+                "similarity_boost",
+                "style",
+                "use_speaker_boost",
+                "speed",
+            )
+            if config.get(key) is not None
+        }
+        body: Dict[str, Any] = {
+            "text": text,
+            "model_id": config.get("model_id")
+            or ELEVENLABS_DIRECT_TTS_FALLBACK_MODEL,
+        }
+        if voice_settings:
+            body["voice_settings"] = voice_settings
+        if config.get("pronunciation_dictionary_locators"):
+            body["pronunciation_dictionary_locators"] = config[
+                "pronunciation_dictionary_locators"
+            ]
+
+        request_obj = urllib.request.Request(
+            url,
+            data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+            headers={
+                "xi-api-key": self.config.elevenlabs_api_key,
+                "Content-Type": "application/json",
+                "Accept": "application/octet-stream",
+            },
+            method="POST",
+        )
+        target_rate = (
+            self.metadata.sample_rate
+            if self.metadata and self.metadata.sample_rate
+            else self.config.audio_sample_rate
+        )
+        resample_state = None
+        source_remainder = b""
+        output_bytes = 0
+        first_chunk = True
+
+        with urllib.request.urlopen(request_obj, timeout=30) as response:
+            while self.active and generation == self.direct_audio_generation:
+                chunk = response.read(4096)
+                if not chunk:
+                    break
+                chunk = source_remainder + chunk
+                complete_bytes = len(chunk) - (len(chunk) % BYTES_PER_SAMPLE)
+                source_remainder = chunk[complete_bytes:]
+                chunk = chunk[:complete_bytes]
+                if not chunk:
+                    continue
+                converted, resample_state = resample_pcm16_mono(
+                    chunk, output_rate, target_rate, resample_state
+                )
+                if converted:
+                    if first_chunk:
+                        first_chunk = False
+                        self.current_turn_latency["tts_first_byte_at"] = time.time()
+                        self.current_turn_latency[
+                            "tts_first_byte_elapsed_ms"
+                        ] = self._elapsed_ms()
+                    output_bytes += len(converted)
+                    self.agent_audio_buffer.put(converted)
+
+        if generation != self.direct_audio_generation:
+            return
+        frame_bytes = int(
+            target_rate * BYTES_PER_SAMPLE * EXOTEL_PLAYBACK_FRAME_DURATION_S
+        )
+        padding = (-output_bytes) % frame_bytes if frame_bytes else 0
+        if padding:
+            self.agent_audio_buffer.put(b"\x00" * padding)
+
+    async def _speak_direct_text(self, text: str):
+        if not text or not self.active:
+            return
+        generation = self.direct_audio_generation
+        self.direct_tts_in_progress += 1
+        started_at = time.time()
+        elevenlabs_logger.info(
+            "DIRECT_TTS_REQUEST "
+            f"text={json.dumps(text, ensure_ascii=False)} "
+            f"voice_id={self.direct_tts_config.get('voice_id', '')} "
+            f"model_id={self.direct_tts_config.get('model_id', '')}"
+        )
+        try:
+            await asyncio.to_thread(
+                self._stream_direct_tts_sync, text, generation
+            )
+        except Exception as exc:
+            elevenlabs_logger.error(f"DIRECT_TTS_ERROR {exc}")
+            if self.call_logger:
+                self.call_logger.log_elevenlabs(f"DIRECT_TTS_ERROR {exc}", "ERROR")
+        finally:
+            self.direct_tts_in_progress = max(
+                0, self.direct_tts_in_progress - 1
+            )
+            self.direct_tts_finished_at = time.time()
+            elevenlabs_logger.info(
+                f"DIRECT_TTS_STREAM_COMPLETE elapsed_ms={int((time.time() - started_at) * 1000)}"
+            )
+
+    async def _process_direct_transcript(self, transcript: str):
+        if not self.bot1_controller or not transcript.strip():
+            return
+        if self.direct_reply_lock is None:
+            self.direct_reply_lock = asyncio.Lock()
+
+        async with self.direct_reply_lock:
+            if not self.active:
+                return
+            received_at = time.time()
+            state_before = self.bot1_controller.current_state
+            fields_before = deepcopy(self.bot1_controller.fields)
+            state_result = self.bot1_controller.advance(transcript)
+            controller_ms = int((time.time() - received_at) * 1000)
+            spoken_reply = state_result.get("exact_next_question", "")
+            safe_result = bot1_build_tool_response(
+                call_id=self.stream_sid or self.call_sid or "",
+                state_result=state_result,
+                spoken_reply=spoken_reply,
+                latency_ms=controller_ms,
+                used_openai_api=False,
+                openai_model="",
+                openai_available=False,
+            )
+            safe_result.update(
+                {
+                    "response_path": "direct_stt_controller_tts",
+                    "current_state_before": state_before,
+                    "current_state_after": state_result.get("current_state", ""),
+                    "captured_fields_before": fields_before,
+                    "captured_fields_after": deepcopy(
+                        state_result.get("captured_fields", {})
+                    ),
+                    "transcript_to_agent_response_ms": controller_ms,
+                }
+            )
+            self.last_safe_result = safe_result
+            self._mark_turn_agent_response(spoken_reply)
+            log_payload = {
+                "event": "DIRECT_BOT1_RESPONSE",
+                "call_sid": self.call_sid or "",
+                "stream_sid": self.stream_sid or "",
+                "user_transcript": transcript,
+                "current_state_before": state_before,
+                "current_state_after": state_result.get("current_state", ""),
+                "captured_fields_before": fields_before,
+                "captured_fields_after": state_result.get("captured_fields", {}),
+                "spoken_reply": spoken_reply,
+                "controller_ms": controller_ms,
+                "used_openai_api": False,
+            }
+            logger.info(json.dumps(log_payload, ensure_ascii=False))
+            if self.call_logger:
+                self.call_logger.log_bridge(
+                    f"DIRECT_BOT1_RESPONSE {json.dumps(log_payload, ensure_ascii=False)}"
+                )
+
+            await self._speak_direct_text(spoken_reply)
+            if safe_result.get("should_end_call"):
+                self.direct_close_after_playback = True
+                self._log_lifecycle(
+                    "Direct Bot1 closeout queued; waiting for TTS playback to finish"
+                )
+
     def start(self, exotel_ws, metadata: StreamMetadata):
         self.exotel_ws = exotel_ws
         self.stream_sid = metadata.stream_sid
@@ -1524,6 +1890,167 @@ class ConversationBridge:
             self.loop.close()
 
     async def _elevenlabs_session(self):
+        if (
+            self.config.bot1_state_controller_enabled
+            and self.config.bot1_direct_voice_enabled
+            and self.bot1_controller
+        ):
+            direct_started = await self._direct_bot1_session()
+            if direct_started:
+                return
+            self._log_lifecycle(
+                "Direct Bot1 voice path unavailable; falling back to Conversational Agent",
+                "WARNING",
+            )
+
+        await self._conversational_agent_session()
+
+    async def _direct_bot1_session(self) -> bool:
+        logger.info("Starting direct Bot1 STT -> controller -> TTS session")
+        self.elevenlabs = ElevenLabsRealtimeSTTClient(
+            api_key=self.config.elevenlabs_api_key,
+            region=self.config.elevenlabs_region,
+            silence_seconds=self.config.bot1_direct_stt_silence_seconds,
+            call_logger=self.call_logger,
+        )
+        if not await self.elevenlabs.connect():
+            return False
+
+        try:
+            self.direct_tts_config = await asyncio.to_thread(
+                self._load_direct_tts_config_sync
+            )
+        except Exception as exc:
+            logger.error(f"Unable to load direct TTS configuration: {exc}")
+            if self.call_logger:
+                self.call_logger.log_bridge(
+                    f"Unable to load direct TTS configuration: {exc}", "ERROR"
+                )
+            await self.elevenlabs.close()
+            return False
+
+        self.direct_voice_active = True
+        self.direct_reply_lock = asyncio.Lock()
+        self.elevenlabs_input_sample_rate = ELEVENLABS_DIRECT_STT_SAMPLE_RATE
+        self.elevenlabs_output_sample_rate = ELEVENLABS_DIRECT_STT_SAMPLE_RATE
+        self._log_lifecycle(
+            "Direct voice path active: realtime STT -> Bot1 controller -> streaming TTS "
+            f"voice_id={self.direct_tts_config['voice_id']} "
+            f"model_id={self.direct_tts_config['model_id']}"
+        )
+        if self.call_logger:
+            self.call_logger.log_bridge(
+                "DIRECT_VOICE_PATH active; no ElevenLabs Agent LLM/tool passes"
+            )
+
+        send_task = asyncio.create_task(self._send_audio_to_elevenlabs())
+        receive_task = asyncio.create_task(self._receive_from_realtime_stt())
+
+        initial_result = self.bot1_controller.response()
+        initial_text = initial_result.get("exact_next_question", "")
+        elevenlabs_logger.info(
+            f"DIRECT_BOT1_GREETING {json.dumps(initial_text, ensure_ascii=False)}"
+        )
+        async with self.direct_reply_lock:
+            await self._speak_direct_text(initial_text)
+
+        results = await asyncio.gather(
+            send_task,
+            receive_task,
+            return_exceptions=True,
+        )
+        for result in results:
+            if isinstance(result, Exception):
+                self._log_lifecycle(
+                    f"Direct voice task returned exception: {result}", "ERROR"
+                )
+
+        if self.direct_reply_tasks:
+            await asyncio.gather(*list(self.direct_reply_tasks), return_exceptions=True)
+        await self.elevenlabs.close()
+        self._log_lifecycle("Direct Bot1 voice session ended")
+        if self.active:
+            self._close_exotel_stream("direct_voice_session_end")
+        return True
+
+    async def _receive_from_realtime_stt(self):
+        elevenlabs_logger.info("Starting realtime STT receiver")
+        while self.active and self.elevenlabs and self.elevenlabs.connected:
+            try:
+                if not self.elevenlabs.ws:
+                    await asyncio.sleep(0.01)
+                    continue
+                message = await asyncio.wait_for(
+                    self.elevenlabs.ws.recv(), timeout=0.1
+                )
+                data = json.loads(message)
+                await self._handle_realtime_stt_message(data)
+            except asyncio.TimeoutError:
+                continue
+            except websockets.ConnectionClosed as exc:
+                if self.elevenlabs:
+                    self.elevenlabs.connected = False
+                self.elevenlabs_close_code = getattr(exc, "code", None)
+                self.elevenlabs_close_reason = getattr(exc, "reason", "") or ""
+                elevenlabs_logger.info(
+                    "Realtime STT WebSocket closed "
+                    f"code={self.elevenlabs_close_code} "
+                    f"reason={self.elevenlabs_close_reason or 'N/A'}"
+                )
+                break
+            except json.JSONDecodeError as exc:
+                elevenlabs_logger.error(f"Realtime STT JSON error: {exc}")
+            except Exception as exc:
+                elevenlabs_logger.error(f"Realtime STT receive error: {exc}")
+                await asyncio.sleep(0.1)
+        elevenlabs_logger.info("Realtime STT receiver stopped")
+
+    async def _handle_realtime_stt_message(self, data: Dict[str, Any]):
+        message_type = data.get("message_type") or data.get("type") or ""
+        if message_type == "session_started":
+            elevenlabs_logger.info(
+                f"Realtime STT session started id={data.get('session_id', '')}"
+            )
+            return
+        if message_type == "partial_transcript":
+            elevenlabs_logger.debug(
+                f"Realtime STT partial={json.dumps(data.get('text', ''), ensure_ascii=False)}"
+            )
+            return
+        if message_type == "committed_transcript":
+            transcript = str(data.get("text") or "").strip()
+            elevenlabs_logger.info(
+                f"Realtime STT committed={json.dumps(transcript, ensure_ascii=False)}"
+            )
+            if not transcript or transcript == "...":
+                return
+            self.last_user_transcript = transcript
+            self.direct_audio_generation += 1
+            if not self.first_user_transcript_at:
+                self.first_user_transcript_at = time.time()
+                self._log_lifecycle(
+                    f"First user transcript received at {self._elapsed_ms()}ms"
+                )
+            self._mark_turn_transcript(transcript)
+            if self.call_logger:
+                self.call_logger.log_transcript("USER", transcript)
+            self.agent_audio_buffer.clear()
+            self.agent_playback_remainder = b""
+            self._send_clear_to_exotel()
+            task = asyncio.create_task(self._process_direct_transcript(transcript))
+            self.direct_reply_tasks.add(task)
+            task.add_done_callback(self.direct_reply_tasks.discard)
+            return
+        if message_type in {"error", "auth_error", "quota_exceeded"}:
+            elevenlabs_logger.error(
+                f"Realtime STT error: {json.dumps(data, ensure_ascii=False)}"
+            )
+            return
+        elevenlabs_logger.debug(
+            f"Realtime STT unhandled message: {json.dumps(data, ensure_ascii=False)}"
+        )
+
+    async def _conversational_agent_session(self):
         logger.info("Starting ElevenLabs session...")
         if self.call_logger:
             self.call_logger.log_bridge("Starting ElevenLabs session...")
@@ -2074,8 +2601,8 @@ class ConversationBridge:
             else self.config.audio_sample_rate
         )
         BYTES_PER_SECOND = playback_sample_rate * BYTES_PER_SAMPLE
-        # Optimize pacing to 50ms (within Exotel's recommended 40-100ms range)
-        BG_CHUNK_DURATION_S = 0.05  # 50ms
+        # Keep telephony frames short to avoid audible gaps while preserving clock sync.
+        BG_CHUNK_DURATION_S = EXOTEL_PLAYBACK_FRAME_DURATION_S
         BG_CHUNK_BYTES = int(BYTES_PER_SECOND * BG_CHUNK_DURATION_S)
         FRAME_BYTES = BG_CHUNK_BYTES - (BG_CHUNK_BYTES % BYTES_PER_SAMPLE)
         exotel_logger.info(
@@ -2146,6 +2673,15 @@ class ConversationBridge:
                 # Reset pacing clock when the playback buffer runs dry
                 burst_start = None
                 sent_duration = 0.0
+
+                if (
+                    self.direct_close_after_playback
+                    and not self.direct_tts_in_progress
+                    and self.direct_tts_finished_at
+                    and time.time() - self.direct_tts_finished_at >= 0.15
+                ):
+                    self._close_exotel_stream("direct_bot1_closeout_complete")
+                    break
 
                 if self.bg_mixer and self.bg_mixer.enabled and self.bg_mixer.volume > 0:
                     # Agent is silent -- keep the ambient sound playing
@@ -2293,6 +2829,19 @@ def init_config():
             log_level=os.getenv("LOG_LEVEL", "INFO"),
             bg_sound_file=os.getenv("BG_SOUND_FILE", ""),
             bg_sound_volume=float(os.getenv("BG_SOUND_VOLUME", "0.3")),
+            bot1_state_controller_enabled=env_bool(
+                "BOT1_STATE_CONTROLLER_ENABLED", "false"
+            ),
+            bot1_state_controller_tool_name=os.getenv(
+                "BOT1_STATE_CONTROLLER_TOOL_NAME",
+                BOT1_STATE_CONTROLLER_TOOL_NAME,
+            ),
+            bot1_direct_voice_enabled=env_bool(
+                "BOT1_DIRECT_VOICE_ENABLED", "true"
+            ),
+            bot1_direct_stt_silence_seconds=float(
+                os.getenv("BOT1_DIRECT_STT_SILENCE_SECONDS", "0.55")
+            ),
         )
 
         log_level = getattr(logging, config.log_level.upper(), logging.INFO)
@@ -3459,6 +4008,12 @@ def main():
         bot1_state_controller_tool_name=os.getenv(
             "BOT1_STATE_CONTROLLER_TOOL_NAME", BOT1_STATE_CONTROLLER_TOOL_NAME
         ),
+        bot1_direct_voice_enabled=env_bool(
+            "BOT1_DIRECT_VOICE_ENABLED", "true"
+        ),
+        bot1_direct_stt_silence_seconds=float(
+            os.getenv("BOT1_DIRECT_STT_SILENCE_SECONDS", "0.55")
+        ),
     )
 
     signal.signal(signal.SIGINT, signal_handler)
@@ -3477,6 +4032,9 @@ def main():
     print(f"  Log Level:   {args.log_level}")
     print(
         f"  Bot1 State:  {'enabled' if config.bot1_state_controller_enabled else 'disabled'}"
+    )
+    print(
+        f"  Bot1 Direct: {'enabled' if config.bot1_direct_voice_enabled else 'disabled'}"
     )
     if args.bg_sound_file:
         print(f"  BG Sound:    {args.bg_sound_file} (volume={args.bg_sound_volume})")

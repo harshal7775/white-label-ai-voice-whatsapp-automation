@@ -4,7 +4,7 @@ import json
 import os
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 try:
     import bridge as bridge_module
@@ -63,6 +63,14 @@ class DummyElevenLabsClient:
         )
 
 
+class DummyAsyncWebSocket:
+    def __init__(self):
+        self.sent_messages = []
+
+    async def send(self, message):
+        self.sent_messages.append(message)
+
+
 class DummyOpenAiResponse:
     def __enter__(self):
         return self
@@ -92,6 +100,20 @@ class DummyAudioBuffer:
 
     def put(self, item):
         self.items.append(item)
+
+
+class DummyTTSResponse:
+    def __init__(self, chunks):
+        self.chunks = list(chunks)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, _exc_type, _exc, _traceback):
+        return False
+
+    def read(self, _size):
+        return self.chunks.pop(0) if self.chunks else b""
 
 
 @unittest.skipUnless(BridgeConfig and ConversationBridge, BRIDGE_IMPORT_ERROR or "bridge import unavailable")
@@ -128,6 +150,9 @@ class BridgeLifecycleTests(unittest.TestCase):
         self.assertGreater(self.bridge.first_agent_response_at, 0.0)
         self.assertEqual(self.bridge.first_user_transcript_at, 0.0)
 
+    def test_exotel_playback_uses_20ms_frames(self):
+        self.assertEqual(bridge_module.EXOTEL_PLAYBACK_FRAME_DURATION_S, 0.02)
+
     def test_user_transcript_marks_first_transcript_time(self):
         asyncio.run(
             self.bridge._handle_elevenlabs_message(
@@ -142,6 +167,119 @@ class BridgeLifecycleTests(unittest.TestCase):
 
         self.assertEqual(self.bridge.last_user_transcript, "haan boliye")
         self.assertGreater(self.bridge.first_user_transcript_at, 0.0)
+
+    def test_realtime_stt_client_sends_raw_audio_without_agent_message(self):
+        client = bridge_module.ElevenLabsRealtimeSTTClient(api_key="test")
+        client.ws = DummyAsyncWebSocket()
+        client.connected = True
+
+        asyncio.run(client.send_audio("YWJj"))
+
+        self.assertEqual(len(client.ws.sent_messages), 1)
+        payload = json.loads(client.ws.sent_messages[0])
+        self.assertEqual(payload["message_type"], "input_audio_chunk")
+        self.assertEqual(payload["audio_base_64"], "YWJj")
+        self.assertNotIn("user_audio_chunk", payload)
+
+    def test_committed_transcript_uses_direct_controller_reply(self):
+        self.bridge.config.bot1_state_controller_enabled = True
+        self.bridge.config.bot1_direct_voice_enabled = True
+        self.bridge.bot1_controller = Bot1StateController(conversation_id="")
+        direct_tts = AsyncMock()
+        self.bridge._speak_direct_text = direct_tts
+
+        async def run_turn():
+            await self.bridge._handle_realtime_stt_message(
+                {
+                    "message_type": "committed_transcript",
+                    "text": "haan",
+                }
+            )
+            tasks = list(self.bridge.direct_reply_tasks)
+            if tasks:
+                await asyncio.gather(*tasks)
+            else:
+                await asyncio.sleep(0)
+
+        asyncio.run(run_turn())
+
+        self.assertEqual(
+            self.bridge.last_safe_result["response_path"],
+            "direct_stt_controller_tts",
+        )
+        self.assertEqual(
+            self.bridge.last_safe_result["spoken_reply"],
+            "हाँ जी। तो आपका business किस type का है?",
+        )
+        self.assertEqual(
+            self.bridge.last_safe_result["current_state_before"],
+            "confirm_enquiry",
+        )
+        self.assertEqual(
+            self.bridge.last_safe_result["current_state_after"],
+            "business_category",
+        )
+        self.assertFalse(self.bridge.last_safe_result["used_openai_api"])
+        direct_tts.assert_awaited_once_with(
+            "हाँ जी। तो आपका business किस type का है?"
+        )
+
+    def test_direct_tts_stream_queues_pcm_for_exotel(self):
+        self.bridge.config.elevenlabs_api_key = "test-key"
+        self.bridge.metadata = SimpleNamespace(sample_rate=8000)
+        self.bridge.agent_audio_buffer = DummyAudioBuffer()
+        self.bridge.direct_tts_config = {
+            "voice_id": "voice_test",
+            "model_id": "eleven_flash_v2_5",
+        }
+        pcm_16khz = b"\x00\x00" * 1600
+
+        with patch.object(
+            bridge_module.urllib.request,
+            "urlopen",
+            return_value=DummyTTSResponse([pcm_16khz]),
+        ) as urlopen_mock:
+            self.bridge._stream_direct_tts_sync(
+                "Test reply",
+                self.bridge.direct_audio_generation,
+            )
+
+        self.assertTrue(self.bridge.agent_audio_buffer.items)
+        self.assertGreater(
+            sum(len(item) for item in self.bridge.agent_audio_buffer.items),
+            0,
+        )
+        request_obj = urlopen_mock.call_args.args[0]
+        self.assertIn("output_format=pcm_16000", request_obj.full_url)
+        self.assertIn("/v1/text-to-speech/voice_test/stream", request_obj.full_url)
+
+    def test_direct_path_closes_only_after_closeout_audio_is_queued(self):
+        self.bridge.config.bot1_state_controller_enabled = True
+        self.bridge.config.bot1_direct_voice_enabled = True
+        self.bridge.bot1_controller = Bot1StateController(conversation_id="")
+        direct_tts = AsyncMock()
+        self.bridge._speak_direct_text = direct_tts
+
+        for transcript in [
+            "haan",
+            "interior designing",
+            "Pune",
+            "manually",
+            "dono",
+            "dono",
+            "kal",
+            "haan",
+        ]:
+            asyncio.run(self.bridge._process_direct_transcript(transcript))
+
+        self.assertFalse(self.bridge.direct_close_after_playback)
+        asyncio.run(self.bridge._process_direct_transcript("kal 5 baje"))
+
+        self.assertTrue(self.bridge.last_safe_result["conversation_completed"])
+        self.assertTrue(self.bridge.last_safe_result["should_end_call"])
+        self.assertTrue(self.bridge.last_safe_result["end_call"])
+        self.assertTrue(self.bridge.direct_close_after_playback)
+        self.assertFalse(self.bridge.exotel_ws.closed)
 
     def test_post_greeting_user_audio_is_tracked_without_closing(self):
         self.bridge.first_agent_audio_sent_at = 2.0
@@ -191,6 +329,18 @@ class BridgeLifecycleTests(unittest.TestCase):
         self.assertIn("transcript_to_agent_response_ms", latency_logs[0])
         self.assertIn("tts_first_audio_wait_ms", latency_logs[0])
         self.assertIn("total_first_audio_to_reply_audio_ms", latency_logs[0])
+
+    def test_audio_after_transcript_does_not_make_stt_wait_negative(self):
+        self.bridge.current_turn_latency = {
+            "turn_id": 1,
+            "first_user_audio_at": 10.0,
+            "last_user_audio_at": 11.0,
+            "user_transcript_at": 12.0,
+        }
+
+        self.bridge._start_or_update_turn_audio(13.0, chunk=9, timestamp="13000")
+
+        self.assertEqual(self.bridge.current_turn_latency["last_user_audio_at"], 11.0)
 
     def test_bot1_client_tool_result_matches_webhook_contract(self):
         self.bridge.config.bot1_state_controller_enabled = True
@@ -274,10 +424,10 @@ class BridgeLifecycleTests(unittest.TestCase):
         sent = self.bridge.elevenlabs.sent_tool_results[0]
         result = self.bridge.last_safe_result
         self.assertEqual(result["current_state"], "city_or_area")
-        self.assertEqual(result["spoken_reply"], "हाँ जी। तो और आपका business कौन से city में है?")
+        self.assertEqual(result["spoken_reply"], "हाँ जी। तो और आपका business किस शहर में है?")
         self.assertTrue(result["tool_ok"])
         self.assertFalse(result["used_openai_api"])
-        self.assertEqual(sent["result"]["spoken_reply"], "हाँ जी। तो और आपका business कौन से city में है?")
+        self.assertEqual(sent["result"]["spoken_reply"], "हाँ जी। तो और आपका business किस शहर में है?")
 
     def test_bot1_client_tool_full_flow_reaches_final_close(self):
         self.bridge.config.bot1_state_controller_enabled = True
@@ -287,9 +437,9 @@ class BridgeLifecycleTests(unittest.TestCase):
 
         turns = [
             ("haan", "हाँ जी। तो आपका business किस type का है?"),
-            ("interior designing", "अच्छा, Interior Designing! Nice. और आपका business कौन से city में है?"),
+            ("interior designing", "अच्छा, Interior Designing! Nice. और आपका business किस शहर में है?"),
             ("Pune", "Pune में। ठीक है। अभी leads कहाँ से आ रही हैं आपको?"),
-            ("manually", "समझ गया। सबसे बड़ा issue क्या है, leads की quality, follow-up, या दोनों?"),
+            ("manually", "समझ गया। सबसे बड़ी परेशानी क्या है, leads की quality, follow-up, या दोनों?"),
             ("dono", "हाँ, यह दोनों ही common problem है। तो mainly किसमें help चाहिए, ads, automation, या दोनों?"),
             ("dono", "ठीक है। और कब से start करना चाहेंगे?"),
             ("kal", "Noted. यह decision आप ही लेते हैं, या कोई और भी involved है?"),
@@ -386,7 +536,7 @@ class Bot1EndpointSessionIdentityTests(unittest.TestCase):
             headers={"X-ElevenLabs-Conversation-Id": first_id},
         )
         self.assertEqual(first["current_state"], "city_or_area")
-        self.assertEqual(first["spoken_reply"], "अच्छा, Interior Designing! Nice. और आपका business कौन से city में है?")
+        self.assertEqual(first["spoken_reply"], "अच्छा, Interior Designing! Nice. और आपका business किस शहर में है?")
 
         second = self.post_next(
             {"user_transcript": "Ji haan bolo"},
@@ -418,7 +568,7 @@ class Bot1EndpointSessionIdentityTests(unittest.TestCase):
         self.assertEqual(second["session_key"], first["session_key"])
         self.assertEqual(second["current_state_before"], "business_category")
         self.assertEqual(second["current_state"], "city_or_area")
-        self.assertEqual(second["spoken_reply"], "अच्छा, Interior Designing! Nice. और आपका business कौन से city में है?")
+        self.assertEqual(second["spoken_reply"], "अच्छा, Interior Designing! Nice. और आपका business किस शहर में है?")
         self.assertEqual(
             second["captured_fields_after"]["business_category"],
             "interior",
