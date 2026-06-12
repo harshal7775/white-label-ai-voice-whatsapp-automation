@@ -38,9 +38,9 @@ FIELD_BY_STATE = {
 QUESTIONS = {
     "confirm_enquiry": "Hello, Your Local Online team से बोल रहा हूँ। Marketing enquiry के regarding call किया था। क्या अभी बात कर सकते हैं?",
     "business_category": "आपका business किस type का है?",
-    "city_or_area": "और आपका business कौन से city में है?",
+    "city_or_area": "और आपका business किस शहर में है?",
     "current_lead_process": "अभी leads कहाँ से आ रही हैं आपको?",
-    "pain_point": "सबसे बड़ा issue क्या है, leads की quality, follow-up, या दोनों?",
+    "pain_point": "सबसे बड़ी परेशानी क्या है, leads की quality, follow-up, या दोनों?",
     "service_interest": "तो mainly किसमें help चाहिए, ads, automation, या दोनों?",
     "urgency_timeline": "और कब से start करना चाहेंगे?",
     "decision_maker": "यह decision आप ही लेते हैं, या कोई और भी involved है?",
@@ -49,15 +49,45 @@ QUESTIONS = {
     "completed": "ठीक है।",
 }
 
+ENGLISH_QUESTIONS = {
+    "confirm_enquiry": (
+        "Hello, I am calling from the Your Local Online team regarding your "
+        "marketing enquiry. Is this a good time to talk?"
+    ),
+    "business_category": "What type of business do you run?",
+    "city_or_area": "Which city is your business based in?",
+    "current_lead_process": "Where are your leads currently coming from?",
+    "pain_point": "What is the biggest challenge, lead quality, follow-up, or both?",
+    "service_interest": "What do you mainly need help with, ads, automation, or both?",
+    "urgency_timeline": "When would you like to get started?",
+    "decision_maker": "Do you make the final decision, or is someone else involved?",
+    "callback_or_demo": "When should our team contact you?",
+    "call_summary": "Alright. Our team will contact you. Thank you.",
+    "completed": "Thank you.",
+}
+
 REPEAT_QUESTIONS = {
     "business_category": "आपका business किस type का है, जैसे salon, clinic, real estate?",
-    "city_or_area": "आपका business कौन से city में है?",
+    "city_or_area": "आपका business किस शहर में है?",
     "current_lead_process": "अभी leads कहाँ से आ रही हैं आपको?",
-    "pain_point": "सबसे बड़ा issue क्या है, leads की quality, follow-up, या दोनों?",
+    "pain_point": "सबसे बड़ी परेशानी क्या है, leads की quality, follow-up, या दोनों?",
     "service_interest": "mainly किसमें help चाहिए, ads, automation, या दोनों?",
     "urgency_timeline": "कब से start करना चाहेंगे?",
     "decision_maker": "यह decision आप ही लेते हैं, या कोई और भी involved है?",
     "callback_or_demo": "हमारी team आपसे कब connect करे?",
+}
+
+ENGLISH_REPEAT_QUESTIONS = {
+    "business_category": (
+        "What type of business do you run, for example a salon, clinic, or real estate?"
+    ),
+    "city_or_area": "Which city is your business based in?",
+    "current_lead_process": "Where are your leads currently coming from?",
+    "pain_point": "What is the biggest challenge, lead quality, follow-up, or both?",
+    "service_interest": "What do you mainly need help with, ads, automation, or both?",
+    "urgency_timeline": "When would you like to get started?",
+    "decision_maker": "Do you make the final decision, or is someone else involved?",
+    "callback_or_demo": "When should our team contact you?",
 }
 
 ACKNOWLEDGEMENTS = [
@@ -160,13 +190,22 @@ def normalize(text: str) -> str:
         (r"\u0926\u094b\u0928\u094b", "dono"),
         (r"\bdino\b", "din"),
         (r"\bdinon\b", "din"),
+        (r"\u092a\u0902\u0926\u094d?\u0930\u0939", "15"),
+        (r"\u092a\u0928\u094d\u0926\u094d?\u0930\u0939", "15"),
+        (r"\bpandrah\b", "15"),
+        (r"\bpandra\b", "15"),
+        (r"\bfifteen\b", "15"),
+        (r"\u0926\u094b\s+\u0939\u092b\u094d\u0924[\u0947\u093e]", "2 week"),
+        (r"\bdo\s+hafte?\b", "2 week"),
         (r"\u091c\u0940\s+\u0939\u093e\u0901", "ji haan"),
         (r"\u0939\u093e\u0901", "haan"),
         (r"\u0939\u093e\u0902", "haan"),
         (r"\u0928\u093e\u0939\u0940\u0902", "nahi"),
         (r"\u0928\u093e\u0939\u0940", "nahi"),
         (r"\u0916\u0941\u0926", "khud"),
+        (r"\u0906\u091c", "today"),
         (r"\u0915\u0932", "kal"),
+        (r"\u092a\u0930\u0938\u094b\u0902?", "parso"),
         (r"\u0926\u093f\u0928\u094b\u0902?", "din"),
         (r"\u0926\u093f\u0928", "din"),
         (r"\u092e\u0939\u0940\u0928\u0947", "mahine"),
@@ -275,6 +314,120 @@ def detect_language(text: str) -> str:
     return "english"
 
 
+def requested_language(text: str) -> str:
+    value = normalize(text)
+    if includes_any(
+        value,
+        [
+            "can we speak in english",
+            "can you speak in english",
+            "could we speak in english",
+            "please speak in english",
+            "speak in english",
+            "speak english",
+            "english please",
+            "talk in english",
+            "continue in english",
+            "switch to english",
+            "english mein baat",
+            "english me baat",
+        ],
+    ):
+        return "english"
+    if includes_any(
+        value,
+        [
+            "can we speak in hindi",
+            "can you speak in hindi",
+            "please speak in hindi",
+            "speak in hindi",
+            "speak hindi",
+            "hindi please",
+            "talk in hindi",
+            "continue in hindi",
+            "switch to hindi",
+            "hindi mein baat",
+            "hindi me baat",
+        ],
+    ):
+        return "hinglish"
+    return ""
+
+
+def response_language(text: str, current_language: str) -> str:
+    requested = requested_language(text)
+    if requested:
+        return requested
+    raw = sanitize_user_text(text)
+    value = normalize(raw)
+    if not value:
+        return current_language or "hinglish"
+    if re.search(r"[\u0900-\u097f]", raw):
+        return "hinglish"
+    if includes_any(
+        value,
+        [
+            "haan",
+            "han",
+            "nahi",
+            "nahin",
+            "ji",
+            "bolo",
+            "boliye",
+            "chahiye",
+            "karna",
+            "karenge",
+            "mera",
+            "meri",
+            "mujhe",
+            "hum",
+            "aap",
+            "kahan",
+            "kaise",
+            "dono",
+            "abhi",
+            "kal",
+            "parso",
+            "baje",
+            "mein",
+            "main hi",
+            "mai hi",
+        ],
+    ):
+        return "hinglish"
+    if value in {"yes please", "sure please", "go ahead"}:
+        return "english"
+    english_markers = [
+        "i ",
+        "i'm ",
+        "i am ",
+        "my ",
+        "we ",
+        "our ",
+        "please ",
+        "currently ",
+        "based in ",
+        "coming from ",
+        "want ",
+        "need ",
+        "would like ",
+        "final decision",
+        "call me",
+        "contact me",
+    ]
+    if word_count(value) >= 2 and includes_any(value, english_markers):
+        return "english"
+    return current_language or "hinglish"
+
+
+def questions_for_language(language: str) -> Dict[str, str]:
+    return ENGLISH_QUESTIONS if language == "english" else QUESTIONS
+
+
+def repeat_questions_for_language(language: str) -> Dict[str, str]:
+    return ENGLISH_REPEAT_QUESTIONS if language == "english" else REPEAT_QUESTIONS
+
+
 def is_busy_lead(text: str) -> bool:
     value = compact_text(text)
     return includes_any(
@@ -330,7 +483,12 @@ def is_budget_services_question(text: str) -> bool:
     return includes_any(value, budget_terms + service_terms)
 
 
-def budget_services_reply() -> str:
+def budget_services_reply(language: str = "hinglish") -> str:
+    if language == "english":
+        return (
+            "We help with ads, automation, and lead follow-up systems. "
+            "Pricing depends on your business needs."
+        )
     return (
         "हम ads, automation और lead follow up systems में help करते हैं। "
         "Pricing आपके business need के हिसाब से होती है।"
@@ -626,7 +784,46 @@ def detect_urgency(text: str, current_state: str) -> str:
     )
     if not explicit_start:
         return ""
-    if includes_any(value, ["15 din", "15 days", "15 day", "next 15 days", "within 15 days"]):
+    duration_match = re.search(
+        r"\b(\d{1,3})\s*(din|day|days|week|weeks|mahine|month|months)\b",
+        value,
+    )
+    if duration_match:
+        amount = int(duration_match.group(1))
+        unit = duration_match.group(2)
+        if unit in {"din", "day", "days"}:
+            if amount <= 7:
+                return "this_week"
+            if amount <= 15:
+                return "within_15_days"
+            if amount <= 31:
+                return "this_month"
+            return "later"
+        if unit in {"week", "weeks"}:
+            if amount <= 1:
+                return "this_week"
+            if amount <= 2:
+                return "within_15_days"
+            if amount <= 4:
+                return "this_month"
+            return "later"
+        if unit in {"mahine", "month", "months"}:
+            return "this_month" if amount <= 1 else "later"
+    if includes_any(
+        value,
+        [
+            "15 din",
+            "15 days",
+            "15 day",
+            "next 15 days",
+            "within 15 days",
+            "agle 15 din",
+            "aane wale 15 din",
+            "2 week",
+            "2 weeks",
+            "two weeks",
+        ],
+    ):
         return "within_15_days"
     if includes_any(
         value,
@@ -640,8 +837,17 @@ def detect_urgency(text: str, current_state: str) -> str:
             "agle week",
             "week",
             "kal",
+            "parso",
             "tomorrow",
+            "day after tomorrow",
             "as soon as possible",
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+            "sunday",
         ],
     ):
         return "this_week"
@@ -943,11 +1149,13 @@ def missing_required_field(fields: Dict[str, Any]) -> str:
 
 
 def service_interest_question(fields: Dict[str, Any]) -> str:
-    return QUESTIONS["service_interest"]
+    questions = questions_for_language(str(fields.get("lead_language") or "hinglish"))
+    return questions["service_interest"]
 
 
 def callback_question(fields: Dict[str, Any]) -> str:
-    return QUESTIONS["callback_or_demo"]
+    questions = questions_for_language(str(fields.get("lead_language") or "hinglish"))
+    return questions["callback_or_demo"]
 
 
 def clean_city_for_reply(city: Any) -> str:
@@ -985,6 +1193,44 @@ def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], 
     if prev_state == next_state:
         return ""
     if next_state in {"call_summary", "completed"}:
+        return ""
+    language = str(fields.get("lead_language") or "hinglish")
+    if language == "english":
+        if fields.get("busy_callback_requested"):
+            return "Sure. "
+        if prev_state == "confirm_enquiry":
+            return "Sure. "
+        if prev_state == "business_category":
+            category = str(fields.get("business_category") or "")
+            category_map = {
+                "interior": "Interior Designing",
+                "decor": "Home Decor",
+                "real estate": "Real Estate",
+            }
+            display_category = category_map.get(category.lower(), category)
+            if display_category:
+                return f"Great, {display_category.title()}. "
+            return "Great. "
+        if prev_state == "city_or_area":
+            city = str(fields.get("city_or_area") or "")
+            return f"{city.title()}. Got it. " if city else "Got it. "
+        if prev_state == "current_lead_process":
+            return "Understood. "
+        if prev_state == "pain_point":
+            pain_points = fields.get("pain_points") or []
+            if "leads" in pain_points and "follow_up" in pain_points:
+                return "Yes, both are common challenges. "
+            if "leads" in pain_points:
+                return "Understood, increasing leads is the priority. "
+            if "follow_up" in pain_points:
+                return "Understood, consistent follow-up improves conversions. "
+            return "Understood. "
+        if prev_state == "service_interest":
+            return "Alright. "
+        if prev_state == "urgency_timeline":
+            return "Noted. "
+        if prev_state == "decision_maker":
+            return "Alright. "
         return ""
     if fields.get("busy_callback_requested"):
         return "बिल्कुल। "
@@ -1063,30 +1309,39 @@ def combine_prefix_and_question(prefix: str, question: str) -> str:
 
 
 def question_for(state: str, fields: Dict[str, Any], _history: List[Dict[str, Any]]) -> str:
+    language = str(fields.get("lead_language") or "hinglish")
+    questions = questions_for_language(language)
     if state == "completed":
         if fields.get("disposition") == "not_interested":
+            if language == "english":
+                return "No problem. Our team is available whenever you need us. Thank you."
             return "ठीक है जी, कोई बात नहीं। कभी भी ज़रूरत हो तो हमारी team available है। Thank you."
-        return QUESTIONS["completed"]
+        return questions["completed"]
     if state == "current_lead_process":
-        question = QUESTIONS["current_lead_process"]
+        question = questions["current_lead_process"]
     elif state == "callback_or_demo":
         question = callback_question(fields)
     else:
-        question = service_interest_question(fields) if state == "service_interest" else QUESTIONS[state]
+        question = service_interest_question(fields) if state == "service_interest" else questions[state]
     if fields.get("early_callback_time") and not qualification_gate_complete(fields):
+        if language == "english":
+            return f"Sure, just one thing first. {question}"
         return f"Sure, pehle ek cheez, {question[0].lower() + question[1:]}"
     return question
 
 
 def repeat_question_for(state: str, fields: Dict[str, Any], history: List[Dict[str, Any]]) -> str:
+    language = str(fields.get("lead_language") or "hinglish")
+    questions = questions_for_language(language)
+    repeat_questions = repeat_questions_for_language(language)
     value = compact_text(history[-1]["text"]) if history else ""
     if state == "business_category" and includes_any(
         value, ["kya bol", "repeat", "dobara", "samajh nahi"]
     ):
-        return REPEAT_QUESTIONS["business_category"]
+        return repeat_questions["business_category"]
     if state == "current_lead_process" and fields.get("city_or_area"):
-        return QUESTIONS["current_lead_process"]
-    return REPEAT_QUESTIONS.get(state) or question_for(state, fields, history)
+        return questions["current_lead_process"]
+    return repeat_questions.get(state) or question_for(state, fields, history)
 
 
 def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
@@ -1271,7 +1526,7 @@ class Bot1StateController:
         if self.current_state in {"call_summary", "completed"}:
             self.fields["conversation_completed"] = True
             self.current_state = "completed"
-            self.exact_next_question = QUESTIONS["completed"]
+            self.exact_next_question = question_for("completed", self.fields, self.history)
             self.history.extend(
                 [
                     {"speaker": "user", "text": text},
@@ -1283,6 +1538,24 @@ class Bot1StateController:
                 ]
             )
             return self._build_response()
+
+        language_request = requested_language(text)
+        if language_request:
+            self.fields["lead_language"] = language_request
+            next_question = question_for(self.current_state, self.fields, self.history)
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {"speaker": "bot", "text": next_question, "state": self.current_state},
+                ]
+            )
+            self.exact_next_question = next_question
+            return self._build_response()
+
+        self.fields["lead_language"] = response_language(
+            text,
+            str(self.fields.get("lead_language") or "hinglish"),
+        )
 
         if is_confusion_only(text, self.current_state):
             next_question = repeat_question_for(self.current_state, self.fields, self.history)
@@ -1296,6 +1569,7 @@ class Bot1StateController:
             return self._build_response()
 
         extracted = extract_fields(text, self.current_state)
+        extracted["lead_language"] = self.fields["lead_language"]
         self.fields = merge_fields(self.fields, extracted)
 
         if (
@@ -1315,7 +1589,10 @@ class Bot1StateController:
             next_question = combine_prefix_and_question(prefix, next_question)
 
         if is_budget_services_question(text) and self.fields.get("disposition") != "not_interested":
-            next_question = f"{budget_services_reply()} {next_question}"
+            next_question = (
+                f"{budget_services_reply(str(self.fields.get('lead_language') or 'hinglish'))} "
+                f"{next_question}"
+            )
         self.history.extend(
             [
                 {"speaker": "user", "text": text},

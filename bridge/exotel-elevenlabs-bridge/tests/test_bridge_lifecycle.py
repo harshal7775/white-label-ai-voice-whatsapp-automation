@@ -253,6 +253,44 @@ class BridgeLifecycleTests(unittest.TestCase):
         self.assertIn("output_format=pcm_16000", request_obj.full_url)
         self.assertIn("/v1/text-to-speech/voice_test/stream", request_obj.full_url)
 
+    def test_direct_tts_text_uses_pronunciation_safe_rendering(self):
+        self.assertEqual(
+            bridge_module.prepare_direct_tts_text(
+                "Pune में। ठीक है। अभी leads कहाँ से आ रही हैं आपको?"
+            ),
+            "पुणे में। ठीक है। अभी leads कहाँ से आ रही हैं आपको?",
+        )
+        self.assertEqual(
+            bridge_module.prepare_direct_tts_text(
+                "समझ गया। सबसे बड़ी परेशानी क्या है?"
+            ),
+            "समझ गया हूँ। सबसे बड़ी परेशानी क्या है?",
+        )
+        self.assertEqual(
+            bridge_module.prepare_direct_tts_text(
+                "हाँ, यह दोनों ही common problem है। तो mainly किसमें help चाहिए?"
+            ),
+            "जी, दोनों ही आम समस्याएँ हैं। तो mainly किसमें help चाहिए?",
+        )
+        self.assertEqual(
+            bridge_module.prepare_direct_tts_text(
+                "अच्छा, ठीक है। हमारी team आपसे कब connect करे?"
+            ),
+            "जी, ठीक है। हमारी team आपसे कब connect करे?",
+        )
+
+    def test_direct_tts_intro_uses_single_language_script(self):
+        controller_text = (
+            "Hello, Your Local Online team से बोल रहा हूँ। Marketing enquiry के "
+            "regarding call किया था। क्या अभी बात कर सकते हैं?"
+        )
+
+        self.assertEqual(
+            bridge_module.prepare_direct_tts_text(controller_text),
+            "हेलो। योर लोकल ऑनलाइन टीम से बोल रहा हूँ। मार्केटिंग इन्क्वायरी के "
+            "बारे में कॉल किया था। क्या अभी बात कर सकते हैं?",
+        )
+
     def test_direct_path_closes_only_after_closeout_audio_is_queued(self):
         self.bridge.config.bot1_state_controller_enabled = True
         self.bridge.config.bot1_direct_voice_enabled = True

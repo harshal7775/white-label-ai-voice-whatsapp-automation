@@ -76,6 +76,36 @@ bot1_recent_call_context_lock = threading.Lock()
 _elevenlabs_agent_tts_config_cache: Dict[str, Dict[str, Any]] = {}
 _elevenlabs_agent_tts_config_lock = threading.Lock()
 
+
+DIRECT_TTS_TEXT_REPLACEMENTS = (
+    (
+        "Hello, Your Local Online team से बोल रहा हूँ। Marketing enquiry के regarding call किया था। क्या अभी बात कर सकते हैं?",
+        "हेलो। योर लोकल ऑनलाइन टीम से बोल रहा हूँ। मार्केटिंग इन्क्वायरी के बारे में कॉल किया था। क्या अभी बात कर सकते हैं?",
+    ),
+    ("Pune में", "पुणे में"),
+    ("Ranchi में", "रांची में"),
+    ("Mumbai में", "मुंबई में"),
+    ("Delhi में", "दिल्ली में"),
+    ("Bangalore में", "बेंगलुरु में"),
+    ("Bengaluru में", "बेंगलुरु में"),
+    ("Patna में", "पटना में"),
+    ("Kolkata में", "कोलकाता में"),
+    ("Jaipur में", "जयपुर में"),
+    ("Lucknow में", "लखनऊ में"),
+    ("Nagpur में", "नागपुर में"),
+    ("समझ गया।", "समझ गया हूँ।"),
+    ("हाँ, यह दोनों ही common problem है।", "जी, दोनों ही आम समस्याएँ हैं।"),
+    ("अच्छा, ठीक है।", "जी, ठीक है।"),
+)
+
+
+def prepare_direct_tts_text(text: str) -> str:
+    spoken_text = str(text or "")
+    for source, replacement in DIRECT_TTS_TEXT_REPLACEMENTS:
+        spoken_text = spoken_text.replace(source, replacement)
+    return spoken_text
+
+
 # ── Async log writer (keeps file I/O off the request path) ──────────────────
 _bot1_log_queue: Queue = Queue(maxsize=2000)
 
@@ -1699,18 +1729,20 @@ class ConversationBridge:
     async def _speak_direct_text(self, text: str):
         if not text or not self.active:
             return
+        tts_text = prepare_direct_tts_text(text)
         generation = self.direct_audio_generation
         self.direct_tts_in_progress += 1
         started_at = time.time()
         elevenlabs_logger.info(
             "DIRECT_TTS_REQUEST "
-            f"text={json.dumps(text, ensure_ascii=False)} "
+            f"text={json.dumps(tts_text, ensure_ascii=False)} "
+            f"controller_text={json.dumps(text, ensure_ascii=False)} "
             f"voice_id={self.direct_tts_config.get('voice_id', '')} "
             f"model_id={self.direct_tts_config.get('model_id', '')}"
         )
         try:
             await asyncio.to_thread(
-                self._stream_direct_tts_sync, text, generation
+                self._stream_direct_tts_sync, tts_text, generation
             )
         except Exception as exc:
             elevenlabs_logger.error(f"DIRECT_TTS_ERROR {exc}")
