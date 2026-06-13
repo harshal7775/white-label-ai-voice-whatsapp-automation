@@ -625,11 +625,50 @@ def clean_business_category_answer(text: str) -> str:
     return value or sanitize_user_text(text).strip()
 
 
+def clean_city_answer(text: str) -> str:
+    original = sanitize_user_text(text).strip(" .,!?:;-")
+    value = original
+    prefix_patterns = [
+        r"^(?:my|our)\s+business\s+(?:is\s+)?(?:based|located)\s+(?:in|at)\s+",
+        r"^(?:my|our)\s+business\s+(?:is\s+)?(?:in|at)\s+",
+        r"^(?:i\s+am|i'm|we\s+are)\s+(?:based|located)\s+(?:in|at)\s+",
+        r"^(?:i\s+am|i'm|we\s+are)\s+(?:in|at)\s+",
+        r"^(?:it\s+is|this\s+is)\s+(?:based|located)\s+(?:in|at)\s+",
+        r"^(?:mera|meri|hamara|hamari|humara|humari)\s+business\s+",
+        r"^(?:\u092e\u0947\u0930\u093e|\u092e\u0947\u0930\u0940|\u0939\u092e\u093e\u0930\u093e|\u0939\u092e\u093e\u0930\u0940)\s+business\s+",
+        r"^(?:my|our)\s+(?:office|shop|store)\s+(?:is\s+)?(?:based|located)?\s*(?:in|at)\s+",
+        r"^(?:business|office|shop|store)\s+(?:is\s+)?(?:based|located)?\s*(?:in|at)\s+",
+        r"^(?:business|office|shop|store)\s+",
+    ]
+    suffix_patterns = [
+        r"\s+(?:mein|me|main)\s+(?:based|located)\s+(?:hai|hain|h)$",
+        r"\s+(?:city|sheher|shahar)\s+(?:mein|me|main)\s+(?:hai|hain|h)$",
+        r"\s+(?:mein|me|main|se)\s+(?:hai|hain|h)$",
+        r"\s+(?:\u092e\u0947\u0902|\u092e\u0947)\s+(?:\u0939\u0948|\u0939\u0948\u0902)$",
+        r"\s+(?:is\s+where\s+we\s+are\s+based|is\s+our\s+location)$",
+    ]
+    for pattern in prefix_patterns:
+        value = re.sub(pattern, "", value, flags=re.IGNORECASE).strip()
+    for pattern in suffix_patterns:
+        value = re.sub(pattern, "", value, flags=re.IGNORECASE).strip()
+    value = value.strip(" .,!?:;-")
+    if not value:
+        return original
+    if re.fullmatch(r"[A-Za-z][A-Za-z0-9 .'-]*", value):
+        return value.title()
+    return value
+
+
 def is_plausible_city_fallback(text: str) -> bool:
     value = compact_text(text)
     if not meaningful_text(text):
         return False
-    if word_count(value) > 5:
+    if includes_any(
+        value,
+        ["not sure", "don't know", "do not know", "pata nahi", "malum nahi"],
+    ):
+        return False
+    if word_count(value) > 8:
         return False
     if includes_any(
         value,
@@ -659,9 +698,28 @@ def is_plausible_city_fallback(text: str) -> bool:
     return True
 
 
+def clean_timeline_answer(text: str) -> str:
+    original = sanitize_user_text(text).strip(" .,!?:;-")
+    value = original
+    prefix_patterns = [
+        r"^(?:i|we)\s+(?:want|would like|plan)\s+to\s+(?:start|begin)\s+",
+        r"^(?:i|we)\s+can\s+(?:start|begin)\s+",
+    ]
+    suffix_patterns = [
+        r"\s+(?:se|mein|me)\s+(?:start|shuru)\s+(?:karna|karenge|karna chahte|karna chahta|karna chahti)\s*(?:hai|hain|hoon)?$",
+        r"\s+(?:we\s+can\s+start|i\s+can\s+start|to\s+start)$",
+    ]
+    for pattern in prefix_patterns:
+        value = re.sub(pattern, "", value, flags=re.IGNORECASE).strip()
+    for pattern in suffix_patterns:
+        value = re.sub(pattern, "", value, flags=re.IGNORECASE).strip()
+    return value.strip(" .,!?:;-") or original
+
+
 def is_plausible_timeline_fallback(text: str) -> bool:
-    value = compact_text(text)
-    if not meaningful_text(text):
+    candidate = clean_timeline_answer(text)
+    value = compact_text(candidate)
+    if not meaningful_text(candidate):
         return False
     if includes_any(
         value,
@@ -679,7 +737,9 @@ def is_plausible_timeline_fallback(text: str) -> bool:
         ],
     ):
         return False
-    return includes_any(
+    if is_confusion_only(candidate, "urgency_timeline"):
+        return False
+    if includes_any(
         value,
         [
             "today",
@@ -701,8 +761,108 @@ def is_plausible_timeline_fallback(text: str) -> bool:
             "thoda",
             "time",
             "baad mein",
+            "quarter",
+            "budget",
+            "approval",
+            "approve",
+            "festival",
+            "diwali",
+            "season",
         ],
-    )
+    ):
+        return True
+    return word_count(value) >= 2
+
+
+def clean_callback_time_answer(text: str) -> str:
+    original = sanitize_user_text(text).strip(" .,!?:;-")
+    value = original
+    prefix_patterns = [
+        r"^(?:please\s+)?(?:call|contact)\s+me\s+",
+        r"^(?:you|your team|the team)\s+can\s+(?:call|contact|connect)\s+(?:me\s+)?",
+        r"^(?:aap|team|aapki team|apki team)\s+(?:mujhe\s+)?(?:call|contact|connect)\s+(?:kar lena|kar sakti hai|kar sakte hain|kare)\s+",
+    ]
+    suffix_patterns = [
+        r"\s+(?:ko|mein|me)\s+(?:call|contact|connect)\s+(?:kar lena|kar sakte hain|kar sakti hai|kare)$",
+    ]
+    for pattern in prefix_patterns:
+        value = re.sub(pattern, "", value, flags=re.IGNORECASE).strip()
+    for pattern in suffix_patterns:
+        value = re.sub(pattern, "", value, flags=re.IGNORECASE).strip()
+    return value.strip(" .,!?:;-") or original
+
+
+def is_plausible_callback_time_fallback(text: str) -> bool:
+    candidate = clean_callback_time_answer(text)
+    value = compact_text(candidate)
+    if not meaningful_text(candidate) or is_confusion_only(candidate, "callback_or_demo"):
+        return False
+    if value in {
+        "yes",
+        "haan",
+        "han",
+        "ji",
+        "ok",
+        "okay",
+        "theek hai",
+        "thik hai",
+        "thank you",
+        "thanks",
+        "hello",
+        "not sure",
+        "pata nahi",
+        "malum nahi",
+    }:
+        return False
+    scheduling_terms = [
+        "today",
+        "tomorrow",
+        "kal",
+        "parso",
+        "morning",
+        "afternoon",
+        "evening",
+        "shaam",
+        "dopahar",
+        "raat",
+        "week",
+        "weekend",
+        "month",
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+        "somvar",
+        "mangalvar",
+        "budhvar",
+        "guruwar",
+        "shukrawar",
+        "shanivar",
+        "ravivar",
+        "after",
+        "baad",
+        "pehle",
+        "lunch",
+        "office",
+        "meeting",
+        "free",
+        "available",
+        "convenient",
+        "whenever",
+        "any time",
+        "anytime",
+        "baje",
+        "am",
+        "pm",
+    ]
+    if includes_any(value, scheduling_terms):
+        return True
+    if re.search(r"\b\d{1,2}(?::[0-5]\d)?\b", value):
+        return True
+    return word_count(value) >= 2
 
 
 def detect_city(text: str) -> str:
@@ -940,7 +1100,7 @@ def detect_urgency(text: str, current_state: str) -> str:
             return "this_week"
         if includes_any(value, ["planning", "soch", "decide"]):
             return "planning_stage"
-        return sanitize_user_text(text)  # store raw answer, don't block
+        return clean_timeline_answer(text)
     return ""
 
 
@@ -1078,12 +1238,12 @@ def detect_callback_time(text: str, current_state: str) -> str:
         or re.search(r"\b([1-9]|1[0-2])(:[0-5][0-9])?\s*(am|pm|baje)?\b", value)
         or re.search(r"\b([1-9]|1[0-2])\s*(to|-)\s*([1-9]|1[0-2])\b", value)
     ):
-        return sanitize_user_text(text)
+        return clean_callback_time_answer(text)
     if re.search(r"\b([1-9]|1[0-2])(:[0-5][0-9])?\s*(am|pm)?\b", value) and includes_any(
         value,
         ["kal", "tomorrow", "baje", "shaam", "morning", "afternoon", "evening", "dopahar"],
     ):
-        return sanitize_user_text(text)
+        return clean_callback_time_answer(text)
     if includes_any(
         value,
         [
@@ -1103,7 +1263,7 @@ def detect_callback_time(text: str, current_state: str) -> str:
             "7",
         ],
     ):
-        return sanitize_user_text(text)
+        return clean_callback_time_answer(text)
     return ""
 
 
@@ -1449,7 +1609,7 @@ def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
         extracted["business_category"] = business
 
     city = detect_city(clean_text)
-    if city:
+    if city and current_state != "city_or_area":
         extracted["city_or_area"] = city
 
     lead_process = detect_lead_process(clean_text, current_state)
@@ -1491,14 +1651,22 @@ def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
         and not should_block_fallback_capture(clean_text)
     ):
         extracted["business_category"] = business_fallback
+    city_fallback = clean_city_answer(clean_text)
     if (
         current_state == "city_or_area"
         and not callback_time
         and not extracted.get("city_or_area")
-        and is_plausible_city_fallback(clean_text)
+        and is_plausible_city_fallback(city_fallback)
         and not should_block_fallback_capture(clean_text)
     ):
-        extracted["city_or_area"] = clean_text
+        normalized_city = detect_city(city_fallback)
+        if normalized_city and (
+            word_count(city_fallback) == 1
+            or bool(re.search(r"[\u0900-\u097f]", city_fallback))
+        ):
+            extracted["city_or_area"] = normalized_city
+        else:
+            extracted["city_or_area"] = city_fallback
     if (
         current_state == "current_lead_process"
         and not callback_time
@@ -1515,16 +1683,15 @@ def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
         and not should_block_fallback_capture(clean_text)
     ):
         extracted["service_interest"] = [clean_text]
+    timeline_fallback = clean_timeline_answer(clean_text)
     if (
         current_state == "urgency_timeline"
         and not callback_time
         and not extracted.get("urgency_timeline")
-        and meaningful_text(clean_text)
+        and is_plausible_timeline_fallback(timeline_fallback)
         and not should_block_fallback_capture(clean_text)
-        and not includes_any(normalize(clean_text), ["ads", "advertisement", "marketing", "campaign", "lead generation", "follow up"])
     ):
-        # Capture any meaningful response in urgency_timeline state to unblock the flow
-        extracted["urgency_timeline"] = clean_text
+        extracted["urgency_timeline"] = timeline_fallback
 
     if (
         current_state == "decision_maker"
@@ -1536,13 +1703,14 @@ def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
         else:
             extracted["decision_maker_status"] = "decision_maker"
 
+    callback_fallback = clean_callback_time_answer(clean_text)
     if (
         current_state in {"callback_or_demo", "callback_time"}
         and not extracted.get("callback_time")
-        and not is_confusion_only(clean_text, current_state)
+        and is_plausible_callback_time_fallback(callback_fallback)
         and not should_block_fallback_capture(clean_text)
     ):
-        extracted["callback_time"] = clean_text
+        extracted["callback_time"] = callback_fallback
 
     if callback_time and (
         current_state in {"callback_or_demo", "callback_time"}

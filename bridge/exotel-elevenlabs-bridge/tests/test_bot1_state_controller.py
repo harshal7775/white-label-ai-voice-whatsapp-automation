@@ -1076,6 +1076,103 @@ class Bot1StateControllerTests(unittest.TestCase):
                 )
                 self.assertEqual(result["current_state"], "decision_maker")
 
+    def test_any_genuine_city_or_locality_is_captured(self):
+        answers = {
+            "My business is based in Jamshedpur": "Jamshedpur",
+            "hamara business Satara mein hai": "Satara",
+            "Hinjewadi Phase 2": "Hinjewadi Phase 2",
+            "Navi Mumbai": "Navi Mumbai",
+            "our office is in Sri City Andhra Pradesh": "Sri City Andhra Pradesh",
+        }
+        for answer, expected in answers.items():
+            with self.subTest(answer=answer):
+                controller = Bot1StateController(lead_id="lead_open_city")
+                controller.advance("haan")
+                controller.advance("solar panel manufacturing")
+
+                result = controller.advance(answer)
+
+                self.assertEqual(result["captured_fields"]["city_or_area"], expected)
+                self.assertEqual(result["current_state"], "current_lead_process")
+
+    def test_open_ended_start_timeline_is_captured(self):
+        answers = [
+            "quarter ke end tak",
+            "after Diwali",
+            "when budget is approved",
+        ]
+        for answer in answers:
+            with self.subTest(answer=answer):
+                controller = Bot1StateController(lead_id="lead_open_timeline")
+                for utterance in [
+                    "haan",
+                    "interior designing",
+                    "Jamshedpur",
+                    "referrals",
+                    "dono",
+                    "dono",
+                ]:
+                    controller.advance(utterance)
+
+                result = controller.advance(answer)
+
+                self.assertTrue(result["captured_fields"]["urgency_timeline"])
+                self.assertEqual(result["current_state"], "decision_maker")
+
+    def test_open_ended_callback_time_is_cleaned_and_closes(self):
+        answers = {
+            "you can call me after lunch": "after lunch",
+            "aap mujhe call kar lena jab free ho": "jab free ho",
+            "Thursday ko 4:30 pm": "Thursday ko 4:30 pm",
+        }
+        for answer, expected in answers.items():
+            with self.subTest(answer=answer):
+                controller = Bot1StateController(lead_id="lead_open_callback")
+                controller.fields.update(
+                    {
+                        "enquiry_confirmed": True,
+                        "business_category": "interior",
+                        "city_or_area": "Jamshedpur",
+                        "current_lead_process": "referrals",
+                        "pain_points": ["leads"],
+                        "service_interest": ["ads"],
+                        "urgency_timeline": "quarter ke end tak",
+                        "decision_maker_status": "decision_maker",
+                    }
+                )
+                controller.current_state = "callback_or_demo"
+
+                result = controller.advance(answer)
+
+                self.assertEqual(result["captured_fields"]["callback_time"], expected)
+                self.assertTrue(result["conversation_completed"])
+                self.assertTrue(result["should_end_call"])
+                self.assertTrue(result["end_call"])
+
+    def test_callback_acknowledgement_does_not_fake_a_time(self):
+        controller = Bot1StateController(lead_id="lead_callback_ack")
+        controller.fields.update(
+            {
+                "enquiry_confirmed": True,
+                "business_category": "interior",
+                "city_or_area": "Jamshedpur",
+                "current_lead_process": "referrals",
+                "pain_points": ["leads"],
+                "service_interest": ["ads"],
+                "urgency_timeline": "this_week",
+                "decision_maker_status": "decision_maker",
+            }
+        )
+        controller.current_state = "callback_or_demo"
+
+        for answer in ["okay", "not sure"]:
+            with self.subTest(answer=answer):
+                result = controller.advance(answer)
+
+                self.assertEqual(result["captured_fields"]["callback_time"], "")
+                self.assertEqual(result["current_state"], "callback_or_demo")
+                self.assertFalse(result["conversation_completed"])
+
 
 if __name__ == "__main__":
     unittest.main()
