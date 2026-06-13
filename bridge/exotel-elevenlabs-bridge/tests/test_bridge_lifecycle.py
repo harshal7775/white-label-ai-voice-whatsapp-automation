@@ -256,15 +256,15 @@ class BridgeLifecycleTests(unittest.TestCase):
     def test_direct_tts_text_uses_pronunciation_safe_rendering(self):
         self.assertEqual(
             bridge_module.prepare_direct_tts_text(
-                "Pune में। ठीक है। अभी leads कहाँ से आ रही हैं आपको?"
+                "अच्छा, Interior Designing। और आपका business किस शहर में है?"
             ),
-            "पुणे में। ठीक है। अभी leads कहाँ से आ रही हैं आपको?",
+            "अच्छा, इंटीरियर डिज़ाइनिंग। और आपका business किस शहर में है?",
         )
         self.assertEqual(
             bridge_module.prepare_direct_tts_text(
-                "समझ गया। सबसे बड़ी परेशानी क्या है?"
+                "ठीक है। सबसे बड़ी परेशानी क्या है?"
             ),
-            "समझ गया हूँ। सबसे बड़ी परेशानी क्या है?",
+            "ठीक है। सबसे बड़ी परेशानी क्या है?",
         )
         self.assertEqual(
             bridge_module.prepare_direct_tts_text(
@@ -274,9 +274,9 @@ class BridgeLifecycleTests(unittest.TestCase):
         )
         self.assertEqual(
             bridge_module.prepare_direct_tts_text(
-                "अच्छा, ठीक है। हमारी team आपसे कब connect करे?"
+                "Hamari Team aapse kab connect kare toh sahi rahega?"
             ),
-            "जी, ठीक है। हमारी team आपसे कब connect करे?",
+            "हमारी टीम आपसे कब कनेक्ट करे तो सही रहेगा?",
         )
 
     def test_direct_tts_intro_uses_single_language_script(self):
@@ -475,13 +475,13 @@ class BridgeLifecycleTests(unittest.TestCase):
 
         turns = [
             ("haan", "हाँ जी। तो आपका business किस type का है?"),
-            ("interior designing", "अच्छा, Interior Designing! Nice. और आपका business किस शहर में है?"),
-            ("Pune", "Pune में। ठीक है। अभी leads कहाँ से आ रही हैं आपको?"),
-            ("manually", "समझ गया। सबसे बड़ी परेशानी क्या है, leads की quality, follow-up, या दोनों?"),
+            ("interior designing", "अच्छा, Interior Designing। और आपका business किस शहर में है?"),
+            ("Pune", "ठीक है। अभी leads कहाँ से आ रही हैं आपको?"),
+            ("manually", "ठीक है। सबसे बड़ी परेशानी क्या है, leads की quality, follow-up, या दोनों?"),
             ("dono", "हाँ, यह दोनों ही common problem है। तो mainly किसमें help चाहिए, ads, automation, या दोनों?"),
             ("dono", "ठीक है। और कब से start करना चाहेंगे?"),
             ("kal", "Noted. यह decision आप ही लेते हैं, या कोई और भी involved है?"),
-            ("haan", "अच्छा, ठीक है। हमारी team आपसे कब connect करे तो ठीक रहेगा?"),
+            ("haan", "Hamari Team aapse kab connect kare toh sahi rahega?"),
             ("kal 5 baje", "ठीक है। सारी details note कर ली हैं। हमारी team जल्द connect करेगी।"),
         ]
         for index, (transcript, expected_question) in enumerate(turns, start=1):
@@ -574,7 +574,7 @@ class Bot1EndpointSessionIdentityTests(unittest.TestCase):
             headers={"X-ElevenLabs-Conversation-Id": first_id},
         )
         self.assertEqual(first["current_state"], "city_or_area")
-        self.assertEqual(first["spoken_reply"], "अच्छा, Interior Designing! Nice. और आपका business किस शहर में है?")
+        self.assertEqual(first["spoken_reply"], "अच्छा, Interior Designing। और आपका business किस शहर में है?")
 
         second = self.post_next(
             {"user_transcript": "Ji haan bolo"},
@@ -606,7 +606,7 @@ class Bot1EndpointSessionIdentityTests(unittest.TestCase):
         self.assertEqual(second["session_key"], first["session_key"])
         self.assertEqual(second["current_state_before"], "business_category")
         self.assertEqual(second["current_state"], "city_or_area")
-        self.assertEqual(second["spoken_reply"], "अच्छा, Interior Designing! Nice. और आपका business किस शहर में है?")
+        self.assertEqual(second["spoken_reply"], "अच्छा, Interior Designing। और आपका business किस शहर में है?")
         self.assertEqual(
             second["captured_fields_after"]["business_category"],
             "interior",
@@ -619,7 +619,7 @@ class Bot1EndpointSessionIdentityTests(unittest.TestCase):
         self.assertEqual(third["current_state"], "current_lead_process")
         self.assertEqual(
             third["spoken_reply"],
-            "Pune में। ठीक है। अभी leads कहाँ से आ रही हैं आपको?",
+            "ठीक है। अभी leads कहाँ से आ रही हैं आपको?",
         )
         self.assertEqual(third["captured_fields_after"]["city_or_area"], "Pune")
         self.assertTrue(third["session_reused"])

@@ -44,7 +44,7 @@ QUESTIONS = {
     "service_interest": "तो mainly किसमें help चाहिए, ads, automation, या दोनों?",
     "urgency_timeline": "और कब से start करना चाहेंगे?",
     "decision_maker": "यह decision आप ही लेते हैं, या कोई और भी involved है?",
-    "callback_or_demo": "हमारी team आपसे कब connect करे तो ठीक रहेगा?",
+    "callback_or_demo": "Hamari Team aapse kab connect kare toh sahi rahega?",
     "call_summary": "ठीक है। सारी details note कर ली हैं। हमारी team जल्द connect करेगी।",
     "completed": "ठीक है।",
 }
@@ -74,7 +74,7 @@ REPEAT_QUESTIONS = {
     "service_interest": "mainly किसमें help चाहिए, ads, automation, या दोनों?",
     "urgency_timeline": "कब से start करना चाहेंगे?",
     "decision_maker": "यह decision आप ही लेते हैं, या कोई और भी involved है?",
-    "callback_or_demo": "हमारी team आपसे कब connect करे?",
+    "callback_or_demo": "Hamari Team aapse kab connect kare toh sahi rahega?",
 }
 
 ENGLISH_REPEAT_QUESTIONS = {
@@ -219,6 +219,13 @@ def normalize(text: str) -> str:
         (r"\u0905\u0917\u0932[\u0947\u094e]", "agle"),
         (r"\bagale\b", "agle"),
         (r"\bagley\b", "agle"),
+        (r"\u0907\u0902\u091f\u0940?\u0930\u093f\u092f\u0930", "interior"),
+        (r"\u0907\u0928\u094d\u091f\u0940?\u0930\u093f\u092f\u0930", "interior"),
+        (r"\u0921\u093f\u091c\u093c?\u093e\u0907\u0928\u093f\u0902\u0917", "designing"),
+        (r"\binterier\b", "interior"),
+        (r"\bintirior\b", "interior"),
+        (r"\binteror\b", "interior"),
+        (r"\bin\s+terior\b", "interior"),
         (r"\binter\s*design\b", "interior"),
         (r"\binterior designing\b", "interior"),
         (r"\binterior design\b", "interior"),
@@ -322,15 +329,25 @@ def requested_language(text: str) -> str:
             "can we speak in english",
             "can you speak in english",
             "could we speak in english",
+            "can we continue in english",
             "please speak in english",
             "speak in english",
             "speak english",
             "english please",
+            "english only",
             "talk in english",
+            "talk to me in english",
+            "reply in english",
             "continue in english",
             "switch to english",
+            "i prefer english",
+            "english would be better",
+            "let us speak in english",
+            "lets speak in english",
             "english mein baat",
             "english me baat",
+            "english mein continue",
+            "english me continue",
         ],
     ):
         return "english"
@@ -339,15 +356,25 @@ def requested_language(text: str) -> str:
         [
             "can we speak in hindi",
             "can you speak in hindi",
+            "can we continue in hindi",
             "please speak in hindi",
             "speak in hindi",
             "speak hindi",
             "hindi please",
+            "hindi only",
             "talk in hindi",
+            "talk to me in hindi",
+            "reply in hindi",
             "continue in hindi",
             "switch to hindi",
+            "i prefer hindi",
+            "hindi would be better",
+            "let us speak in hindi",
+            "lets speak in hindi",
             "hindi mein baat",
             "hindi me baat",
+            "hindi mein continue",
+            "hindi me continue",
         ],
     ):
         return "hinglish"
@@ -392,6 +419,12 @@ def response_language(text: str, current_language: str) -> str:
             "mein",
             "main hi",
             "mai hi",
+            "inke",
+            "iske",
+            "bare",
+            "baare",
+            "jana hai",
+            "jaanna hai",
         ],
     ):
         return "hinglish"
@@ -404,14 +437,22 @@ def response_language(text: str, current_language: str) -> str:
         "my ",
         "we ",
         "our ",
+        "it is ",
+        "this is ",
+        "they are ",
         "please ",
         "currently ",
         "based in ",
         "coming from ",
+        "both are ",
+        "leads are ",
+        "we get ",
         "want ",
         "need ",
         "would like ",
         "final decision",
+        "i decide",
+        "i handle",
         "call me",
         "contact me",
     ]
@@ -546,9 +587,42 @@ def is_weak_business_fallback(text: str) -> bool:
         return True
     if includes_any(value, ["mera business", "my business", "business hai"]):
         return True
+    if includes_any(
+        value,
+        [
+            "inke bare",
+            "inke baare",
+            "iske bare",
+            "iske baare",
+            "jana hai",
+            "jaanna hai",
+            "pata nahi",
+            "samajh nahi",
+        ],
+    ):
+        return True
     if includes_any(value, ["uh", "umm", "à¤…", "à¤†"]) and word_count(value) <= 4:
         return True
     return False
+
+
+def clean_business_category_answer(text: str) -> str:
+    value = sanitize_user_text(text).strip(" .,!?:;-")
+    prefix_patterns = [
+        r"^(?:my|our)\s+business\s+(?:is|is\s+in|is\s+an?|is\s+into)\s+",
+        r"^(?:i|we)\s+(?:run|own|have|operate|do)\s+(?:an?\s+)?",
+        r"^(?:mera|meri|hamara|hamari|humara|humari)\s+business\s+",
+    ]
+    suffix_patterns = [
+        r"\s+(?:ka|ki)\s+business\s+(?:hai|hain|h)$",
+        r"\s+business\s+(?:hai|hain|h)$",
+        r"\s+(?:ka|ki)\s+kaam\s+(?:hai|hain|karte hain|karta hoon|karti hoon)$",
+    ]
+    for pattern in prefix_patterns:
+        value = re.sub(pattern, "", value, flags=re.IGNORECASE).strip()
+    for pattern in suffix_patterns:
+        value = re.sub(pattern, "", value, flags=re.IGNORECASE).strip()
+    return value or sanitize_user_text(text).strip()
 
 
 def is_plausible_city_fallback(text: str) -> bool:
@@ -1209,13 +1283,12 @@ def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], 
             }
             display_category = category_map.get(category.lower(), category)
             if display_category:
-                return f"Great, {display_category.title()}. "
+                return f"Great, {display_category}. "
             return "Great. "
         if prev_state == "city_or_area":
-            city = str(fields.get("city_or_area") or "")
-            return f"{city.title()}. Got it. " if city else "Got it. "
+            return "Got it. "
         if prev_state == "current_lead_process":
-            return "Understood. "
+            return "Alright. "
         if prev_state == "pain_point":
             pain_points = fields.get("pain_points") or []
             if "leads" in pain_points and "follow_up" in pain_points:
@@ -1260,21 +1333,19 @@ def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], 
         display_cat = cat_map.get(cat.lower(), cat)
         if display_cat:
             display_cat = " ".join(word.capitalize() for word in display_cat.split())
-            if cat.lower() in {"interior", "gym", "salon", "coaching"}:
-                return f"अच्छा, {display_cat}! Nice. "
+            if cat.lower() == "interior":
+                return "अच्छा, Interior Designing। "
+            if cat.lower() in {"gym", "salon", "coaching"}:
+                return f"अच्छा, {display_cat}। "
             else:
                 return f"अच्छा, {display_cat}। "
         return "अच्छा। "
 
     elif prev_state == "city_or_area":
-        city = fields.get("city_or_area") or ""
-        if city:
-            city = " ".join(word.capitalize() for word in city.split())
-            return f"{city} में। ठीक है। "
         return "ठीक है। "
 
     elif prev_state == "current_lead_process":
-        return "समझ गया। "
+        return "ठीक है। "
 
     elif prev_state == "pain_point":
         pain_points = fields.get("pain_points") or []
@@ -1293,7 +1364,7 @@ def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], 
         return "Noted. "
 
     elif prev_state == "decision_maker":
-        return "अच्छा, ठीक है। "
+        return ""
 
     return ""
 
@@ -1362,7 +1433,15 @@ def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
         extracted["enquiry_confirmed"] = True
 
     callback_time = detect_callback_time(clean_text, current_state)
-    if callback_time and current_state != "callback_or_demo":
+    explicit_early_callback = includes_any(
+        value,
+        ["call", "callback", "call back", "connect"],
+    ) or bool(extracted.get("busy_callback_requested"))
+    if (
+        callback_time
+        and current_state != "callback_or_demo"
+        and explicit_early_callback
+    ):
         extracted["early_callback_time"] = callback_time
 
     business = detect_business_category(clean_text)
@@ -1402,15 +1481,16 @@ def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
     if decision_maker:
         extracted["decision_maker_status"] = decision_maker
 
+    business_fallback = clean_business_category_answer(clean_text)
     if (
         current_state == "business_category"
         and not callback_time
         and not extracted.get("business_category")
-        and meaningful_text(clean_text)
-        and not is_weak_business_fallback(clean_text)
+        and meaningful_text(business_fallback)
+        and not is_weak_business_fallback(business_fallback)
         and not should_block_fallback_capture(clean_text)
     ):
-        extracted["business_category"] = clean_text
+        extracted["business_category"] = business_fallback
     if (
         current_state == "city_or_area"
         and not callback_time
