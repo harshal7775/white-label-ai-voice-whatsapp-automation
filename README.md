@@ -14,31 +14,14 @@ Primary placeholders:
 
 `{{agency_name}}`, `{{client_name}}`, `{{service_name}}`, `{{city}}`, `{{phone}}`, `{{website}}`, `{{whatsapp_link}}`, `{{ghl_location_id}}`, `{{wabb_sender}}`, `{{exotel_number}}`, `{{elevenlabs_agent_id}}`
 
-## Current Testing Status
+## Production Status
 
-- AWS EC2 bridge exists for Exotel + ElevenLabs testing.
-- Exotel trial number and flow were configured during testing.
-- ElevenLabs live agent exists, plus a duplicate test agent was used for latency tests.
-- Live call debugging is paused because Exotel credits are `0` and KYC is pending.
+The Bot 1 bridge, controller, session continuity, lead intake, Exotel status handling, GHL payloads, WABB payloads, health checks, and dry-run safety gates are implemented. See:
 
-## Blocked Items
+- `docs/production-readiness-status.md`
+- `docs/production-go-live-checklist.md`
 
-Blocked until Exotel KYC/credits:
-- Reliable live call testing
-- Production calling
-- Final latency/audio validation on real calls
-
-Blocked until GHL subscription/access:
-- Live CRM contact creation
-- Opportunity pipeline updates
-- Calendar booking sync
-- Owner assignment workflows
-
-Blocked until WABB/Meta access:
-- WhatsApp sender setup
-- Template approval
-- Message delivery/read webhooks
-- Real WhatsApp automation
+Live onboarding still requires client-owned Exotel, ElevenLabs, GHL, and WABB credentials and IDs. No live integration is enabled by default.
 
 ## Safety Rules
 
@@ -58,6 +41,8 @@ Blocked until WABB/Meta access:
 - `npm run test:scenarios`: tests DNC and hot-lead scenario fixtures.
 - `npm run test:retry`: tests no-answer, busy, failed, and disconnected retry handling.
 - `npm run test:mock-all`: runs all local mock validation and test flows.
+- `npm run test:production-readiness`: validates lead intake, dedupe, call status, GHL/WABB payloads, and health handlers.
+- `npm run validate:production-env`: validates required runtime configuration without printing secrets.
 
 Windows PowerShell/Codex note: if `npm` does not work, use `npm.cmd`, for example:
 

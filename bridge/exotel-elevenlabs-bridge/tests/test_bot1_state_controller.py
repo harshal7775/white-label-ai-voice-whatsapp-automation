@@ -126,7 +126,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["current_state"], "call_summary")
         self.assertEqual(
             result["exact_next_question"],
-            "Alright. Our team will contact you. Thank you.",
+            "Perfect. I have noted all the details. Our team will contact you. Thank you.",
         )
         self.assertTrue(result["conversation_completed"])
         self.assertTrue(result["should_end_call"])
@@ -156,7 +156,7 @@ class Bot1StateControllerTests(unittest.TestCase):
 
         self.assertEqual(result["captured_fields"]["business_category"], "interior")
         self.assertEqual(result["current_state"], "city_or_area")
-        self.assertEqual(result["exact_next_question"], "अच्छा, Interior Designing। और आपका business किस शहर में है?")
+        self.assertEqual(result["exact_next_question"], "ठीक है। और आपका business किस शहर में है?")
 
     def test_unknown_business_category_is_cleaned_and_captured(self):
         controller = Bot1StateController(lead_id="lead_unknown_business")
@@ -168,8 +168,40 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["current_state"], "city_or_area")
         self.assertEqual(
             result["exact_next_question"],
-            "अच्छा, Bakery। और आपका business किस शहर में है?",
+            "ठीक है। और आपका business किस शहर में है?",
         )
+
+    def test_common_spoken_business_categories_are_canonicalized(self):
+        answers = {
+            "interior designing": "interior",
+            "interier designer": "interior",
+            "digital marketing": "digital marketing",
+            "digital marketing agency": "digital marketing",
+            "social media marketing": "digital marketing",
+            "saloon": "salon",
+            "beauty parlour": "salon",
+        }
+        for answer, expected in answers.items():
+            with self.subTest(answer=answer):
+                controller = Bot1StateController(lead_id="lead_business_alias")
+                controller.advance("haan")
+
+                result = controller.advance(answer)
+
+                self.assertEqual(
+                    result["captured_fields"]["business_category"], expected
+                )
+                self.assertEqual(result["current_state"], "city_or_area")
+
+    def test_unrelated_business_transcript_is_not_echoed_as_category(self):
+        controller = Bot1StateController(lead_id="lead_bad_business_transcript")
+        controller.advance("haan")
+
+        result = controller.advance("aap batao kuch aur")
+
+        self.assertEqual(result["captured_fields"]["business_category"], "")
+        self.assertEqual(result["current_state"], "business_category")
+        self.assertNotIn("Aap Batao", result["exact_next_question"])
 
     def test_clear_english_unknown_business_is_captured_and_switches_language(self):
         controller = Bot1StateController(lead_id="lead_english_unknown_business")
@@ -185,7 +217,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["current_state"], "city_or_area")
         self.assertEqual(
             result["exact_next_question"],
-            "Great, solar panel manufacturing. Which city is your business based in?",
+            "Got it. Which city is your business based in?",
         )
 
     def test_devanagari_interior_designing_capture_moves_to_city(self):
@@ -198,7 +230,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["current_state"], "city_or_area")
         self.assertEqual(
             result["exact_next_question"],
-            "अच्छा, Interior Designing। और आपका business किस शहर में है?",
+            "ठीक है। और आपका business किस शहर में है?",
         )
 
     def test_misheard_sentence_is_not_echoed_as_business_category(self):
@@ -499,7 +531,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertTrue(result["end_call"])
         self.assertEqual(
             result["exact_next_question"],
-            "ठीक है। सारी details note कर ली हैं। हमारी team जल्द connect करेगी।",
+            "परफेक्ट। सारी डिटेल्स नोट कर ली हैं। हमारी टीम आपसे कनेक्ट करेगी। थैंक यू।",
         )
         final_result = controller.advance("okay thank you")
         self.assertEqual(final_result["current_state"], "completed")
@@ -537,7 +569,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertTrue(result["end_call"])
         self.assertEqual(
             result["exact_next_question"],
-            "ठीक है। सारी details note कर ली हैं। हमारी team जल्द connect करेगी।",
+            "परफेक्ट। सारी डिटेल्स नोट कर ली हैं। हमारी टीम आपसे कनेक्ट करेगी। थैंक यू।",
         )
 
     def test_callback_time_variants_close_conversation(self):
@@ -579,7 +611,7 @@ class Bot1StateControllerTests(unittest.TestCase):
                 self.assertTrue(result["end_call"])
                 self.assertEqual(
                     result["exact_next_question"],
-                    "ठीक है। सारी details note कर ली हैं। हमारी team जल्द connect करेगी।",
+                    "परफेक्ट। सारी डिटेल्स नोट कर ली हैं। हमारी टीम आपसे कनेक्ट करेगी। थैंक यू।",
                 )
 
     def test_callback_time_state_alias_closes_conversation(self):
@@ -784,7 +816,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(bot_lines.count("Hamari Team aapse kab connect kare toh sahi rahega?"), 1)
         self.assertEqual(
             bot_lines.count(
-                "ठीक है। सारी details note कर ली हैं। हमारी team जल्द connect करेगी।"
+                "परफेक्ट। सारी डिटेल्स नोट कर ली हैं। हमारी टीम आपसे कनेक्ट करेगी। थैंक यू।"
             ),
             1,
         )
@@ -941,7 +973,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["captured_fields"]["business_category"], "interior")
         self.assertEqual(result["captured_fields"]["city_or_area"], "")
         self.assertEqual(result["current_state"], "city_or_area")
-        self.assertEqual(result["exact_next_question"], "अच्छा, Interior Designing। और आपका business किस शहर में है?")
+        self.assertEqual(result["exact_next_question"], "ठीक है। और आपका business किस शहर में है?")
 
     def test_service_fragment_does_not_become_timeline(self):
         controller = Bot1StateController(lead_id="lead_service_fragment")

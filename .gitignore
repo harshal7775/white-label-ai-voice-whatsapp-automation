@@ -25,3 +25,12 @@ outputs/
 tmp/
 dist/
 build/
+.codex-temp/
+.codex_tmp/
+*.patch
+*.patch.gz
+*.b64
+bridge/exotel-elevenlabs-bridge/funnel.csv
+
+# Local production configuration
+clients/*/client-config.json

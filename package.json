@@ -14,7 +14,13 @@
     "test:scenarios": "node scripts/run-scenario-fixtures.js",
     "test:retry": "node scripts/run-retry-scenarios.js",
     "test:mock-all": "npm run validate:mock && npm run test:lead-to-call && npm run mock:exotel-call && npm run run:summary-handoff && npm run test:e2e-mock && npm run test:scenarios && npm run test:retry",
+    "test:production-readiness": "node scripts/test-production-readiness.js && node scripts/test-bot1-ghl-summary-mapper.js",
+    "validate:production-env": "node scripts/validate-production-env.js",
     "exotel:auth": "node integrations/exotel/exotel-call-adapter.js --validate-auth",
-    "exotel:dry-run": "node integrations/exotel/exotel-call-adapter.js --live-dry-run"
+    "exotel:dry-run": "node integrations/exotel/exotel-call-adapter.js --live-dry-run",
+    "ghl:dry-run": "node integrations/ghl/ghl-live-adapter.js",
+    "start:ghl-lead-webhook": "node server/ghl-lead-webhook.js",
+    "start:ghl-post-call-sync": "node server/ghl-post-call-sync.js",
+    "start:exotel-call-status": "node server/exotel-call-status-webhook.js"
   }
 }

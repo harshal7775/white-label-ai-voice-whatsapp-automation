@@ -113,6 +113,10 @@ def bot1_missing_call_id_source_key(payload: Dict[str, Any]) -> str:
 def bot1_is_closing_text(text: str) -> bool:
     value = _normalize_text(text)
     return value in {
+        "",
+        "ok",
+        "okay",
+        "theek hai",
         "thank you",
         "thanks",
         "okay thank you",

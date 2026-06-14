@@ -3,6 +3,7 @@ import base64
 import json
 import os
 import unittest
+import urllib.parse
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -181,6 +182,15 @@ class BridgeLifecycleTests(unittest.TestCase):
         self.assertEqual(payload["audio_base_64"], "YWJj")
         self.assertNotIn("user_audio_chunk", payload)
 
+    def test_realtime_stt_url_biases_common_business_categories(self):
+        client = bridge_module.ElevenLabsRealtimeSTTClient(api_key="test")
+
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(client.ws_url).query)
+
+        self.assertIn("interior designing", query["keyterms"])
+        self.assertIn("digital marketing", query["keyterms"])
+        self.assertIn("salon", query["keyterms"])
+
     def test_committed_transcript_uses_direct_controller_reply(self):
         self.bridge.config.bot1_state_controller_enabled = True
         self.bridge.config.bot1_direct_voice_enabled = True
@@ -256,9 +266,9 @@ class BridgeLifecycleTests(unittest.TestCase):
     def test_direct_tts_text_uses_pronunciation_safe_rendering(self):
         self.assertEqual(
             bridge_module.prepare_direct_tts_text(
-                "अच्छा, Interior Designing। और आपका business किस शहर में है?"
+                "ठीक है। और आपका business किस शहर में है?"
             ),
-            "अच्छा, इंटीरियर डिज़ाइनिंग। और आपका business किस शहर में है?",
+            "ठीक है। और आपका business किस शहर में है?",
         )
         self.assertEqual(
             bridge_module.prepare_direct_tts_text(
@@ -475,14 +485,14 @@ class BridgeLifecycleTests(unittest.TestCase):
 
         turns = [
             ("haan", "हाँ जी। तो आपका business किस type का है?"),
-            ("interior designing", "अच्छा, Interior Designing। और आपका business किस शहर में है?"),
+            ("interior designing", "ठीक है। और आपका business किस शहर में है?"),
             ("Pune", "ठीक है। अभी leads कहाँ से आ रही हैं आपको?"),
             ("manually", "ठीक है। सबसे बड़ी परेशानी क्या है, leads की quality, follow-up, या दोनों?"),
             ("dono", "हाँ, यह दोनों ही common problem है। तो mainly किसमें help चाहिए, ads, automation, या दोनों?"),
             ("dono", "ठीक है। और कब से start करना चाहेंगे?"),
             ("kal", "Noted. यह decision आप ही लेते हैं, या कोई और भी involved है?"),
             ("haan", "Hamari Team aapse kab connect kare toh sahi rahega?"),
-            ("kal 5 baje", "ठीक है। सारी details note कर ली हैं। हमारी team जल्द connect करेगी।"),
+            ("kal 5 baje", "परफेक्ट। सारी डिटेल्स नोट कर ली हैं। हमारी टीम आपसे कनेक्ट करेगी। थैंक यू।"),
         ]
         for index, (transcript, expected_question) in enumerate(turns, start=1):
             asyncio.run(
@@ -500,7 +510,7 @@ class BridgeLifecycleTests(unittest.TestCase):
         self.assertEqual(result["current_state"], "call_summary")
         self.assertEqual(
             result["spoken_reply"],
-            "ठीक है। सारी details note कर ली हैं। हमारी team जल्द connect करेगी।",
+            "परफेक्ट। सारी डिटेल्स नोट कर ली हैं। हमारी टीम आपसे कनेक्ट करेगी। थैंक यू।",
         )
         self.assertEqual(result["exact_next_question"], result["spoken_reply"])
         self.assertTrue(result["conversation_completed"])
@@ -574,7 +584,7 @@ class Bot1EndpointSessionIdentityTests(unittest.TestCase):
             headers={"X-ElevenLabs-Conversation-Id": first_id},
         )
         self.assertEqual(first["current_state"], "city_or_area")
-        self.assertEqual(first["spoken_reply"], "अच्छा, Interior Designing। और आपका business किस शहर में है?")
+        self.assertEqual(first["spoken_reply"], "ठीक है। और आपका business किस शहर में है?")
 
         second = self.post_next(
             {"user_transcript": "Ji haan bolo"},
@@ -606,7 +616,7 @@ class Bot1EndpointSessionIdentityTests(unittest.TestCase):
         self.assertEqual(second["session_key"], first["session_key"])
         self.assertEqual(second["current_state_before"], "business_category")
         self.assertEqual(second["current_state"], "city_or_area")
-        self.assertEqual(second["spoken_reply"], "अच्छा, Interior Designing। और आपका business किस शहर में है?")
+        self.assertEqual(second["spoken_reply"], "ठीक है। और आपका business किस शहर में है?")
         self.assertEqual(
             second["captured_fields_after"]["business_category"],
             "interior",

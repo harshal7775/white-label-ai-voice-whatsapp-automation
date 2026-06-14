@@ -62,6 +62,28 @@ BOT1_SESSION_TTL_SECONDS = 20 * 60
 EXOTEL_PLAYBACK_FRAME_DURATION_S = 0.02
 ELEVENLABS_DIRECT_STT_SAMPLE_RATE = 16000
 ELEVENLABS_DIRECT_STT_MODEL = "scribe_v2_realtime"
+ELEVENLABS_DIRECT_STT_KEYTERMS = [
+    "interior designing",
+    "interior design",
+    "digital marketing",
+    "digital marketing agency",
+    "social media marketing",
+    "performance marketing",
+    "salon",
+    "beauty parlour",
+    "clinic",
+    "real estate",
+    "restaurant",
+    "coaching",
+    "education",
+    "gym",
+    "jewellery",
+    "fashion",
+    "travel",
+    "hotel",
+    "architecture",
+    "furniture",
+]
 ELEVENLABS_DIRECT_TTS_FALLBACK_MODEL = "eleven_flash_v2_5"
 BOT1_TOOL_UNCLEAR_AUDIO_REPLY = "Sorry जी, audio clear नहीं आया। एक बार repeat करेंगे?"
 BOT1_TOOL_COMPLETED_REPLY = "Thank you."
@@ -1233,17 +1255,17 @@ class ElevenLabsRealtimeSTTClient:
 
     @property
     def ws_url(self) -> str:
-        query = urllib.parse.urlencode(
-            {
-                "model_id": ELEVENLABS_DIRECT_STT_MODEL,
-                "audio_format": f"pcm_{ELEVENLABS_DIRECT_STT_SAMPLE_RATE}",
-                "commit_strategy": "vad",
-                "vad_silence_threshold_secs": self.silence_seconds,
-                "vad_threshold": 0.5,
-                "min_speech_duration_ms": 100,
-                "min_silence_duration_ms": 100,
-            }
-        )
+        query_params = {
+            "model_id": ELEVENLABS_DIRECT_STT_MODEL,
+            "audio_format": f"pcm_{ELEVENLABS_DIRECT_STT_SAMPLE_RATE}",
+            "commit_strategy": "vad",
+            "vad_silence_threshold_secs": self.silence_seconds,
+            "vad_threshold": 0.5,
+            "min_speech_duration_ms": 100,
+            "min_silence_duration_ms": 100,
+            "keyterms": ELEVENLABS_DIRECT_STT_KEYTERMS,
+        }
+        query = urllib.parse.urlencode(query_params, doseq=True)
         return f"{self.base_url}/v1/speech-to-text/realtime?{query}"
 
     async def connect(self) -> bool:

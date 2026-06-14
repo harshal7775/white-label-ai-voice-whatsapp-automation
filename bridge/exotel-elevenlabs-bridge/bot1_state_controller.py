@@ -45,7 +45,7 @@ QUESTIONS = {
     "urgency_timeline": "और कब से start करना चाहेंगे?",
     "decision_maker": "यह decision आप ही लेते हैं, या कोई और भी involved है?",
     "callback_or_demo": "Hamari Team aapse kab connect kare toh sahi rahega?",
-    "call_summary": "ठीक है। सारी details note कर ली हैं। हमारी team जल्द connect करेगी।",
+    "call_summary": "परफेक्ट। सारी डिटेल्स नोट कर ली हैं। हमारी टीम आपसे कनेक्ट करेगी। थैंक यू।",
     "completed": "ठीक है।",
 }
 
@@ -62,7 +62,7 @@ ENGLISH_QUESTIONS = {
     "urgency_timeline": "When would you like to get started?",
     "decision_maker": "Do you make the final decision, or is someone else involved?",
     "callback_or_demo": "When should our team contact you?",
-    "call_summary": "Alright. Our team will contact you. Thank you.",
+    "call_summary": "Perfect. I have noted all the details. Our team will contact you. Thank you.",
     "completed": "Thank you.",
 }
 
@@ -542,10 +542,42 @@ def should_block_fallback_capture(text: str) -> bool:
 
 def detect_business_category(text: str) -> str:
     value = normalize(text)
+    category_aliases = [
+        (
+            "interior",
+            [
+                r"\binteri(?:or|er|ar)\b",
+                r"\binterior\s+design(?:ing|er)?\b",
+                r"\binter(?:ior)?\s*design(?:ing|er)?\b",
+                r"\bin\s+terior\b",
+            ],
+        ),
+        (
+            "digital marketing",
+            [
+                r"\bdigital\s+market(?:ing|er)?\b",
+                r"\bdigital\s+marketing\s+agency\b",
+                r"\bonline\s+marketing\b",
+                r"\bsocial\s+media\s+marketing\b",
+                r"\bperformance\s+marketing\b",
+            ],
+        ),
+        (
+            "salon",
+            [
+                r"\bsal(?:o|oo)n\b",
+                r"\bbeauty\s+parlou?r\b",
+                r"\bbeauty\s+salon\b",
+                r"\bhair\s+salon\b",
+            ],
+        ),
+    ]
+    for category, patterns in category_aliases:
+        if any(re.search(pattern, value) for pattern in patterns):
+            return category
+
     categories = [
-        "interior",
         "decor",
-        "salon",
         "clinic",
         "restaurant",
         "real estate",
@@ -598,6 +630,12 @@ def is_weak_business_fallback(text: str) -> bool:
             "jaanna hai",
             "pata nahi",
             "samajh nahi",
+            "kuch aur",
+            "kya keh rahe",
+            "kya bol rahe",
+            "aap batao",
+            "aap boliye",
+            "hello",
         ],
     ):
         return True
@@ -1435,16 +1473,7 @@ def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], 
         if prev_state == "confirm_enquiry":
             return "Sure. "
         if prev_state == "business_category":
-            category = str(fields.get("business_category") or "")
-            category_map = {
-                "interior": "Interior Designing",
-                "decor": "Home Decor",
-                "real estate": "Real Estate",
-            }
-            display_category = category_map.get(category.lower(), category)
-            if display_category:
-                return f"Great, {display_category}. "
-            return "Great. "
+            return "Got it. "
         if prev_state == "city_or_area":
             return "Got it. "
         if prev_state == "current_lead_process":
@@ -1472,34 +1501,7 @@ def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], 
         return "हाँ जी। तो "
 
     elif prev_state == "business_category":
-        cat = fields.get("business_category") or ""
-        cat_map = {
-            "interior": "Interior Designing",
-            "decor": "Home Decor",
-            "salon": "Salon",
-            "clinic": "Clinic",
-            "restaurant": "Restaurant",
-            "real estate": "Real Estate",
-            "education": "Education",
-            "coaching": "Coaching",
-            "gym": "Gym",
-            "jewellery": "Jewellery",
-            "fashion": "Fashion",
-            "travel": "Travel",
-            "hotel": "Hotel",
-            "agency": "Agency",
-            "furniture": "Furniture",
-        }
-        display_cat = cat_map.get(cat.lower(), cat)
-        if display_cat:
-            display_cat = " ".join(word.capitalize() for word in display_cat.split())
-            if cat.lower() == "interior":
-                return "अच्छा, Interior Designing। "
-            if cat.lower() in {"gym", "salon", "coaching"}:
-                return f"अच्छा, {display_cat}। "
-            else:
-                return f"अच्छा, {display_cat}। "
-        return "अच्छा। "
+        return "ठीक है। "
 
     elif prev_state == "city_or_area":
         return "ठीक है। "

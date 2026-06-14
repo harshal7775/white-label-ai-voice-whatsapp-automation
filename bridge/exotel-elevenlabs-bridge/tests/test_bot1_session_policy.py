@@ -165,14 +165,14 @@ class Bot1FallbackSessionPolicyTests(unittest.TestCase):
         controller = Bot1StateController(lead_id="lead_reset_5")
         turns = [
             ("hello", "हाँ जी। तो आपका business किस type का है?"),
-            ("interior designing", "अच्छा, Interior Designing। और आपका business किस शहर में है?"),
+            ("interior designing", "ठीक है। और आपका business किस शहर में है?"),
             ("Pune", "ठीक है। अभी leads कहाँ से आ रही हैं आपको?"),
             ("manually", "ठीक है। सबसे बड़ी परेशानी क्या है, leads की quality, follow-up, या दोनों?"),
             ("dono", "हाँ, यह दोनों ही common problem है। तो mainly किसमें help चाहिए, ads, automation, या दोनों?"),
             ("dono", "ठीक है। और कब से start करना चाहेंगे?"),
             ("kal", "Noted. यह decision आप ही लेते हैं, या कोई और भी involved है?"),
             ("haan", "Hamari Team aapse kab connect kare toh sahi rahega?"),
-            ("kal 5 baje", "ठीक है। सारी details note कर ली हैं। हमारी team जल्द connect करेगी।"),
+            ("kal 5 baje", "परफेक्ट। सारी डिटेल्स नोट कर ली हैं। हमारी टीम आपसे कनेक्ट करेगी। थैंक यू।"),
             ("okay thank you", "ठीक है।"),
         ]
 
@@ -282,7 +282,7 @@ class Bot1SessionIdentityTests(unittest.TestCase):
         self.assertEqual(turn1["current_state"], "business_category")
         self.assertEqual(turn1["exact_next_question"], "हाँ जी। तो आपका business किस type का है?")
         self.assertEqual(turn2["current_state"], "city_or_area")
-        self.assertEqual(turn2["exact_next_question"], "अच्छा, Interior Designing। और आपका business किस शहर में है?")
+        self.assertEqual(turn2["exact_next_question"], "ठीक है। और आपका business किस शहर में है?")
         self.assertEqual(turn3["current_state"], "current_lead_process")
         self.assertEqual(
             turn3["exact_next_question"],
@@ -335,7 +335,7 @@ class Bot1SessionIdentityTests(unittest.TestCase):
         self.assertEqual(turn1["current_state"], "business_category")
         self.assertEqual(turn1["exact_next_question"], "हाँ जी। तो आपका business किस type का है?")
         self.assertEqual(turn2["current_state"], "city_or_area")
-        self.assertEqual(turn2["exact_next_question"], "अच्छा, Interior Designing। और आपका business किस शहर में है?")
+        self.assertEqual(turn2["exact_next_question"], "ठीक है। और आपका business किस शहर में है?")
         self.assertEqual(turn3["current_state"], "current_lead_process")
         self.assertEqual(
             turn3["exact_next_question"],
@@ -363,7 +363,7 @@ class Bot1SessionIdentityTests(unittest.TestCase):
         self.assertEqual(turn_a1["current_state"], "business_category")
         self.assertEqual(turn_a1["exact_next_question"], "हाँ जी। तो आपका business किस type का है?")
         self.assertEqual(turn_a2["current_state"], "city_or_area")
-        self.assertEqual(turn_a2["exact_next_question"], "अच्छा, Interior Designing। और आपका business किस शहर में है?")
+        self.assertEqual(turn_a2["exact_next_question"], "ठीक है। और आपका business किस शहर में है?")
         self.assertEqual(turn_b1["current_state"], "business_category")
         self.assertEqual(turn_b1["exact_next_question"], "हाँ जी। तो आपका business किस type का है?")
 
@@ -473,7 +473,7 @@ class Bot1SessionIdentityTests(unittest.TestCase):
 
         _, result_a = advance_for(call_a, "interior designing")
         self.assertEqual(result_a["current_state"], "city_or_area")
-        self.assertEqual(result_a["exact_next_question"], "अच्छा, Interior Designing। और आपका business किस शहर में है?")
+        self.assertEqual(result_a["exact_next_question"], "ठीक है। और आपका business किस शहर में है?")
 
         key_b, result_b = advance_for(call_b, "Ji haan bolo")
         self.assertEqual(key_b, "conv-b")

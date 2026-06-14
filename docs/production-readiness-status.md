@@ -1,69 +1,42 @@
 # Production Readiness Status
 
-## What Is Ready Now
+## Ready
 
-- White-label repo foundation and client-specific Ranchi agency folder.
-- Sanitized Exotel-ElevenLabs bridge source and portable deployment notes.
-- Bot 1 SDR prompt, Hinglish behavior, question flow, and summary format.
-- GHL-ready field/pipeline plans and WABB WhatsApp flow plans.
-- Mock/local workflow runners for lead intake, call trigger, call status, summary handoff, scenarios, retries, and full E2E flow.
+- Exotel-to-ElevenLabs bridge health, direct voice path, safe audio pacing, and Bot 1 controller integration.
+- Stable call/session identity, including blank `call_id` continuity and completed-session protection.
+- Generic lead intake for GHL, website, and Meta-through-GHL/Zapier/Make payloads.
+- Phone validation, duplicate lead protection, and 10-second lead-to-call SLA timestamps.
+- Dry-run-by-default Exotel, GHL, and WABB adapters.
+- Exotel call-status normalization and retry decisions for no-answer, busy, failed, and disconnected calls.
+- GHL contact, opportunity, tags, call summary, next action, callback, and Bot 2 handoff payloads.
+- WABB payloads for completed calls, no-answer, demo booked, hot leads, retry follow-up, and optional compliance-approved closeout messages.
+- Health endpoints and production environment validation.
 
-## Working In Local Mock Mode
+## Pending Client Inputs
 
-- Mock lead webhook receiver.
-- 10-second lead-to-call SLA tracking.
-- Mock Exotel call-trigger adapter.
-- Mock call-status webhook handling.
-- GHL-ready and WABB-ready handoff payload generation.
-- DNC, hot lead, no-answer, busy, failed, and disconnected scenarios.
+- Final client name, business rules, owner/team assignment, and escalation contacts.
+- Exotel number, app/flow ID, status callback URL, and live credentials.
+- ElevenLabs agent/voice IDs and API key.
+- GHL location, pipeline/stage/custom-field IDs, owner ID, and private integration token.
+- WABB sender, live webhook URL, authentication method, approved template IDs, and opt-in policy.
+- One controlled end-to-end QA lead and rollback owner.
 
-## Current Blockers
+## Known Constraints
 
-- Exotel KYC pending.
-- Exotel credits/top-up required.
-- GHL subscription/access pending.
-- WABB access/templates pending.
-- Final AWS account/domain/SSL pending.
+- Duplicate protection is process-local. Use Redis or another shared store before horizontally scaling the lead webhook.
+- DNC and not-interested WhatsApp messages are disabled by default. Enable only after compliance approval.
+- Protect the public Exotel status webhook at the ingress layer or add provider request verification before accepting live callbacks.
+- WABB inbound messages and delivery receipts remain a client-specific connection step; outbound payload generation and delivery retries are ready.
+- Live integrations remain gated by explicit `*_LIVE_MODE` variables and must be tested with a non-client QA lead first.
+- Experimental OpenAI-brain files and deployment scratch artifacts are not part of the production runtime.
 
-## Before Paid Accounts Are Active
+## Verification
 
-- Finalize client onboarding config.
-- Finalize Bot 1 prompt and call summary fields.
-- Finalize WABB template copy for approval.
-- Finalize GHL fields, stages, tags, and owner rules.
-- Continue local mock tests only.
+Run:
 
-## After Exotel KYC / Top-Up
-
-- Confirm number/flow mapping.
-- Run one controlled live call.
-- Monitor EC2 bridge logs.
-- Validate Voicebot WebSocket connection.
-- Measure real latency and tune safely.
-
-## After GHL Access
-
-- Create custom fields, pipeline, stages, tags, and owner assignment.
-- Replace mock GHL payload handoff with live GHL API/webhook mode.
-- Test contact update, opportunity update, and callback/demo booking.
-
-## After WABB Access
-
-- Configure sender and approved templates.
-- Wire delivery/read and incoming-reply webhooks.
-- Replace mock WABB payload handoff with live WABB trigger mode.
-- Test no-answer, qualified lead, hot lead, callback, and DNC messages.
-
-## SLA Status
-
-- Required SLA: trigger outbound call within 10 seconds of lead receipt.
-- Local mock SLA status: passing.
-- Latest all-test command status: `npm run test:mock-all` passed.
-
-## Next 5 Production Actions
-
-1. Wait for Exotel KYC approval and add call credits.
-2. Finalize one real client config using placeholders from the repo.
-3. Prepare WABB sender and WhatsApp templates for approval.
-4. Purchase/configure GHL, then create fields, pipeline, calendar, and owner rules.
-5. Confirm final AWS account/domain/SSL plan before production cutover.
+```bash
+npm run test:mock-all
+npm run test:production-readiness
+npm run validate:production-env
+python -m unittest discover -s bridge/exotel-elevenlabs-bridge/tests -p "test_*.py"
+```

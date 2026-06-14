@@ -4,6 +4,7 @@ const fs = require("fs");
 const https = require("https");
 const os = require("os");
 const path = require("path");
+const { normalizePhone } = require("../../server/lead-intake");
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const DEFAULT_INPUT = "examples/bot1-call-trigger-payload.json";
@@ -43,6 +44,10 @@ function validateCallTriggerPayload(payload) {
   required("lead_received_at", payload.lead_received_at);
   required("call_triggered_at", payload.call_triggered_at);
   required("sla_status", payload.sla_status);
+  if (!String(payload.caller_phone).startsWith("{{")) {
+    const phone = normalizePhone(payload.caller_phone);
+    if (!phone.valid) throw new Error(`Invalid caller_phone: ${phone.reason}`);
+  }
 }
 
 function parseArgs(argv) {
