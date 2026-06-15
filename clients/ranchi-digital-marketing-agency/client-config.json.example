@@ -19,6 +19,8 @@
     "voice_id": "{{voice_id}}",
     "language_mode": "hindi_english_hinglish_adaptive",
     "preferred_voice_style": "professional_indian_male_warm_natural_medium_pace",
+    "next_qa_voice_preference": "professional_indian_female_warm_natural_medium_pace",
+    "voice_change_requires_explicit_config": true,
     "recommended_test_voice": "Raju - Clear, Natural and Warm",
     "fallback_voice": "Anjura - Calm Lead Generation Voice"
   },

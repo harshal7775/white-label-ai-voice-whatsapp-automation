@@ -863,14 +863,106 @@ class Bot1StateControllerTests(unittest.TestCase):
             "ठीक है जी, कोई बात नहीं। कभी भी ज़रूरत हो तो हमारी team available है। Thank you.",
         )
 
-    def test_pricing_services_question_stays_short_and_natural(self):
+    def test_dnc_request_closes_and_marks_do_not_contact(self):
+        controller = Bot1StateController(lead_id="lead_dnc")
+        result = controller.advance("Please do not call me again")
+
+        self.assertEqual(result["captured_fields"]["disposition"], "do_not_contact")
+        self.assertTrue(result["captured_fields"]["do_not_contact"])
+        self.assertEqual(result["current_state"], "completed")
+        self.assertTrue(result["conversation_completed"])
+        self.assertTrue(result["should_end_call"])
+        self.assertEqual(
+            result["bot1_handoff"]["qualification"]["next_action"],
+            "mark_dnc",
+        )
+        self.assertTrue(
+            result["bot1_handoff"]["qualification"]["do_not_contact"],
+        )
+        self.assertIn("will not contact you again", result["exact_next_question"])
+
+    def test_why_call_faq_answers_without_advancing_flow(self):
+        controller = Bot1StateController(lead_id="lead_why_call")
+        result = controller.advance("Why are you calling?")
+
+        self.assertEqual(result["current_state"], "confirm_enquiry")
+        self.assertFalse(result["captured_fields"]["enquiry_confirmed"])
+        self.assertIn(
+            "You had enquired for marketing services",
+            result["exact_next_question"],
+        )
+        self.assertTrue(
+            result["exact_next_question"].endswith("Is this a good time to talk?")
+        )
+
+    def test_company_and_source_faqs_resume_current_question(self):
+        cases = {
+            "Which company is this?": "This is Your Local Online.",
+            "Where calling from?": "I'm calling from the Your Local Online team.",
+        }
+        for user_text, expected_answer in cases.items():
+            with self.subTest(user_text=user_text):
+                controller = Bot1StateController(lead_id="lead_company_faq")
+                controller.advance("Yes, please go ahead")
+
+                result = controller.advance(user_text)
+
+                self.assertEqual(result["current_state"], "business_category")
+                self.assertEqual(result["captured_fields"]["business_category"], "")
+                self.assertIn(expected_answer, result["exact_next_question"])
+                self.assertTrue(
+                    result["exact_next_question"].endswith(
+                        "What type of business do you run?"
+                    )
+                )
+
+    def test_services_faq_resumes_without_a_sales_pitch(self):
+        controller = Bot1StateController(lead_id="lead_services_faq")
+        controller.advance("Yes, please go ahead")
+
+        result = controller.advance("What service?")
+
+        self.assertEqual(result["current_state"], "business_category")
+        self.assertEqual(result["captured_fields"]["business_category"], "")
+        self.assertIn("digital ads, lead generation, CRM follow-up", result["exact_next_question"])
+        self.assertNotIn("guarantee", result["exact_next_question"].lower())
+        self.assertTrue(
+            result["exact_next_question"].endswith("What type of business do you run?")
+        )
+
+    def test_whatsapp_faq_does_not_capture_whatsapp_as_lead_source(self):
+        controller = Bot1StateController(lead_id="lead_whatsapp_faq")
+        controller.advance("haan")
+        controller.advance("interior designing")
+        controller.advance("Pune")
+
+        result = controller.advance("Details WhatsApp par bhej do")
+
+        self.assertEqual(result["current_state"], "current_lead_process")
+        self.assertEqual(result["captured_fields"]["current_lead_process"], "")
+        self.assertIn("WhatsApp par share kar sakti hai", result["exact_next_question"])
+        self.assertTrue(
+            result["exact_next_question"].endswith(
+                question_for(
+                    "current_lead_process",
+                    result["captured_fields"],
+                    result["history"],
+                )
+            )
+        )
+
+    def test_pricing_question_answers_without_advancing_flow(self):
         controller = Bot1StateController(lead_id="lead_pricing")
         result = controller.advance("Pricing batao")
 
-        self.assertEqual(result["current_state"], "business_category")
-        self.assertEqual(
+        self.assertEqual(result["current_state"], "confirm_enquiry")
+        self.assertFalse(result["captured_fields"]["enquiry_confirmed"])
+        self.assertIn(
+            "Pricing aapki business requirement",
             result["exact_next_question"],
-            "हम ads, automation और lead follow up systems में help करते हैं। Pricing आपके business need के हिसाब से होती है। हाँ जी। तो आपका business किस type का है?",
+        )
+        self.assertTrue(
+            result["exact_next_question"].endswith("Kya abhi baat kar sakte hain?")
         )
 
     def test_timeline_within_15_days_advances_to_decision_maker(self):

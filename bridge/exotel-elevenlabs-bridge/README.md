@@ -96,6 +96,14 @@ Local tests:
 python -m unittest discover -s tests -p "test_bot1_state_controller.py"
 ```
 
+## ElevenLabs Knowledge Base And Voice QA
+
+Use `Bot1_Production_Knowledge_Base_V1.docx` as the Bot 1 ElevenLabs knowledge base. Do not paste the document into the system prompt and do not use it to replace the controller-driven flow. Required FAQ interruptions are resolved by the controller and returned inside `spoken_reply`; the agent must speak that result once and resume the same state.
+
+For the next manual QA round, prefer a professional Indian female voice with clear Hindi, English, and Hinglish pronunciation. Changing the live `voice_id` remains an explicit manual configuration step and is not performed by code or deployment.
+
+See `docs/bot1-elevenlabs-knowledge-base-setup.md` for the manual setup checklist.
+
 ## AWS Deployment Notes
 
 Production-style deployment should use:

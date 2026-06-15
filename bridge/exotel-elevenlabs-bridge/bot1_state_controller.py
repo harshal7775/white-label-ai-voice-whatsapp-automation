@@ -158,6 +158,7 @@ def empty_fields() -> Dict[str, Any]:
         "callback_time": "",
         "early_callback_time": "",
         "busy_callback_requested": False,
+        "do_not_contact": False,
         "disposition": "",
         "conversation_completed": False,
         "lead_language": "hinglish",
@@ -455,6 +456,13 @@ def response_language(text: str, current_language: str) -> str:
         "i handle",
         "call me",
         "contact me",
+        "why ",
+        "where ",
+        "what ",
+        "which ",
+        "who ",
+        "how much",
+        "can you ",
     ]
     if word_count(value) >= 2 and includes_any(value, english_markers):
         return "english"
@@ -504,6 +512,28 @@ def is_not_interested(text: str) -> bool:
     )
 
 
+def is_do_not_contact(text: str) -> bool:
+    value = compact_text(text)
+    return includes_any(
+        value,
+        [
+            "do not call me again",
+            "don't call me again",
+            "dont call me again",
+            "do not contact me",
+            "don't contact me",
+            "dont contact me",
+            "stop calling me",
+            "remove my number",
+            "number delete karo",
+            "dobara call mat karna",
+            "wapas call mat karna",
+            "mujhe contact mat karna",
+            "aage se call mat karna",
+        ],
+    )
+
+
 def is_budget_services_question(text: str) -> bool:
     value = compact_text(text)
     budget_terms = [
@@ -524,20 +554,181 @@ def is_budget_services_question(text: str) -> bool:
     return includes_any(value, budget_terms + service_terms)
 
 
-def budget_services_reply(language: str = "hinglish") -> str:
-    if language == "english":
-        return (
-            "We help with ads, automation, and lead follow-up systems. "
-            "Pricing depends on your business needs."
-        )
-    return (
-        "हम ads, automation और lead follow up systems में help करते हैं। "
-        "Pricing आपके business need के हिसाब से होती है।"
+def detect_faq_intent(text: str) -> str:
+    value = compact_text(text)
+    whatsapp_request = "whatsapp" in value and includes_any(
+        value,
+        [
+            "send",
+            "share",
+            "details",
+            "detail",
+            "message",
+            "bhej",
+            "bata do",
+            "information",
+        ],
     )
+    if whatsapp_request:
+        return "whatsapp_details"
+    if includes_any(
+        value,
+        [
+            "why did you call",
+            "why are you calling",
+            "what is this call about",
+            "reason for calling",
+            "call kyu kiya",
+            "call kyun kiya",
+            "kyu call kiya",
+            "kyun call kiya",
+            "kis liye call",
+            "call kisliye",
+            "call ka reason",
+        ],
+    ):
+        return "why_call"
+    if includes_any(
+        value,
+        [
+            "which company",
+            "what company",
+            "company name",
+            "company ka naam",
+            "kaunsi company",
+            "kon si company",
+            "kaun si company",
+            "who are you",
+            "who is this",
+        ],
+    ):
+        return "company"
+    if includes_any(
+        value,
+        [
+            "where are you calling from",
+            "where calling from",
+            "where are you from",
+            "calling from where",
+            "kahan se call",
+            "kahaan se call",
+            "aap kahan se",
+            "aap kaha se",
+        ],
+    ):
+        return "where_from"
+    if includes_any(
+        value,
+        [
+            "what services",
+            "what service",
+            "which services",
+            "which service",
+            "services do you provide",
+            "what do you do",
+            "kya services dete ho",
+            "services kya hai",
+            "kya service dete ho",
+            "services batao",
+            "aap kya karte ho",
+        ],
+    ):
+        return "services"
+    if includes_any(
+        value,
+        [
+            "pricing batao",
+            "price kya hoga",
+            "budget kya hoga",
+            "kitna charge",
+            "cost kya",
+            "what is the price",
+            "what is the pricing",
+            "how much does it cost",
+            "how much do you charge",
+        ],
+    ):
+        return "pricing"
+    return ""
+
+
+def faq_reply(intent: str, language: str = "hinglish") -> str:
+    english_replies = {
+        "why_call": (
+            "You had enquired for marketing services, so this is a quick follow-up call. "
+            "I'll keep it short and just confirm a few details so the team can guide you properly."
+        ),
+        "where_from": (
+            "I'm calling from the Your Local Online team. "
+            "We help businesses with leads, ads, automation and follow-up systems."
+        ),
+        "company": (
+            "This is Your Local Online. "
+            "You had shown interest in marketing or lead generation services."
+        ),
+        "services": (
+            "We help businesses with digital ads, lead generation, CRM follow-up, AI calling, "
+            "WhatsApp automation and websites. The right service depends on your business requirement."
+        ),
+        "whatsapp_details": (
+            "Yes, the team can share the relevant details on WhatsApp. "
+            "I'll just confirm your requirement first so they can send the right information."
+        ),
+        "pricing": (
+            "Pricing depends on your business requirement, services needed and setup. "
+            "The team can explain the right scope in a short consultation."
+        ),
+    }
+    hinglish_replies = {
+        "why_call": (
+            "Aapne marketing services ke liye enquiry ki thi, isliye yeh quick follow-up call hai. "
+            "Main short rakhunga aur bas kuch details confirm karunga, taaki team aapko properly guide kar sake."
+        ),
+        "where_from": (
+            "Main Your Local Online team se call kar raha hoon. "
+            "Hum leads, ads, automation aur follow-up systems mein help karte hain."
+        ),
+        "company": (
+            "Yeh Your Local Online hai. "
+            "Aapne marketing ya lead generation services mein interest dikhaya tha."
+        ),
+        "services": (
+            "Hum digital ads, lead generation, CRM follow-up, AI calling, WhatsApp automation "
+            "aur websites mein help karte hain. Sahi service aapki business requirement par depend karti hai."
+        ),
+        "whatsapp_details": (
+            "Haan, team relevant details WhatsApp par share kar sakti hai. "
+            "Main pehle aapki requirement confirm kar leta hoon, taaki sahi information bheji ja sake."
+        ),
+        "pricing": (
+            "Pricing aapki business requirement, required services aur setup par depend karti hai. "
+            "Team short consultation mein sahi scope explain kar degi."
+        ),
+    }
+    replies = english_replies if language == "english" else hinglish_replies
+    return replies.get(intent, "")
+
+
+def resume_question_after_faq(
+    state: str,
+    fields: Dict[str, Any],
+    history: List[Dict[str, Any]],
+) -> str:
+    language = str(fields.get("lead_language") or "hinglish")
+    if state == "confirm_enquiry":
+        if language == "english":
+            return "Is this a good time to talk?"
+        return "Kya abhi baat kar sakte hain?"
+    return question_for(state, fields, history)
 
 
 def should_block_fallback_capture(text: str) -> bool:
-    return is_busy_lead(text) or is_not_interested(text) or is_budget_services_question(text)
+    return (
+        is_busy_lead(text)
+        or is_not_interested(text)
+        or is_do_not_contact(text)
+        or bool(detect_faq_intent(text))
+    )
 
 
 def detect_business_category(text: str) -> str:
@@ -1344,7 +1535,11 @@ def build_bot1_handoff(fields: Dict[str, Any], current_state: str = "") -> Dict[
     lead_temperature = ""
     next_action = ""
 
-    if fields.get("disposition") == "not_interested":
+    if fields.get("disposition") == "do_not_contact":
+        call_outcome = "do_not_contact"
+        lead_temperature = "cold"
+        next_action = "mark_dnc"
+    elif fields.get("disposition") == "not_interested":
         call_outcome = "not_interested"
         lead_temperature = "cold"
         next_action = "close"
@@ -1378,8 +1573,13 @@ def build_bot1_handoff(fields: Dict[str, Any], current_state: str = "") -> Dict[
             "call_outcome": call_outcome,
             "lead_temperature": lead_temperature,
             "next_action": next_action,
+            "do_not_contact": bool(fields.get("do_not_contact")),
         },
-        "bot2_ready": bool(gate_complete and completed),
+        "bot2_ready": bool(
+            gate_complete
+            and completed
+            and fields.get("disposition") not in {"not_interested", "do_not_contact"}
+        ),
     }
 
 
@@ -1545,6 +1745,10 @@ def question_for(state: str, fields: Dict[str, Any], _history: List[Dict[str, An
     language = str(fields.get("lead_language") or "hinglish")
     questions = questions_for_language(language)
     if state == "completed":
+        if fields.get("disposition") == "do_not_contact":
+            if language == "english":
+                return "Understood. We will not contact you again. Thank you."
+            return "Samajh gaya. Hum aapko dobara contact nahi karenge. Thank you."
         if fields.get("disposition") == "not_interested":
             if language == "english":
                 return "No problem. Our team is available whenever you need us. Thank you."
@@ -1585,7 +1789,11 @@ def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
     if is_busy_lead(clean_text):
         extracted["busy_callback_requested"] = True
 
-    if is_not_interested(clean_text):
+    if is_do_not_contact(clean_text):
+        extracted["disposition"] = "do_not_contact"
+        extracted["do_not_contact"] = True
+        extracted["conversation_completed"] = True
+    elif is_not_interested(clean_text):
         extracted["disposition"] = "not_interested"
         extracted["conversation_completed"] = True
 
@@ -1807,6 +2015,37 @@ class Bot1StateController:
             str(self.fields.get("lead_language") or "hinglish"),
         )
 
+        faq_intent = detect_faq_intent(text)
+        if (
+            faq_intent
+            and not is_busy_lead(text)
+            and not is_not_interested(text)
+            and not is_do_not_contact(text)
+        ):
+            answer = faq_reply(
+                faq_intent,
+                str(self.fields.get("lead_language") or "hinglish"),
+            )
+            current_question = resume_question_after_faq(
+                self.current_state,
+                self.fields,
+                self.history,
+            )
+            next_question = f"{answer} {current_question}".strip()
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {
+                        "speaker": "bot",
+                        "text": next_question,
+                        "state": self.current_state,
+                        "intent": faq_intent,
+                    },
+                ]
+            )
+            self.exact_next_question = next_question
+            return self._build_response()
+
         if is_confusion_only(text, self.current_state):
             next_question = repeat_question_for(self.current_state, self.fields, self.history)
             self.history.extend(
@@ -1838,11 +2077,6 @@ class Bot1StateController:
             prefix = get_bridge_prefix(prev_state, next_state, self.fields, text)
             next_question = combine_prefix_and_question(prefix, next_question)
 
-        if is_budget_services_question(text) and self.fields.get("disposition") != "not_interested":
-            next_question = (
-                f"{budget_services_reply(str(self.fields.get('lead_language') or 'hinglish'))} "
-                f"{next_question}"
-            )
         self.history.extend(
             [
                 {"speaker": "user", "text": text},
