@@ -482,6 +482,7 @@ def is_busy_lead(text: str) -> bool:
     return includes_any(
         value,
         [
+            "busy",
             "busy hoon",
             "busy hun",
             "meeting mein hoon",
@@ -517,6 +518,9 @@ def is_do_not_contact(text: str) -> bool:
     return includes_any(
         value,
         [
+            "do not call again",
+            "don't call again",
+            "dont call again",
             "do not call me again",
             "don't call me again",
             "dont call me again",
@@ -540,6 +544,8 @@ def is_budget_services_question(text: str) -> bool:
         "budget kya hoga",
         "budget kya hoga?",
         "pricing batao",
+        "pricing kya hai",
+        "pricing kya h",
         "price kya hoga",
         "kitna charge",
         "cost kya",
@@ -638,6 +644,8 @@ def detect_faq_intent(text: str) -> str:
         value,
         [
             "pricing batao",
+            "pricing kya hai",
+            "pricing kya h",
             "price kya hoga",
             "budget kya hoga",
             "kitna charge",
@@ -650,6 +658,232 @@ def detect_faq_intent(text: str) -> str:
     ):
         return "pricing"
     return ""
+
+
+def is_lead_question(text: str) -> bool:
+    raw = sanitize_user_text(text)
+    value = compact_text(raw)
+    if not value or is_non_answer_noise(raw):
+        return False
+    if detect_faq_intent(raw):
+        return True
+
+    words = value.split()
+    if len(words) < 2:
+        return False
+
+    question_terms = [
+        "why",
+        "what",
+        "where",
+        "which",
+        "who",
+        "whose",
+        "how",
+        "can you",
+        "could you",
+        "do you",
+        "does it",
+        "is there",
+        "are there",
+        "will you",
+        "kya",
+        "kyu",
+        "kyun",
+        "kaise",
+        "kahan",
+        "kahaan",
+        "kitna",
+        "kitne",
+        "kaun",
+        "kon",
+        "bata sakte",
+        "bataoge",
+        "samjhao",
+        "explain",
+        "tell me",
+    ]
+    devanagari_question = re.search(
+        r"[\u0915]\u094d?[\u092f]\u093e|"
+        r"[\u0915]\u0948[\u0938]\u0947|"
+        r"[\u0915]\u0939\u093e\u0901|"
+        r"[\u0915]\u093f\u0924\u0928|"
+        r"[\u0915]\u094c\u0928|"
+        r"[\u0915]\u094d?\u092f\u094b\u0902",
+        raw,
+    )
+    return (
+        includes_any(value, question_terms)
+        or bool(devanagari_question)
+        or (raw.rstrip().endswith("?") and len(words) >= 3)
+    )
+
+
+def detect_off_flow_question_intent(text: str) -> str:
+    if not is_lead_question(text):
+        return ""
+
+    value = compact_text(text)
+    if includes_any(
+        value,
+        [
+            "lead generation",
+            "generate leads",
+            "get more leads",
+            "more leads",
+            "leads kaise",
+            "leads kaise mil",
+        ],
+    ) and includes_any(
+        value,
+        ["kya", "kaise", "help", "work", "what", "how", "explain", "milenge"],
+    ):
+        return "lead_generation_explanation"
+    if includes_any(
+        value,
+        [
+            "ads kaise",
+            "ads kya",
+            "ads se",
+            "advertising kaise",
+            "how do ads",
+            "how will ads",
+            "what are ads",
+        ],
+    ):
+        return "ads_explanation"
+    if includes_any(
+        value,
+        ["website chatbot", "web chatbot", "site chatbot", "chatbot"],
+    ) and includes_any(
+        value,
+        ["kya", "kaise", "help", "work", "what", "how", "explain"],
+    ):
+        return "website_chatbot_explanation"
+    if "website" in value and includes_any(
+        value,
+        ["kya", "kaise", "help", "need", "why", "what", "how", "banate", "banaoge"],
+    ):
+        return "website_explanation"
+    if "whatsapp" in value and includes_any(
+        value,
+        ["automation", "follow-up", "follow up", "reminder", "details", "demo"],
+    ) and includes_any(
+        value,
+        ["kya", "kaise", "help", "work", "what", "how", "explain", "use"],
+    ):
+        return "whatsapp_automation_explanation"
+    if includes_any(value, ["crm", "follow-up", "follow up"]) and includes_any(
+        value,
+        ["kya", "kaise", "help", "work", "what", "how", "explain", "use"],
+    ):
+        return "crm_followup_explanation"
+    if "automation" in value and includes_any(
+        value,
+        ["kya", "kaise", "help", "work", "what", "how", "explain"],
+    ):
+        return "automation_explanation"
+    if includes_any(value, ["ai calling", "voice bot", "calling bot"]) and includes_any(
+        value,
+        ["kya", "kaise", "help", "work", "what", "how", "explain"],
+    ):
+        return "ai_calling_explanation"
+    if includes_any(
+        value,
+        ["social media", "content", "instagram", "branding", "brand awareness"],
+    ) and includes_any(
+        value,
+        ["kya", "kaise", "help", "work", "what", "how", "manage"],
+    ):
+        return "social_media_explanation"
+    if includes_any(
+        value,
+        [
+            "online reviews",
+            "customer reviews",
+            "google reviews",
+            "online reputation",
+            "reputation management",
+            "reviews kaise",
+        ],
+    ) and includes_any(
+        value,
+        ["kya", "kaise", "help", "work", "what", "how", "manage", "improve"],
+    ):
+        return "reputation_explanation"
+    if includes_any(
+        value,
+        [
+            "guarantee",
+            "guaranteed",
+            "result milega",
+            "results milenge",
+            "kitni leads",
+            "how many leads",
+            "sales guarantee",
+        ],
+    ):
+        return "results_expectation"
+    if includes_any(
+        value,
+        [
+            "process kya",
+            "kaise kaam",
+            "kaise work",
+            "how does it work",
+            "how do you work",
+            "what is the process",
+        ],
+    ):
+        return "service_process"
+    if includes_any(
+        value,
+        [
+            "kitna time",
+            "kitne din",
+            "how long",
+            "how much time",
+            "kab tak",
+        ],
+    ):
+        return "delivery_timeline"
+    if includes_any(
+        value,
+        [
+            "human se",
+            "person se",
+            "team se",
+            "manager se",
+            "expert se",
+            "speak to someone",
+            "talk to someone",
+            "talk to your team",
+        ],
+    ):
+        return "human_callback"
+
+    marketing_terms = [
+        "marketing",
+        "lead",
+        "leads",
+        "ads",
+        "campaign",
+        "website",
+        "automation",
+        "whatsapp",
+        "crm",
+        "calling",
+        "social media",
+        "content",
+        "seo",
+        "service",
+        "business",
+        "price",
+        "pricing",
+        "cost",
+        "team",
+    ]
+    return "related_unknown" if includes_any(value, marketing_terms) else "out_of_scope"
 
 
 def faq_reply(intent: str, language: str = "hinglish") -> str:
@@ -709,6 +943,134 @@ def faq_reply(intent: str, language: str = "hinglish") -> str:
     return replies.get(intent, "")
 
 
+def off_flow_question_reply(intent: str, language: str = "hinglish") -> str:
+    english_replies = {
+        "lead_generation_explanation": (
+            "Lead generation helps attract relevant prospects and turn their interest into enquiries "
+            "for your business."
+        ),
+        "ads_explanation": (
+            "Ads help generate relevant enquiries for your business by reaching the right audience."
+        ),
+        "website_explanation": (
+            "A website gives customers a clear place to understand your business and submit enquiries."
+        ),
+        "crm_followup_explanation": (
+            "CRM helps organize leads, track their status, maintain follow-up reminders and call "
+            "summaries, so serious leads are not missed."
+        ),
+        "whatsapp_automation_explanation": (
+            "WhatsApp automation is used for missed-call follow-up, sharing details, demo confirmation "
+            "and reminders, so leads receive timely updates."
+        ),
+        "automation_explanation": (
+            "Automation helps respond to leads quickly, organize follow-ups and reduce missed enquiries."
+        ),
+        "ai_calling_explanation": (
+            "AI calling can contact, qualify and follow up with leads while keeping the team updated."
+        ),
+        "website_chatbot_explanation": (
+            "A website chatbot can answer common questions, capture enquiry details and help visitors "
+            "take the next step."
+        ),
+        "social_media_explanation": (
+            "Social media and content help improve online visibility, engagement and customer trust."
+        ),
+        "reputation_explanation": (
+            "Online reviews and reputation management help build trust and improve how customers "
+            "see your business."
+        ),
+        "results_expectation": (
+            "Results depend on the business, market and campaign, so we do not promise a fixed guarantee. "
+            "The team can explain a realistic scope."
+        ),
+        "service_process": (
+            "The team first understands your requirement, then recommends a suitable marketing and "
+            "follow-up setup."
+        ),
+        "delivery_timeline": (
+            "The timeline depends on the services and setup required. "
+            "The team can confirm the exact estimate during the callback."
+        ),
+        "human_callback": (
+            "Certainly. A team member will connect with you. "
+            "I will first confirm the basic requirement for them."
+        ),
+        "related_unknown": (
+            "The team can confirm that exact detail during the callback."
+        ),
+        "out_of_scope": (
+            "I can help with your marketing enquiry and the related services."
+        ),
+    }
+    hinglish_replies = {
+        "lead_generation_explanation": (
+            "Lead generation relevant prospects ko attract karke unke interest ko business enquiries "
+            "mein convert karne mein help karta hai."
+        ),
+        "ads_explanation": (
+            "Ads sahi audience tak pahunch kar aapke business ke liye relevant enquiries generate "
+            "karne mein help karte hain."
+        ),
+        "website_explanation": (
+            "Website par customers aapke business ko clearly samajh sakte hain aur enquiry submit "
+            "kar sakte hain."
+        ),
+        "crm_followup_explanation": (
+            "CRM leads ko organize karne, status track karne, follow-up reminders aur call summaries "
+            "maintain karne mein help karta hai, taaki serious leads miss na ho."
+        ),
+        "whatsapp_automation_explanation": (
+            "WhatsApp automation missed call follow-up, details sharing, demo confirmation aur reminders "
+            "ke liye use hota hai, so lead ko timely update mil sake."
+        ),
+        "automation_explanation": (
+            "Automation leads ko jaldi response dene, follow-up organize karne aur missed enquiries "
+            "kam karne mein help karta hai."
+        ),
+        "ai_calling_explanation": (
+            "AI calling leads ko contact, qualify aur follow-up kar sakti hai, aur team ko update "
+            "rakhti hai."
+        ),
+        "website_chatbot_explanation": (
+            "Website chatbot common questions ka answer de sakta hai, enquiry details capture kar "
+            "sakta hai aur visitor ko next step lene mein help karta hai."
+        ),
+        "social_media_explanation": (
+            "Social media aur content online visibility, engagement aur customer trust improve "
+            "karne mein help karte hain."
+        ),
+        "reputation_explanation": (
+            "Online reviews aur reputation management customer trust build karne aur business ki "
+            "online image improve karne mein help karte hain."
+        ),
+        "results_expectation": (
+            "Results business, market aur campaign par depend karte hain, isliye fixed guarantee "
+            "commit nahi ki ja sakti. Team realistic scope explain kar degi."
+        ),
+        "service_process": (
+            "Team pehle aapki requirement samajhti hai, phir suitable marketing aur follow-up setup "
+            "suggest karti hai."
+        ),
+        "delivery_timeline": (
+            "Timeline required services aur setup par depend karti hai. "
+            "Team callback par exact estimate confirm kar degi."
+        ),
+        "human_callback": (
+            "Bilkul, team member aapse connect karega. "
+            "Main pehle unke liye basic requirement confirm kar leta hoon."
+        ),
+        "related_unknown": (
+            "Iski exact detail team callback par confirm kar degi."
+        ),
+        "out_of_scope": (
+            "Main aapki marketing enquiry aur related services mein help kar sakta hoon."
+        ),
+    }
+    replies = english_replies if language == "english" else hinglish_replies
+    return replies.get(intent, "")
+
+
 def resume_question_after_faq(
     state: str,
     fields: Dict[str, Any],
@@ -728,6 +1090,7 @@ def should_block_fallback_capture(text: str) -> bool:
         or is_not_interested(text)
         or is_do_not_contact(text)
         or bool(detect_faq_intent(text))
+        or bool(detect_off_flow_question_intent(text))
     )
 
 
@@ -2040,6 +2403,37 @@ class Bot1StateController:
                         "text": next_question,
                         "state": self.current_state,
                         "intent": faq_intent,
+                    },
+                ]
+            )
+            self.exact_next_question = next_question
+            return self._build_response()
+
+        off_flow_intent = detect_off_flow_question_intent(text)
+        if (
+            off_flow_intent
+            and not is_busy_lead(text)
+            and not is_not_interested(text)
+            and not is_do_not_contact(text)
+        ):
+            answer = off_flow_question_reply(
+                off_flow_intent,
+                str(self.fields.get("lead_language") or "hinglish"),
+            )
+            current_question = resume_question_after_faq(
+                self.current_state,
+                self.fields,
+                self.history,
+            )
+            next_question = f"{answer} {current_question}".strip()
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {
+                        "speaker": "bot",
+                        "text": next_question,
+                        "state": self.current_state,
+                        "intent": off_flow_intent,
                     },
                 ]
             )
