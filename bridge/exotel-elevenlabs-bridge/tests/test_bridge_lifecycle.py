@@ -219,7 +219,7 @@ class BridgeLifecycleTests(unittest.TestCase):
         )
         self.assertEqual(
             self.bridge.last_safe_result["spoken_reply"],
-            "हाँ जी। तो आपका business किस type का है?",
+            "हाँ जी। तो Aapka business kis type ka hai?",
         )
         self.assertEqual(
             self.bridge.last_safe_result["current_state_before"],
@@ -231,8 +231,142 @@ class BridgeLifecycleTests(unittest.TestCase):
         )
         self.assertFalse(self.bridge.last_safe_result["used_openai_api"])
         direct_tts.assert_awaited_once_with(
-            "हाँ जी। तो आपका business किस type का है?"
+            "हाँ जी। तो Aapka business kis type ka hai?"
         )
+
+    def _eligible_unknown_state_result(self):
+        controller = Bot1StateController(conversation_id="resolver-test")
+        controller.advance("Yes, please go ahead")
+        return controller.advance("Can you explain SEO for my business?")
+
+    def test_normal_qualification_turn_never_calls_unknown_llm(self):
+        self.bridge.config.bot1_state_controller_enabled = True
+        self.bridge.config.bot1_direct_voice_enabled = True
+        self.bridge.bot1_controller = Bot1StateController(conversation_id="")
+        self.bridge._speak_direct_text = AsyncMock()
+
+        env = {
+            "OPENAI_API_KEY": "test-key",
+            "BOT1_UNKNOWN_LLM_ENABLED": "true",
+        }
+        with patch.dict(os.environ, env, clear=False), patch.object(
+            bridge_module,
+            "bot1_unknown_llm_request",
+            side_effect=AssertionError("unknown LLM must not run"),
+        ) as llm_mock:
+            asyncio.run(self.bridge._process_direct_transcript("haan"))
+
+        self.assertEqual(self.bridge.last_safe_result["answer_source"], "")
+        self.assertFalse(self.bridge.last_safe_result["used_openai_api"])
+        llm_mock.assert_not_called()
+
+    def test_known_faq_and_service_categories_never_call_unknown_llm(self):
+        env = {
+            "OPENAI_API_KEY": "test-key",
+            "BOT1_UNKNOWN_LLM_ENABLED": "true",
+        }
+        cases = [
+            ("What services do you provide?", "local_brain"),
+            ("How does lead generation work?", "local_brain"),
+            ("Pricing batao", "local_brain"),
+            ("Do you guarantee results?", "local_brain"),
+            ("Aaj weather kaisa hai?", "local_brain"),
+        ]
+        with patch.dict(os.environ, env, clear=False), patch.object(
+            bridge_module,
+            "bot1_unknown_llm_request",
+            side_effect=AssertionError("unknown LLM must not run"),
+        ) as llm_mock:
+            for transcript, expected_source in cases:
+                with self.subTest(transcript=transcript):
+                    self.bridge.bot1_controller = Bot1StateController(
+                        conversation_id=f"case-{transcript}"
+                    )
+                    self.bridge.bot1_controller.advance("Yes, please go ahead")
+                    result = self.bridge.bot1_controller.advance(transcript)
+                    resolution = bridge_module.bot1_resolve_unknown_question_sync(
+                        result,
+                        result["exact_next_question"],
+                        transcript,
+                    )
+                    self.assertEqual(resolution["answer_source"], expected_source)
+                    self.assertFalse(resolution["used_openai_api"])
+
+        llm_mock.assert_not_called()
+
+    def test_unknown_business_question_uses_local_brain_even_if_llm_enabled(self):
+        state_result = self._eligible_unknown_state_result()
+        state_before = state_result["current_state"]
+        fields_before = dict(state_result["captured_fields"])
+        base_reply = state_result["exact_next_question"]
+
+        env = {
+            "OPENAI_API_KEY": "test-key",
+            "BOT1_UNKNOWN_LLM_ENABLED": "true",
+            "BOT1_UNKNOWN_LLM_MODEL": "test-model",
+        }
+        with patch.dict(os.environ, env, clear=False), patch.object(
+            bridge_module,
+            "bot1_unknown_llm_request",
+            side_effect=AssertionError("unknown LLM must not run"),
+        ) as llm_mock:
+            resolution = bridge_module.bot1_resolve_unknown_question_sync(
+                state_result,
+                base_reply,
+                "Can you explain SEO for my business?",
+            )
+
+        self.assertFalse(resolution["used_openai_api"])
+        self.assertEqual(resolution["answer_source"], "local_brain")
+        self.assertIn("SEO website ki search visibility", resolution["reply"])
+        self.assertTrue(resolution["reply"].endswith(state_result["resume_question"]))
+        self.assertEqual(state_result["current_state"], state_before)
+        self.assertEqual(state_result["captured_fields"], fields_before)
+        llm_mock.assert_not_called()
+
+    def test_invalid_or_unsafe_unknown_llm_output_returns_fallback(self):
+        self.assertEqual(
+            bridge_module.bot1_validate_unknown_llm_answer(
+                "We guarantee 100% results for Rs 999."
+            ),
+            "",
+        )
+
+    def test_direct_unknown_business_uses_local_brain_and_preserves_fields(self):
+        self.bridge.config.bot1_state_controller_enabled = True
+        self.bridge.config.bot1_direct_voice_enabled = True
+        self.bridge.bot1_controller = Bot1StateController(conversation_id="")
+        self.bridge.bot1_controller.advance("Yes, please go ahead")
+        self.bridge._speak_direct_text = AsyncMock()
+        fields_before = dict(self.bridge.bot1_controller.fields)
+
+        env = {
+            "OPENAI_API_KEY": "test-key",
+            "BOT1_UNKNOWN_LLM_ENABLED": "true",
+        }
+        with patch.dict(os.environ, env, clear=False), patch.object(
+            bridge_module,
+            "bot1_unknown_llm_request",
+            side_effect=AssertionError("unknown LLM must not run"),
+        ) as llm_mock:
+            asyncio.run(
+                self.bridge._process_direct_transcript(
+                    "Can you explain SEO for my business?"
+                )
+            )
+
+        result = self.bridge.last_safe_result
+        self.assertFalse(result["used_openai_api"])
+        self.assertEqual(result["answer_source"], "local_brain")
+        self.assertEqual(result["current_state"], "business_category")
+        self.assertEqual(result["captured_fields"], fields_before)
+        self.assertEqual(
+            result["resume_question"],
+            "Aapka business kis type ka hai?",
+        )
+        self.assertIn("SEO website ki search visibility", result["spoken_reply"])
+        self.assertTrue(result["spoken_reply"].endswith(result["resume_question"]))
+        llm_mock.assert_not_called()
 
     def test_direct_tts_stream_queues_pcm_for_exotel(self):
         self.bridge.config.elevenlabs_api_key = "test-key"
@@ -409,7 +543,7 @@ class BridgeLifecycleTests(unittest.TestCase):
         self.assertFalse(sent["is_error"])
         self.assertEqual(sent["tool_call_id"], "tool_call_1")
         result = self.bridge.last_safe_result
-        self.assertEqual(result["spoken_reply"], "हाँ जी। तो आपका business किस type का है?")
+        self.assertEqual(result["spoken_reply"], "हाँ जी। तो Aapka business kis type ka hai?")
         self.assertEqual(result["exact_next_question"], result["spoken_reply"])
         self.assertTrue(result["tool_ok"])
         self.assertFalse(result["used_openai_api"])
@@ -419,7 +553,7 @@ class BridgeLifecycleTests(unittest.TestCase):
         self.assertIn("client_tool_ms", result)
         self.assertIn("client_tool_received_at", result)
         self.assertIn("client_tool_result_sent_at", result)
-        self.assertEqual(sent["result"]["spoken_reply"], "हाँ जी। तो आपका business किस type का है?")
+        self.assertEqual(sent["result"]["spoken_reply"], "हाँ जी। तो Aapka business kis type ka hai?")
 
     def test_bot1_client_tool_ignores_openai_env_for_live_turns(self):
         self.bridge.config.bot1_state_controller_enabled = True
@@ -446,12 +580,12 @@ class BridgeLifecycleTests(unittest.TestCase):
             )
 
         result = self.bridge.last_safe_result
-        self.assertEqual(result["deterministic_base_reply"], "हाँ जी। तो आपका business किस type का है?")
-        self.assertEqual(result["spoken_reply"], "हाँ जी। तो आपका business किस type का है?")
+        self.assertEqual(result["deterministic_base_reply"], "हाँ जी। तो Aapka business kis type ka hai?")
+        self.assertEqual(result["spoken_reply"], "हाँ जी। तो Aapka business kis type ka hai?")
         self.assertFalse(result["used_openai_api"])
         self.assertFalse(result["openai_available"])
         self.assertEqual(result["openai_model"], "")
-        self.assertEqual(self.bridge.elevenlabs.sent_tool_results[0]["result"]["spoken_reply"], "हाँ जी। तो आपका business किस type का है?")
+        self.assertEqual(self.bridge.elevenlabs.sent_tool_results[0]["result"]["spoken_reply"], "हाँ जी। तो Aapka business kis type ka hai?")
         urlopen_mock.assert_not_called()
 
     def test_bot1_client_tool_uses_last_transcript_without_call_id_or_conversation_id(self):
@@ -484,7 +618,7 @@ class BridgeLifecycleTests(unittest.TestCase):
         self.bridge.bot1_controller = Bot1StateController(conversation_id="")
 
         turns = [
-            ("haan", "हाँ जी। तो आपका business किस type का है?"),
+            ("haan", "हाँ जी। तो Aapka business kis type ka hai?"),
             ("interior designing", "ठीक है। और आपका business किस शहर में है?"),
             ("Pune", "ठीक है। अभी leads कहाँ से आ रही हैं आपको?"),
             ("manually", "ठीक है। सबसे बड़ी परेशानी क्या है, leads की quality, follow-up, या दोनों?"),
@@ -567,7 +701,7 @@ class Bot1EndpointSessionIdentityTests(unittest.TestCase):
             result["session_key_source"], "header_elevenlabs_conversation_id"
         )
         self.assertEqual(result["current_state"], "business_category")
-        self.assertEqual(result["spoken_reply"], "हाँ जी। तो आपका business किस type का है?")
+        self.assertEqual(result["spoken_reply"], "हाँ जी। तो Aapka business kis type ka hai?")
 
     def test_two_live_conversations_do_not_share_bot1_state(self):
         first_id = "conv-live-a"
@@ -577,7 +711,7 @@ class Bot1EndpointSessionIdentityTests(unittest.TestCase):
             {"user_transcript": "Ji haan bolo"},
             headers={"X-ElevenLabs-Conversation-Id": first_id},
         )
-        self.assertEqual(first["spoken_reply"], "हाँ जी। तो आपका business किस type का है?")
+        self.assertEqual(first["spoken_reply"], "हाँ जी। तो Aapka business kis type ka hai?")
 
         first = self.post_next(
             {"user_transcript": "interior designing"},
@@ -592,7 +726,7 @@ class Bot1EndpointSessionIdentityTests(unittest.TestCase):
         )
         self.assertEqual(second["session_key"], second_id)
         self.assertEqual(second["current_state"], "business_category")
-        self.assertEqual(second["spoken_reply"], "हाँ जी। तो आपका business किस type का है?")
+        self.assertEqual(second["spoken_reply"], "हाँ जी। तो Aapka business kis type ka hai?")
 
     def test_blank_call_id_three_turns_reuses_fallback_session(self):
         first = self.post_next(
@@ -609,7 +743,7 @@ class Bot1EndpointSessionIdentityTests(unittest.TestCase):
         )
 
         self.assertEqual(first["current_state"], "business_category")
-        self.assertEqual(first["spoken_reply"], "हाँ जी। तो आपका business किस type का है?")
+        self.assertEqual(first["spoken_reply"], "हाँ जी। तो Aapka business kis type ka hai?")
         self.assertTrue(first["session_created"])
         self.assertFalse(first["session_reused"])
 
@@ -696,7 +830,7 @@ class Bot1EndpointSessionIdentityTests(unittest.TestCase):
         self.assertFalse(fresh["session_reused"])
         self.assertEqual(fresh["current_state_before"], "")
         self.assertEqual(fresh["current_state"], "business_category")
-        self.assertEqual(fresh["spoken_reply"], "हाँ जी। तो आपका business किस type का है?")
+        self.assertEqual(fresh["spoken_reply"], "हाँ जी। तो Aapka business kis type ka hai?")
 
     def test_blank_call_id_does_not_generate_new_fallback_id_per_turn(self):
         keys = []
@@ -727,6 +861,39 @@ class Bot1EndpointSessionIdentityTests(unittest.TestCase):
         self.assertEqual(second["session_key_source"], "payload_call_id")
         self.assertEqual(second["current_state_before"], "business_category")
         self.assertEqual(second["current_state"], "city_or_area")
+
+    def test_webhook_unknown_business_question_uses_local_brain_even_if_llm_enabled(self):
+        env = {
+            "OPENAI_API_KEY": "test-key",
+            "BOT1_UNKNOWN_LLM_ENABLED": "true",
+        }
+        with patch.dict(os.environ, env, clear=False), patch.object(
+            bridge_module,
+            "bot1_unknown_llm_request",
+            side_effect=AssertionError("OpenAI should not be called for local brain answers"),
+        ) as llm_mock:
+            first = self.post_next(
+                {"call_id": "webhook-llm-1", "user_transcript": "Yes, please go ahead"}
+            )
+            second = self.post_next(
+                {
+                    "call_id": "webhook-llm-1",
+                    "user_transcript": "Can you explain SEO for my business?",
+                }
+            )
+
+        self.assertEqual(first["current_state"], "business_category")
+        self.assertEqual(second["current_state"], "business_category")
+        self.assertEqual(second["answer_source"], "local_brain")
+        self.assertFalse(second["used_openai_api"])
+        self.assertIn("SEO website ki search visibility", second["spoken_reply"])
+        self.assertEqual(
+            second["resume_question"],
+            "Aapka business kis type ka hai?",
+        )
+        self.assertTrue(second["spoken_reply"].endswith(second["resume_question"]))
+        self.assertEqual(second["captured_fields"]["business_category"], "")
+        llm_mock.assert_not_called()
 
 
 if __name__ == "__main__":

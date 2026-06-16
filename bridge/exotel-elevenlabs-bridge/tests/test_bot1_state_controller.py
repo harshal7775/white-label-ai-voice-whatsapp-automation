@@ -1,9 +1,17 @@
+import json
+import os
+import tempfile
 import unittest
+from unittest.mock import patch
 
+import bot1_state_controller as controller_module
 from bot1_state_controller import Bot1StateController, question_for
 
 
 class Bot1StateControllerTests(unittest.TestCase):
+    def setUp(self):
+        controller_module._BOT1_BRAIN_CACHE.clear()
+
     def test_explicit_english_request_repeats_current_question_in_english(self):
         controller = Bot1StateController(lead_id="lead_english_request")
 
@@ -28,7 +36,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["captured_fields"]["lead_language"], "english")
         self.assertEqual(
             result["exact_next_question"],
-            "Sure. What type of business do you run?",
+            "Sure. Aapka business kis type ka hai?",
         )
 
     def test_mid_flow_english_request_does_not_capture_or_advance_state(self):
@@ -42,7 +50,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["captured_fields"]["lead_language"], "english")
         self.assertEqual(
             result["exact_next_question"],
-            "What type of business do you run?",
+            "Aapka business kis type ka hai?",
         )
 
     def test_english_preference_phrase_switches_without_advancing_state(self):
@@ -56,7 +64,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["captured_fields"]["lead_language"], "english")
         self.assertEqual(
             result["exact_next_question"],
-            "What type of business do you run?",
+            "Aapka business kis type ka hai?",
         )
 
     def test_clear_english_sentence_switches_mid_flow_automatically(self):
@@ -83,7 +91,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["captured_fields"]["lead_language"], "hinglish")
         self.assertEqual(
             result["exact_next_question"],
-            "आपका business किस type का है?",
+            "Aapka business kis type ka hai?",
         )
 
     def test_short_entity_answer_keeps_existing_conversation_language(self):
@@ -146,7 +154,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["missing_required_field"], "business_category")
         self.assertEqual(
             result["exact_next_question"],
-            "Sure, pehle ek cheez, आपका business किस type का है?",
+            "Sure, pehle ek cheez, Aapka business kis type ka hai?",
         )
 
     def test_business_category_capture_moves_to_city(self):
@@ -244,7 +252,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["captured_fields"]["lead_language"], "hinglish")
         self.assertEqual(
             result["exact_next_question"],
-            "आपका business किस type का है?",
+            "Aapka business kis type ka hai?",
         )
 
     def test_live_noise_does_not_capture_business_category(self):
@@ -254,7 +262,7 @@ class Bot1StateControllerTests(unittest.TestCase):
 
         self.assertEqual(result["current_state"], "business_category")
         self.assertEqual(result["captured_fields"]["business_category"], "")
-        self.assertEqual(result["exact_next_question"], "आपका business किस type का है, जैसे salon, clinic, real estate?")
+        self.assertEqual(result["exact_next_question"], "Aapka business kis type ka hai?")
 
     def test_confused_user_repeat_does_not_use_fake_acknowledgement(self):
         controller = Bot1StateController(lead_id="lead_city_confused")
@@ -744,7 +752,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["exact_next_question"], "ठीक है।")
         self.assertNotEqual(result["current_state"], "business_category")
         self.assertNotEqual(
-            result["exact_next_question"], "आपका business किस type का है?"
+            result["exact_next_question"], "Aapka business kis type ka hai?"
         )
         self.assertTrue(result["captured_fields"]["conversation_completed"])
         self.assertTrue(result["should_end_call"])
@@ -913,22 +921,25 @@ class Bot1StateControllerTests(unittest.TestCase):
 
     def test_company_and_source_faqs_resume_current_question(self):
         cases = {
-            "Which company is this?": "This is Your Local Online.",
+            "Which company is this?": "We are from Your Local Online.",
             "Where calling from?": "I'm calling from the Your Local Online team.",
         }
         for user_text, expected_answer in cases.items():
             with self.subTest(user_text=user_text):
                 controller = Bot1StateController(lead_id="lead_company_faq")
                 controller.advance("Yes, please go ahead")
+                fields_before = dict(controller.fields)
 
                 result = controller.advance(user_text)
 
                 self.assertEqual(result["current_state"], "business_category")
-                self.assertEqual(result["captured_fields"]["business_category"], "")
+                self.assertEqual(result["captured_fields"], fields_before)
+                self.assertEqual(result["answer_source"], "local_brain")
+                self.assertEqual(result["resume_question"], "Aapka business kis type ka hai?")
                 self.assertIn(expected_answer, result["exact_next_question"])
                 self.assertTrue(
                     result["exact_next_question"].endswith(
-                        "What type of business do you run?"
+                        "Aapka business kis type ka hai?"
                     )
                 )
 
@@ -940,10 +951,12 @@ class Bot1StateControllerTests(unittest.TestCase):
 
         self.assertEqual(result["current_state"], "business_category")
         self.assertEqual(result["captured_fields"]["business_category"], "")
+        self.assertEqual(result["answer_source"], "local_brain")
+        self.assertFalse(result["llm_eligible"])
         self.assertIn("digital ads, lead generation, CRM follow-up", result["exact_next_question"])
         self.assertNotIn("guarantee", result["exact_next_question"].lower())
         self.assertTrue(
-            result["exact_next_question"].endswith("What type of business do you run?")
+            result["exact_next_question"].endswith("Aapka business kis type ka hai?")
         )
 
     def test_whatsapp_faq_does_not_capture_whatsapp_as_lead_source(self):
@@ -956,6 +969,7 @@ class Bot1StateControllerTests(unittest.TestCase):
 
         self.assertEqual(result["current_state"], "current_lead_process")
         self.assertEqual(result["captured_fields"]["current_lead_process"], "")
+        self.assertEqual(result["answer_source"], "local_brain")
         self.assertIn("WhatsApp par share kar sakti hai", result["exact_next_question"])
         self.assertTrue(
             result["exact_next_question"].endswith(
@@ -973,8 +987,11 @@ class Bot1StateControllerTests(unittest.TestCase):
 
         self.assertEqual(result["current_state"], "confirm_enquiry")
         self.assertFalse(result["captured_fields"]["enquiry_confirmed"])
+        self.assertEqual(result["answer_source"], "local_brain")
+        self.assertEqual(result["faq_intent"], "pricing")
+        self.assertFalse(result["llm_eligible"])
         self.assertIn(
-            "Pricing aapki business requirement",
+            "Pricing depends on your business requirement",
             result["exact_next_question"],
         )
         self.assertTrue(
@@ -988,7 +1005,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["current_state"], "confirm_enquiry")
         self.assertFalse(result["captured_fields"]["enquiry_confirmed"])
         self.assertIn(
-            "Pricing aapki business requirement",
+            "Pricing depends on your business requirement",
             result["exact_next_question"],
         )
 
@@ -1018,14 +1035,12 @@ class Bot1StateControllerTests(unittest.TestCase):
         examples = {
             "How does lead generation work?": "relevant prospects",
             "CRM follow-up kaise help karega?": (
-                "CRM leads ko organize karne, status track karne, follow-up reminders aur call "
-                "summaries maintain karne mein help karta hai, taaki serious leads miss na ho."
+                "CRM leads ko organize karne, status track karne aur timely follow-up"
             ),
             "WhatsApp automation kaise help karega?": (
-                "WhatsApp automation missed call follow-up, details sharing, demo confirmation aur "
-                "reminders ke liye use hota hai, so lead ko timely update mil sake."
+                "WhatsApp automation details sharing, demo confirmation, reminders"
             ),
-            "Website chatbot kaise help karta hai?": "enquiry details capture",
+            "Website chatbot kaise help karta hai?": "visitor details capture",
             "Branding kaise help karegi?": "online visibility",
             "Google reviews kaise improve karoge?": "customer trust build",
         }
@@ -1040,6 +1055,8 @@ class Bot1StateControllerTests(unittest.TestCase):
 
                 self.assertEqual(result["current_state"], "business_category")
                 self.assertEqual(result["captured_fields"], fields_before)
+                self.assertEqual(result["answer_source"], "local_brain")
+                self.assertFalse(result["llm_eligible"])
                 self.assertIn(expected_answer, result["exact_next_question"])
                 self.assertTrue(
                     result["exact_next_question"].endswith(
@@ -1061,7 +1078,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["current_state"], "city_or_area")
         self.assertEqual(result["captured_fields"]["city_or_area"], "")
         self.assertIn(
-            "follow-up organize karne",
+            "WhatsApp automation details sharing",
             result["exact_next_question"],
         )
         self.assertTrue(
@@ -1082,13 +1099,16 @@ class Bot1StateControllerTests(unittest.TestCase):
 
         self.assertEqual(result["current_state"], "business_category")
         self.assertEqual(result["captured_fields"]["business_category"], "")
+        self.assertEqual(result["answer_source"], "local_brain")
+        self.assertEqual(result["faq_intent"], "related_unknown")
+        self.assertFalse(result["llm_eligible"])
         self.assertIn(
-            "team can confirm that exact detail",
+            "seo website ki search visibility",
             result["exact_next_question"].lower(),
         )
         self.assertTrue(
             result["exact_next_question"].endswith(
-                "What type of business do you run?"
+                "Aapka business kis type ka hai?"
             )
         )
 
@@ -1100,10 +1120,135 @@ class Bot1StateControllerTests(unittest.TestCase):
 
         self.assertEqual(result["current_state"], "business_category")
         self.assertEqual(result["captured_fields"]["business_category"], "")
+        self.assertEqual(result["answer_source"], "local_brain")
+        self.assertFalse(result["llm_eligible"])
         self.assertIn(
             "marketing enquiry aur related services",
             result["exact_next_question"],
         )
+
+    def test_compound_answer_plus_faq_advances_once_and_resumes_new_question(self):
+        controller = Bot1StateController(lead_id="lead_compound_faq")
+        controller.advance("Yes, please go ahead")
+
+        result = controller.advance("Interior designing, what services do you provide?")
+
+        self.assertEqual(result["current_state"], "city_or_area")
+        self.assertEqual(result["captured_fields"]["business_category"], "interior")
+        self.assertEqual(result["answer_source"], "local_brain")
+        self.assertEqual(result["faq_intent"], "services")
+        self.assertIn("digital ads, lead generation", result["exact_next_question"])
+        self.assertTrue(
+            result["exact_next_question"].endswith(
+                question_for(
+                    "city_or_area",
+                    result["captured_fields"],
+                    result["history"],
+                )
+            )
+        )
+
+    def test_compound_answer_plus_unknown_preserves_capture_and_uses_brain(self):
+        controller = Bot1StateController(lead_id="lead_compound_unknown")
+        controller.advance("Yes, please go ahead")
+
+        result = controller.advance("Interior designing, can you explain SEO?")
+
+        self.assertEqual(result["current_state"], "city_or_area")
+        self.assertEqual(result["captured_fields"]["business_category"], "interior")
+        self.assertEqual(result["answer_source"], "local_brain")
+        self.assertEqual(result["faq_intent"], "related_unknown")
+        self.assertFalse(result["llm_eligible"])
+        self.assertTrue(
+            result["exact_next_question"].endswith(
+                question_for(
+                    "city_or_area",
+                    result["captured_fields"],
+                    result["history"],
+                )
+            )
+        )
+
+    def test_bot1_brain_custom_config_drives_faq_and_service_answers(self):
+        custom_brain = {
+            "brand_name": "Acme Growth",
+            "company_intro": "We are Acme Growth and help local brands grow.",
+            "call_purpose": "Custom purpose: you asked for marketing help, so I am confirming details.",
+            "location_or_identity_answer": "I'm calling from the Acme Growth team.",
+            "services_summary": "Custom services: ads, SEO, CRM and WhatsApp follow-up.",
+            "pricing_policy": "Custom pricing depends on scope and setup.",
+            "guarantee_policy": "Custom guarantee policy: no fixed sales promise is given.",
+            "unknown_business_fallback": "Custom unknown fallback for your business setup.",
+            "service_categories": {
+                "seo": {
+                    "answer": "Custom SEO answer from Acme Growth.",
+                    "aliases": ["seo", "seo strategy"],
+                }
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "bot1_brain.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(custom_brain, handle)
+            with patch.dict(os.environ, {"BOT1_BRAIN_CONFIG_PATH": path}, clear=False):
+                controller_module._BOT1_BRAIN_CACHE.clear()
+
+                cases = {
+                    "Where are you calling from?": "I'm calling from the Acme Growth team.",
+                    "Why did you call?": "Custom purpose: you asked for marketing help",
+                    "Which company is this?": "We are Acme Growth",
+                    "What services do you provide?": "Custom services: ads, SEO, CRM",
+                    "Pricing batao": "Custom pricing depends on scope and setup.",
+                    "Do you guarantee results?": "Custom guarantee policy",
+                    "SEO strategy mein exactly kya karoge?": "Custom SEO answer from Acme Growth.",
+                    "Marketing attribution kaise handle karoge?": "Custom unknown fallback",
+                }
+                for transcript, expected in cases.items():
+                    with self.subTest(transcript=transcript):
+                        controller = Bot1StateController(
+                            lead_id="lead_custom_brain",
+                            client_id="custom-client",
+                        )
+                        controller.advance("Yes, please go ahead")
+                        fields_before = dict(controller.fields)
+
+                        result = controller.advance(transcript)
+
+                        self.assertEqual(result["current_state"], "business_category")
+                        fields_after = dict(result["captured_fields"])
+                        comparable_before = dict(fields_before)
+                        comparable_before.pop("lead_language", None)
+                        fields_after.pop("lead_language", None)
+                        self.assertEqual(fields_after, comparable_before)
+                        self.assertEqual(result["answer_source"], "local_brain")
+                        self.assertFalse(result["llm_eligible"])
+                        self.assertIn(expected, result["exact_next_question"])
+                        self.assertTrue(
+                            result["exact_next_question"].endswith(
+                                question_for(
+                                    "business_category",
+                                    result["captured_fields"],
+                                    result["history"],
+                                )
+                            )
+                        )
+
+    def test_missing_bot1_brain_config_uses_safe_defaults(self):
+        missing_path = os.path.join(tempfile.gettempdir(), "missing-bot1-brain.json")
+        with patch.dict(os.environ, {"BOT1_BRAIN_CONFIG_PATH": missing_path}, clear=False):
+            controller_module._BOT1_BRAIN_CACHE.clear()
+            controller = Bot1StateController(lead_id="lead_missing_brain")
+            controller.advance("Yes, please go ahead")
+
+            result = controller.advance("Where are you calling from?")
+
+            self.assertEqual(result["answer_source"], "local_brain")
+            self.assertIn("Your Local Online", result["exact_next_question"])
+            self.assertTrue(
+                result["exact_next_question"].endswith(
+                    "Aapka business kis type ka hai?"
+                )
+            )
 
     def test_short_timeline_answer_with_question_mark_is_still_captured(self):
         controller = Bot1StateController(lead_id="lead_short_timeline")
@@ -1213,7 +1358,7 @@ class Bot1StateControllerTests(unittest.TestCase):
 
         self.assertEqual(result["current_state"], "business_category")
         self.assertEqual(result["captured_fields"]["business_category"], "")
-        self.assertEqual(result["exact_next_question"], "आपका business किस type का है?")
+        self.assertEqual(result["exact_next_question"], "Aapka business kis type ka hai?")
 
     def test_business_answer_does_not_become_city(self):
         controller = Bot1StateController(lead_id="lead_business_not_city")

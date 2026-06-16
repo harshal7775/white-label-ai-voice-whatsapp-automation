@@ -1,0 +1,99 @@
+{
+  "brand_name": "Your Local Online",
+  "company_intro": "We are from {brand_name}. We help businesses with leads, ads, automation and follow-up systems.",
+  "call_purpose": "You had enquired for marketing services, so this is a quick follow-up call. I'll keep it short and confirm a few details so the team can guide you properly.",
+  "location_or_identity_answer": "I'm calling from the {brand_name} team.",
+  "services_summary": "We help businesses with digital ads, lead generation, CRM follow-up, AI calling, WhatsApp automation, websites and landing pages.",
+  "pricing_policy": "Pricing depends on your business requirement, required services and setup. Team short consultation mein exact scope guide kar degi.",
+  "guarantee_policy": "Fixed leads or sales guarantee commit karna correct nahi hoga. Results business, offer, targeting, market and follow-up process par depend karte hain.",
+  "callback_policy": "Team aapko callback par properly guide kar degi.",
+  "whatsapp_policy": "Team relevant details WhatsApp par share kar sakti hai after confirming your requirement.",
+  "unknown_business_fallback": "Iska exact answer aapke business setup ke according depend karega. Team aapko callback par properly guide kar degi. Main bas aapki requirement confirm kar leta hoon.",
+  "unrelated_redirect": "Main aapki marketing enquiry aur related services mein help kar sakta hoon.",
+  "service_categories": {
+    "paid_ads": {
+      "answer": "Paid ads sahi audience tak pahunch kar relevant enquiries generate karne mein help karte hain.",
+      "aliases": ["ads", "paid ads", "advertising", "google ads", "meta ads"]
+    },
+    "lead_generation": {
+      "answer": "Lead generation relevant prospects ko attract karke unke interest ko business enquiries mein convert karne mein help karta hai.",
+      "aliases": ["lead generation", "generate leads", "more leads", "leads"]
+    },
+    "crm_followup": {
+      "answer": "CRM leads ko organize karne, status track karne aur timely follow-up maintain karne mein help karta hai.",
+      "aliases": ["crm", "follow-up", "follow up", "lead followup"]
+    },
+    "ai_calling": {
+      "answer": "AI calling leads ko contact, qualify aur follow-up kar sakti hai, aur team ko update rakhti hai.",
+      "aliases": ["ai calling", "voice bot", "calling bot", "ai call"]
+    },
+    "whatsapp_automation": {
+      "answer": "WhatsApp automation details sharing, demo confirmation, reminders aur missed-call follow-up mein help karta hai.",
+      "aliases": ["whatsapp automation", "whatsapp", "whatsapp follow-up"]
+    },
+    "website_landing_page": {
+      "answer": "Website ya landing page customer ko business clearly samjhata hai aur enquiry capture karne mein help karta hai.",
+      "aliases": ["website", "landing page", "web page"]
+    },
+    "website_chatbot": {
+      "answer": "Website chatbot common questions answer karke visitor details capture karne mein help karta hai.",
+      "aliases": ["website chatbot", "chatbot", "site chatbot"]
+    },
+    "social_media_content": {
+      "answer": "Social media, branding aur content online visibility, engagement aur customer trust improve karne mein help karte hain.",
+      "aliases": ["social media", "branding", "content", "instagram"]
+    },
+    "online_reputation": {
+      "answer": "Reviews aur online reputation customer trust build karne aur business ki online image improve karne mein help karte hain.",
+      "aliases": ["reviews", "google reviews", "online reputation", "reputation"]
+    },
+    "seo": {
+      "answer": "SEO website ki search visibility improve karke relevant organic enquiries laane mein help karta hai.",
+      "aliases": ["seo", "search engine optimization", "seo strategy"]
+    },
+    "local_seo_gbp": {
+      "answer": "Local SEO aur Google Business Profile nearby customers ko aapka business discover karne mein help karte hain.",
+      "aliases": ["local seo", "google business profile", "gbp", "google listing"]
+    },
+    "performance_marketing": {
+      "answer": "Performance marketing mein campaigns ko measurable leads, cost and conversion data ke basis par optimize kiya jata hai.",
+      "aliases": ["performance marketing", "performance campaign"]
+    },
+    "retargeting": {
+      "answer": "Retargeting interested visitors ko dobara reach karke conversion chance improve karne mein help karta hai.",
+      "aliases": ["retargeting", "remarketing"]
+    },
+    "ad_creatives": {
+      "answer": "Ad creatives offer ko clearly present karke audience ka attention aur enquiry quality improve karne mein help karte hain.",
+      "aliases": ["ad creatives", "creative", "creatives", "ad design"]
+    },
+    "landing_page_optimization": {
+      "answer": "Landing page optimization form, copy and layout ko improve karke more enquiries capture karne mein help karta hai.",
+      "aliases": ["landing page optimization", "page optimization", "conversion page"]
+    },
+    "analytics_tracking": {
+      "answer": "Analytics aur tracking se pata chalta hai ki leads kahan se aa rahi hain aur campaigns ka performance kaisa hai.",
+      "aliases": ["analytics", "tracking", "pixel", "conversion tracking"]
+    },
+    "marketing_funnel": {
+      "answer": "Marketing funnel awareness se enquiry aur follow-up tak ka process organize karta hai.",
+      "aliases": ["marketing funnel", "funnel", "sales funnel"]
+    },
+    "lead_quality": {
+      "answer": "Lead quality improvement targeting, offer, forms and follow-up process ko better karke serious enquiries badhane mein help karta hai.",
+      "aliases": ["lead quality", "quality leads", "better leads"]
+    },
+    "conversion_improvement": {
+      "answer": "Conversion improvement mein page, message and follow-up ko tune karke enquiries ko customers mein convert karne par focus hota hai.",
+      "aliases": ["conversion improvement", "conversion", "convert leads"]
+    },
+    "branding": {
+      "answer": "Branding business ko professional, memorable aur trustworthy dikhane mein help karti hai.",
+      "aliases": ["branding", "brand", "brand awareness"]
+    },
+    "email_sms_automation": {
+      "answer": "Email/SMS automation timely reminders, updates and follow-ups bhejne mein help karti hai.",
+      "aliases": ["email automation", "sms automation", "email sms", "sms"]
+    }
+  }
+}

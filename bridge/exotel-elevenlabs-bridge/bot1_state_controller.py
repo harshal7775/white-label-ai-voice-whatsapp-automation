@@ -1,4 +1,7 @@
+import json
+import os
 import re
+import time
 from copy import deepcopy
 from typing import Any, Dict, List
 
@@ -37,7 +40,7 @@ FIELD_BY_STATE = {
 
 QUESTIONS = {
     "confirm_enquiry": "Hello, Your Local Online team से बोल रहा हूँ। Marketing enquiry के regarding call किया था। क्या अभी बात कर सकते हैं?",
-    "business_category": "आपका business किस type का है?",
+    "business_category": "Aapka business kis type ka hai?",
     "city_or_area": "और आपका business किस शहर में है?",
     "current_lead_process": "अभी leads कहाँ से आ रही हैं आपको?",
     "pain_point": "सबसे बड़ी परेशानी क्या है, leads की quality, follow-up, या दोनों?",
@@ -54,7 +57,7 @@ ENGLISH_QUESTIONS = {
         "Hello, I am calling from the Your Local Online team regarding your "
         "marketing enquiry. Is this a good time to talk?"
     ),
-    "business_category": "What type of business do you run?",
+    "business_category": "Aapka business kis type ka hai?",
     "city_or_area": "Which city is your business based in?",
     "current_lead_process": "Where are your leads currently coming from?",
     "pain_point": "What is the biggest challenge, lead quality, follow-up, or both?",
@@ -67,7 +70,7 @@ ENGLISH_QUESTIONS = {
 }
 
 REPEAT_QUESTIONS = {
-    "business_category": "आपका business किस type का है, जैसे salon, clinic, real estate?",
+    "business_category": "Aapka business kis type ka hai?",
     "city_or_area": "आपका business किस शहर में है?",
     "current_lead_process": "अभी leads कहाँ से आ रही हैं आपको?",
     "pain_point": "सबसे बड़ी परेशानी क्या है, leads की quality, follow-up, या दोनों?",
@@ -78,9 +81,7 @@ REPEAT_QUESTIONS = {
 }
 
 ENGLISH_REPEAT_QUESTIONS = {
-    "business_category": (
-        "What type of business do you run, for example a salon, clinic, or real estate?"
-    ),
+    "business_category": "Aapka business kis type ka hai?",
     "city_or_area": "Which city is your business based in?",
     "current_lead_process": "Where are your leads currently coming from?",
     "pain_point": "What is the biggest challenge, lead quality, follow-up, or both?",
@@ -89,6 +90,186 @@ ENGLISH_REPEAT_QUESTIONS = {
     "decision_maker": "Do you make the final decision, or is someone else involved?",
     "callback_or_demo": "When should our team contact you?",
 }
+
+BOT1_BRAIN_DEFAULT_CONFIG: Dict[str, Any] = {
+    "brand_name": "Your Local Online",
+    "company_intro": (
+        "We are from {brand_name}. We help businesses with leads, ads, "
+        "automation and follow-up systems."
+    ),
+    "call_purpose": (
+        "You had enquired for marketing services, so this is a quick follow-up call. "
+        "I'll keep it short and confirm a few details so the team can guide you properly."
+    ),
+    "location_or_identity_answer": "I'm calling from the {brand_name} team.",
+    "services_summary": (
+        "We help businesses with digital ads, lead generation, CRM follow-up, AI calling, "
+        "WhatsApp automation, websites and landing pages."
+    ),
+    "pricing_policy": (
+        "Pricing depends on your business requirement, required services and setup. "
+        "Team short consultation mein exact scope guide kar degi."
+    ),
+    "guarantee_policy": (
+        "Fixed leads or sales guarantee commit karna correct nahi hoga. Results business, "
+        "offer, targeting, market and follow-up process par depend karte hain."
+    ),
+    "callback_policy": "Team aapko callback par properly guide kar degi.",
+    "whatsapp_policy": (
+        "Team relevant details WhatsApp par share kar sakti hai after confirming your requirement."
+    ),
+    "unknown_business_fallback": (
+        "Iska exact answer aapke business setup ke according depend karega. "
+        "Team aapko callback par properly guide kar degi. Main bas aapki requirement confirm kar leta hoon."
+    ),
+    "unrelated_redirect": (
+        "Main aapki marketing enquiry aur related services mein help kar sakta hoon."
+    ),
+    "service_categories": {
+        "paid_ads": {
+            "answer": (
+                "Paid ads sahi audience tak pahunch kar relevant enquiries generate karne mein help karte hain."
+            ),
+            "aliases": ["ads", "paid ads", "advertising", "google ads", "meta ads"],
+        },
+        "lead_generation": {
+            "answer": (
+                "Lead generation relevant prospects ko attract karke unke interest ko business enquiries mein convert karne mein help karta hai."
+            ),
+            "aliases": ["lead generation", "generate leads", "more leads", "leads"],
+        },
+        "crm_followup": {
+            "answer": (
+                "CRM leads ko organize karne, status track karne aur timely follow-up maintain karne mein help karta hai."
+            ),
+            "aliases": ["crm", "follow-up", "follow up", "lead followup"],
+        },
+        "ai_calling": {
+            "answer": (
+                "AI calling leads ko contact, qualify aur follow-up kar sakti hai, aur team ko update rakhti hai."
+            ),
+            "aliases": ["ai calling", "voice bot", "calling bot", "ai call"],
+        },
+        "whatsapp_automation": {
+            "answer": (
+                "WhatsApp automation details sharing, demo confirmation, reminders aur missed-call follow-up mein help karta hai."
+            ),
+            "aliases": ["whatsapp automation", "whatsapp", "whatsapp follow-up"],
+        },
+        "website_landing_page": {
+            "answer": (
+                "Website ya landing page customer ko business clearly samjhata hai aur enquiry capture karne mein help karta hai."
+            ),
+            "aliases": ["website", "landing page", "web page"],
+        },
+        "website_chatbot": {
+            "answer": (
+                "Website chatbot common questions answer karke visitor details capture karne mein help karta hai."
+            ),
+            "aliases": ["website chatbot", "chatbot", "site chatbot"],
+        },
+        "social_media_content": {
+            "answer": (
+                "Social media, branding aur content online visibility, engagement aur customer trust improve karne mein help karte hain."
+            ),
+            "aliases": ["social media", "branding", "content", "instagram"],
+        },
+        "online_reputation": {
+            "answer": (
+                "Reviews aur online reputation customer trust build karne aur business ki online image improve karne mein help karte hain."
+            ),
+            "aliases": ["reviews", "google reviews", "online reputation", "reputation"],
+        },
+        "seo": {
+            "answer": (
+                "SEO website ki search visibility improve karke relevant organic enquiries laane mein help karta hai."
+            ),
+            "aliases": ["seo", "search engine optimization", "seo strategy"],
+        },
+        "local_seo_gbp": {
+            "answer": (
+                "Local SEO aur Google Business Profile nearby customers ko aapka business discover karne mein help karte hain."
+            ),
+            "aliases": ["local seo", "google business profile", "gbp", "google listing"],
+        },
+        "performance_marketing": {
+            "answer": (
+                "Performance marketing mein campaigns ko measurable leads, cost and conversion data ke basis par optimize kiya jata hai."
+            ),
+            "aliases": ["performance marketing", "performance campaign"],
+        },
+        "retargeting": {
+            "answer": (
+                "Retargeting interested visitors ko dobara reach karke conversion chance improve karne mein help karta hai."
+            ),
+            "aliases": ["retargeting", "remarketing"],
+        },
+        "ad_creatives": {
+            "answer": (
+                "Ad creatives offer ko clearly present karke audience ka attention aur enquiry quality improve karne mein help karte hain."
+            ),
+            "aliases": ["ad creatives", "creative", "creatives", "ad design"],
+        },
+        "landing_page_optimization": {
+            "answer": (
+                "Landing page optimization form, copy and layout ko improve karke more enquiries capture karne mein help karta hai."
+            ),
+            "aliases": ["landing page optimization", "page optimization", "conversion page"],
+        },
+        "analytics_tracking": {
+            "answer": (
+                "Analytics aur tracking se pata chalta hai ki leads kahan se aa rahi hain aur campaigns ka performance kaisa hai."
+            ),
+            "aliases": ["analytics", "tracking", "pixel", "conversion tracking"],
+        },
+        "marketing_funnel": {
+            "answer": (
+                "Marketing funnel awareness se enquiry aur follow-up tak ka process organize karta hai."
+            ),
+            "aliases": ["marketing funnel", "funnel", "sales funnel"],
+        },
+        "lead_quality": {
+            "answer": (
+                "Lead quality improvement targeting, offer, forms and follow-up process ko better karke serious enquiries badhane mein help karta hai."
+            ),
+            "aliases": ["lead quality", "quality leads", "better leads"],
+        },
+        "conversion_improvement": {
+            "answer": (
+                "Conversion improvement mein page, message and follow-up ko tune karke enquiries ko customers mein convert karne par focus hota hai."
+            ),
+            "aliases": ["conversion improvement", "conversion", "convert leads"],
+        },
+        "branding": {
+            "answer": (
+                "Branding business ko professional, memorable aur trustworthy dikhane mein help karti hai."
+            ),
+            "aliases": ["branding", "brand", "brand awareness"],
+        },
+        "email_sms_automation": {
+            "answer": (
+                "Email/SMS automation timely reminders, updates and follow-ups bhejne mein help karti hai."
+            ),
+            "aliases": ["email automation", "sms automation", "email sms", "sms"],
+        },
+    },
+}
+
+BOT1_BRAIN_INTENT_SERVICE_MAP = {
+    "lead_generation_explanation": "lead_generation",
+    "ads_explanation": "paid_ads",
+    "website_explanation": "website_landing_page",
+    "website_chatbot_explanation": "website_chatbot",
+    "whatsapp_automation_explanation": "whatsapp_automation",
+    "crm_followup_explanation": "crm_followup",
+    "automation_explanation": "whatsapp_automation",
+    "ai_calling_explanation": "ai_calling",
+    "social_media_explanation": "social_media_content",
+    "reputation_explanation": "online_reputation",
+    "service_process": "marketing_funnel",
+}
+
+_BOT1_BRAIN_CACHE: Dict[str, Dict[str, Any]] = {}
 
 ACKNOWLEDGEMENTS = [
     "Achha.",
@@ -876,6 +1057,20 @@ def detect_off_flow_question_intent(text: str) -> str:
         "social media",
         "content",
         "seo",
+        "local seo",
+        "google business profile",
+        "performance marketing",
+        "retargeting",
+        "remarketing",
+        "creative",
+        "creatives",
+        "analytics",
+        "tracking",
+        "funnel",
+        "conversion",
+        "branding",
+        "email",
+        "sms",
         "service",
         "business",
         "price",
@@ -884,6 +1079,157 @@ def detect_off_flow_question_intent(text: str) -> str:
         "team",
     ]
     return "related_unknown" if includes_any(value, marketing_terms) else "out_of_scope"
+
+
+def _deep_merge_dict(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
+    merged = deepcopy(base)
+    for key, value in (override or {}).items():
+        if (
+            isinstance(value, dict)
+            and isinstance(merged.get(key), dict)
+        ):
+            merged[key] = _deep_merge_dict(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def bot1_repo_root() -> str:
+    return os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+
+
+def bot1_brain_candidate_paths(client_id: str = "") -> List[str]:
+    root = bot1_repo_root()
+    candidates: List[str] = []
+    configured = os.getenv("BOT1_BRAIN_CONFIG_PATH", "").strip()
+    if configured:
+        if os.path.isabs(configured):
+            candidates.append(configured)
+        else:
+            candidates.append(os.path.join(root, configured))
+        return candidates
+    if client_id:
+        candidates.append(os.path.join(root, "clients", client_id, "bot1_brain.json"))
+    candidates.extend(
+        [
+            os.path.join(
+                root,
+                "clients",
+                "ranchi-digital-marketing-agency",
+                "bot1_brain.json",
+            ),
+            os.path.join(root, "config", "bot1_brain.json"),
+        ]
+    )
+    return candidates
+
+
+def load_bot1_brain(client_id: str = "") -> Dict[str, Any]:
+    cache_key = f"{client_id}|{os.getenv('BOT1_BRAIN_CONFIG_PATH', '').strip()}"
+    if cache_key in _BOT1_BRAIN_CACHE:
+        return deepcopy(_BOT1_BRAIN_CACHE[cache_key])
+    brain = deepcopy(BOT1_BRAIN_DEFAULT_CONFIG)
+    for path in bot1_brain_candidate_paths(client_id):
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                loaded = json.load(handle)
+            if isinstance(loaded, dict):
+                brain = _deep_merge_dict(brain, loaded)
+            break
+        except Exception:
+            continue
+    _BOT1_BRAIN_CACHE[cache_key] = deepcopy(brain)
+    return brain
+
+
+def _brain_text(brain: Dict[str, Any], key: str) -> str:
+    value = brain.get(key, BOT1_BRAIN_DEFAULT_CONFIG.get(key, ""))
+    if not isinstance(value, str):
+        value = str(value or "")
+    brand = str(brain.get("brand_name") or BOT1_BRAIN_DEFAULT_CONFIG["brand_name"])
+    return value.replace("{brand_name}", brand).strip()
+
+
+def _brain_service_categories(brain: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    categories = brain.get("service_categories", {})
+    return categories if isinstance(categories, dict) else {}
+
+
+def detect_bot1_brain_service_key(
+    text: str,
+    brain: Dict[str, Any],
+    off_flow_intent: str = "",
+) -> str:
+    categories = _brain_service_categories(brain)
+    mapped = BOT1_BRAIN_INTENT_SERVICE_MAP.get(off_flow_intent, "")
+    if mapped and mapped in categories:
+        return mapped
+    value = compact_text(text)
+    for key, config in categories.items():
+        aliases = []
+        if isinstance(config, dict):
+            aliases = config.get("aliases", [])
+        if isinstance(aliases, str):
+            aliases = [aliases]
+        if aliases and includes_any(value, [str(alias) for alias in aliases]):
+            return key
+    return ""
+
+
+def bot1_brain_service_answer(
+    brain: Dict[str, Any],
+    service_key: str,
+) -> str:
+    config = _brain_service_categories(brain).get(service_key, {})
+    if isinstance(config, dict):
+        answer = str(config.get("answer") or "").strip()
+        if answer:
+            return answer.replace(
+                "{brand_name}",
+                str(brain.get("brand_name") or BOT1_BRAIN_DEFAULT_CONFIG["brand_name"]),
+            )
+    return ""
+
+
+def bot1_brain_reply(
+    *,
+    faq_intent: str = "",
+    off_flow_intent: str = "",
+    text: str = "",
+    brain: Dict[str, Any],
+) -> str:
+    brand = _brain_text(brain, "brand_name")
+    if faq_intent == "why_call":
+        return _brain_text(brain, "call_purpose")
+    if faq_intent == "where_from":
+        return _brain_text(brain, "location_or_identity_answer")
+    if faq_intent == "company":
+        intro = _brain_text(brain, "company_intro")
+        return intro if brand in intro else f"This is {brand}. {intro}".strip()
+    if faq_intent == "services":
+        return _brain_text(brain, "services_summary")
+    if faq_intent == "pricing":
+        return _brain_text(brain, "pricing_policy")
+    if faq_intent == "whatsapp_details":
+        return _brain_text(brain, "whatsapp_policy")
+
+    if off_flow_intent == "results_expectation":
+        return _brain_text(brain, "guarantee_policy")
+    if off_flow_intent in {"human_callback", "delivery_timeline"}:
+        return _brain_text(brain, "callback_policy")
+    if off_flow_intent == "out_of_scope":
+        return _brain_text(brain, "unrelated_redirect")
+
+    service_key = detect_bot1_brain_service_key(text, brain, off_flow_intent)
+    if service_key:
+        answer = bot1_brain_service_answer(brain, service_key)
+        if answer:
+            return answer
+    if off_flow_intent:
+        return _brain_text(brain, "unknown_business_fallback")
+    return ""
 
 
 def faq_reply(intent: str, language: str = "hinglish") -> str:
@@ -997,7 +1343,7 @@ def off_flow_question_reply(intent: str, language: str = "hinglish") -> str:
             "I will first confirm the basic requirement for them."
         ),
         "related_unknown": (
-            "The team can confirm that exact detail during the callback."
+            "Iski exact information hamari team aapko callback par confirm karegi."
         ),
         "out_of_scope": (
             "I can help with your marketing enquiry and the related services."
@@ -1061,7 +1407,7 @@ def off_flow_question_reply(intent: str, language: str = "hinglish") -> str:
             "Main pehle unke liye basic requirement confirm kar leta hoon."
         ),
         "related_unknown": (
-            "Iski exact detail team callback par confirm kar degi."
+            "Iski exact information hamari team aapko callback par confirm karegi."
         ),
         "out_of_scope": (
             "Main aapki marketing enquiry aur related services mein help kar sakta hoon."
@@ -1983,6 +2329,39 @@ def missing_required_field(fields: Dict[str, Any]) -> str:
     return ""
 
 
+def has_pending_field_capture(extracted: Dict[str, Any], current_state: str) -> bool:
+    field = FIELD_BY_STATE.get(current_state)
+    if not field:
+        return False
+    value = extracted.get(field)
+    if isinstance(value, list):
+        return bool(value)
+    return bool(value)
+
+
+def is_compound_answer_question(text: str) -> bool:
+    value = compact_text(text)
+    if "?" in str(text or ""):
+        return True
+    if not re.search(r"[,;]", str(text or "")):
+        return False
+    return includes_any(
+        value,
+        [
+            "what",
+            "which",
+            "how",
+            "why",
+            "can you",
+            "do you",
+            "kya",
+            "kaise",
+            "kyu",
+            "kyun",
+        ],
+    )
+
+
 def service_interest_question(fields: Dict[str, Any]) -> str:
     questions = questions_for_language(str(fields.get("lead_language") or "hinglish"))
     return questions["service_interest"]
@@ -2101,7 +2480,7 @@ def combine_prefix_and_question(prefix: str, question: str) -> str:
     if stripped and stripped[-1] in {'.', '!', '?', '।', '\u0964'}:
         return prefix + question[0].upper() + question[1:]
     else:
-        return prefix + question[0].lower() + question[1:]
+        return prefix + question
 
 
 def question_for(state: str, fields: Dict[str, Any], _history: List[Dict[str, Any]]) -> str:
@@ -2126,7 +2505,7 @@ def question_for(state: str, fields: Dict[str, Any], _history: List[Dict[str, An
     if fields.get("early_callback_time") and not qualification_gate_complete(fields):
         if language == "english":
             return f"Sure, just one thing first. {question}"
-        return f"Sure, pehle ek cheez, {question[0].lower() + question[1:]}"
+        return f"Sure, pehle ek cheez, {question}"
     return question
 
 
@@ -2310,6 +2689,44 @@ class Bot1StateController:
         self.current_state = "confirm_enquiry"
         self.history: List[Dict[str, Any]] = []
         self.exact_next_question = QUESTIONS["confirm_enquiry"]
+        self.brain = load_bot1_brain(client_id)
+        self.answer_metadata: Dict[str, Any] = {}
+        self._reset_answer_metadata()
+
+    def _reset_answer_metadata(self) -> None:
+        self.answer_metadata = {
+            "answer": "",
+            "answer_source": "",
+            "resume_question": "",
+            "faq_intent": "",
+            "faq_route_ms": 0,
+            "llm_elapsed_ms": 0,
+            "llm_timeout": False,
+            "llm_eligible": False,
+        }
+
+    def _set_answer_metadata(
+        self,
+        *,
+        answer: str,
+        answer_source: str,
+        resume_question: str,
+        faq_intent: str,
+        route_started_at: float,
+        llm_eligible: bool = False,
+    ) -> None:
+        self.answer_metadata = {
+            "answer": answer,
+            "answer_source": answer_source,
+            "resume_question": resume_question,
+            "faq_intent": faq_intent,
+            "faq_route_ms": max(
+                0, int((time.perf_counter() - route_started_at) * 1000)
+            ),
+            "llm_elapsed_ms": 0,
+            "llm_timeout": False,
+            "llm_eligible": llm_eligible,
+        }
 
     def _build_response(self) -> Dict[str, Any]:
         scheduling_allowed = qualification_gate_complete(self.fields)
@@ -2318,7 +2735,7 @@ class Bot1StateController:
             "call_summary",
             "completed",
         }
-        return {
+        response = {
             "lead_id": self.lead_id,
             "agency_id": self.agency_id,
             "client_id": self.client_id,
@@ -2334,11 +2751,15 @@ class Bot1StateController:
             "bot1_handoff": build_bot1_handoff(self.fields, self.current_state),
             "history": deepcopy(self.history),
         }
+        response.update(deepcopy(self.answer_metadata))
+        return response
 
     def response(self) -> Dict[str, Any]:
         return self._build_response()
 
     def advance(self, user_text: str) -> Dict[str, Any]:
+        self._reset_answer_metadata()
+        route_started_at = time.perf_counter()
         text = sanitize_user_text(user_text)
         prev_state = self.current_state
         if self.current_state == "callback_time":
@@ -2379,20 +2800,107 @@ class Bot1StateController:
         )
 
         faq_intent = detect_faq_intent(text)
-        if (
-            faq_intent
-            and not is_busy_lead(text)
+        off_flow_intent = detect_off_flow_question_intent(text)
+        can_answer_off_flow = (
+            not is_busy_lead(text)
             and not is_not_interested(text)
             and not is_do_not_contact(text)
+        )
+        if (
+            (faq_intent or off_flow_intent)
+            and can_answer_off_flow
+            and is_compound_answer_question(text)
         ):
-            answer = faq_reply(
-                faq_intent,
-                str(self.fields.get("lead_language") or "hinglish"),
+            compound_extracted = extract_fields(text, self.current_state)
+            compound_extracted["lead_language"] = self.fields["lead_language"]
+            if has_pending_field_capture(compound_extracted, self.current_state):
+                self.fields = merge_fields(self.fields, compound_extracted)
+                if (
+                    self.fields.get("early_callback_time")
+                    and qualification_gate_complete(self.fields)
+                    and not self.fields.get("callback_time")
+                ):
+                    self.fields["callback_time"] = self.fields["early_callback_time"]
+
+                next_state = earliest_missing_state(self.fields)
+                if next_state == "call_summary":
+                    self.fields["conversation_completed"] = True
+
+                current_question = question_for(next_state, self.fields, self.history)
+                if next_state != prev_state and not (
+                    self.fields.get("early_callback_time")
+                    and not qualification_gate_complete(self.fields)
+                ):
+                    prefix = get_bridge_prefix(
+                        prev_state, next_state, self.fields, text
+                    )
+                    current_question = combine_prefix_and_question(
+                        prefix, current_question
+                    )
+
+                if faq_intent:
+                    answer = bot1_brain_reply(
+                        faq_intent=faq_intent,
+                        text=text,
+                        brain=self.brain,
+                    )
+                    answer_source = "local_brain"
+                    metadata_intent = faq_intent
+                    llm_eligible = False
+                else:
+                    answer = bot1_brain_reply(
+                        off_flow_intent=off_flow_intent,
+                        text=text,
+                        brain=self.brain,
+                    )
+                    answer_source = "local_brain"
+                    metadata_intent = off_flow_intent
+                    llm_eligible = False
+
+                self._set_answer_metadata(
+                    answer=answer,
+                    answer_source=answer_source,
+                    resume_question=current_question,
+                    faq_intent=metadata_intent,
+                    route_started_at=route_started_at,
+                    llm_eligible=llm_eligible,
+                )
+                next_question = f"{answer} {current_question}".strip()
+                self.history.extend(
+                    [
+                        {"speaker": "user", "text": text},
+                        {
+                            "speaker": "bot",
+                            "text": next_question,
+                            "state": next_state,
+                            "intent": metadata_intent,
+                        },
+                    ]
+                )
+                self.current_state = next_state
+                self.exact_next_question = next_question
+                return self._build_response()
+
+        if (
+            faq_intent
+            and can_answer_off_flow
+        ):
+            answer = bot1_brain_reply(
+                faq_intent=faq_intent,
+                text=text,
+                brain=self.brain,
             )
             current_question = resume_question_after_faq(
                 self.current_state,
                 self.fields,
                 self.history,
+            )
+            self._set_answer_metadata(
+                answer=answer,
+                answer_source="local_brain",
+                resume_question=current_question,
+                faq_intent=faq_intent,
+                route_started_at=route_started_at,
             )
             next_question = f"{answer} {current_question}".strip()
             self.history.extend(
@@ -2409,21 +2917,27 @@ class Bot1StateController:
             self.exact_next_question = next_question
             return self._build_response()
 
-        off_flow_intent = detect_off_flow_question_intent(text)
         if (
             off_flow_intent
-            and not is_busy_lead(text)
-            and not is_not_interested(text)
-            and not is_do_not_contact(text)
+            and can_answer_off_flow
         ):
-            answer = off_flow_question_reply(
-                off_flow_intent,
-                str(self.fields.get("lead_language") or "hinglish"),
+            answer = bot1_brain_reply(
+                off_flow_intent=off_flow_intent,
+                text=text,
+                brain=self.brain,
             )
             current_question = resume_question_after_faq(
                 self.current_state,
                 self.fields,
                 self.history,
+            )
+            self._set_answer_metadata(
+                answer=answer,
+                answer_source="local_brain",
+                resume_question=current_question,
+                faq_intent=off_flow_intent,
+                route_started_at=route_started_at,
+                llm_eligible=False,
             )
             next_question = f"{answer} {current_question}".strip()
             self.history.extend(

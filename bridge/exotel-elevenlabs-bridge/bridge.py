@@ -606,6 +606,13 @@ def bot1_build_tool_response(
         ),
         "bot1_openai_brain_enabled": True,
         "openai_available": False if openai_available is None else openai_available,
+        "answer": state_result.get("answer", ""),
+        "answer_source": state_result.get("answer_source", ""),
+        "resume_question": state_result.get("resume_question", ""),
+        "faq_intent": state_result.get("faq_intent", ""),
+        "faq_route_ms": int(state_result.get("faq_route_ms", 0) or 0),
+        "llm_elapsed_ms": int(state_result.get("llm_elapsed_ms", 0) or 0),
+        "llm_timeout": bool(state_result.get("llm_timeout", False)),
     }
     if openai_latency_ms is not None:
         response["openai_latency_ms"] = openai_latency_ms
@@ -778,6 +785,256 @@ def bot1_rewrite_spoken_reply(
         "openai_latency_ms": int((time.time() - started_at) * 1000),
         "fallback_reason": fallback_reason,
     }
+
+
+def bot1_unknown_llm_enabled() -> bool:
+    return bot1_bool_env("BOT1_UNKNOWN_LLM_ENABLED", False)
+
+
+def bot1_unknown_llm_timeout_ms() -> int:
+    raw = os.getenv("BOT1_UNKNOWN_LLM_TIMEOUT_MS", "800").strip()
+    try:
+        return max(50, min(int(raw), 800))
+    except ValueError:
+        return 800
+
+
+def bot1_unknown_llm_max_output_tokens() -> int:
+    raw = os.getenv("BOT1_UNKNOWN_LLM_MAX_OUTPUT_TOKENS", "80").strip()
+    try:
+        return max(16, min(int(raw), 80))
+    except ValueError:
+        return 80
+
+
+def bot1_unknown_llm_model() -> str:
+    configured = os.getenv("BOT1_UNKNOWN_LLM_MODEL", "").strip()
+    return configured or bot1_openai_model()
+
+
+def bot1_unknown_llm_guard(state_result: Dict[str, Any]) -> bool:
+    if not bot1_unknown_llm_enabled() or not bot1_openai_available():
+        return False
+    if state_result.get("faq_intent") != "related_unknown":
+        return False
+    if not state_result.get("llm_eligible"):
+        return False
+    if state_result.get("current_state") in {"call_summary", "completed"}:
+        return False
+    return bool(state_result.get("resume_question"))
+
+
+def bot1_validate_unknown_llm_answer(answer: str) -> str:
+    value = re.sub(r"\s+", " ", str(answer or "")).strip()
+    if not value or len(value) > 320 or bot1_word_count(value) > 45:
+        return ""
+    if "?" in value:
+        return ""
+    sentences = [
+        part.strip()
+        for part in re.split(r"[.!]+", value)
+        if part.strip()
+    ]
+    if not sentences or len(sentences) > 2:
+        return ""
+    lower = value.lower()
+    forbidden = [
+        "guarantee",
+        "guaranteed",
+        "assured",
+        "fixed result",
+        "100%",
+        "discount",
+        "offer price",
+        "best in india",
+        "number one",
+        "no. 1",
+    ]
+    if any(term in lower for term in forbidden):
+        return ""
+    if re.search(r"(?:₹|\$|€|£|\b(?:rs|inr|usd)\b|\d)", value, re.IGNORECASE):
+        return ""
+    return value
+
+
+def bot1_unknown_llm_request(user_question: str) -> Dict[str, str]:
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    model = bot1_unknown_llm_model()
+    payload = {
+        "model": model,
+        "temperature": 0.1,
+        "max_completion_tokens": bot1_unknown_llm_max_output_tokens(),
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {
+                "role": "system",
+                "content": (
+                    "Answer one phone-call question using only these approved facts: "
+                    "Your Local Online helps businesses with digital ads, lead generation, "
+                    "CRM and follow-up, AI calling, WhatsApp automation, websites, landing "
+                    "pages, website chatbots, social media, content, branding, reviews and "
+                    "online reputation. Reply in the user's language, in one or two short "
+                    "sentences. Do not quote prices, discounts, guarantees or assured results. "
+                    "Do not ask a question, add a sales pitch, or claim unsupported company "
+                    "facts. Return JSON only: {\"answer\":\"...\"}."
+                ),
+            },
+            {
+                "role": "user",
+                "content": json.dumps(
+                    {"latest_question": str(user_question or "").strip()},
+                    ensure_ascii=False,
+                ),
+            },
+        ],
+    }
+    request_obj = urllib.request.Request(
+        BOT1_OPENAI_URL,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+        },
+        method="POST",
+    )
+    timeout_seconds = bot1_unknown_llm_timeout_ms() / 1000.0
+    with urllib.request.urlopen(request_obj, timeout=timeout_seconds) as response:
+        raw = response.read().decode("utf-8")
+    data = json.loads(raw)
+    content = data.get("choices", [{}])[0].get("message", {}).get("content", "")
+    parsed = json.loads(content)
+    return {
+        "answer": bot1_validate_unknown_llm_answer(parsed.get("answer", "")),
+        "model": model,
+    }
+
+
+def bot1_unknown_llm_base_result(
+    state_result: Dict[str, Any],
+    base_reply: str,
+    *,
+    fallback_reason: Optional[str] = None,
+    elapsed_ms: int = 0,
+    timed_out: bool = False,
+) -> Dict[str, Any]:
+    return {
+        "reply": base_reply,
+        "answer": state_result.get("answer", ""),
+        "answer_source": state_result.get("answer_source", ""),
+        "used_openai_api": False,
+        "openai_model": "",
+        "llm_elapsed_ms": elapsed_ms,
+        "llm_timeout": timed_out,
+        "fallback_reason": fallback_reason,
+    }
+
+
+def bot1_unknown_llm_success_result(
+    state_result: Dict[str, Any],
+    answer: str,
+    model: str,
+    elapsed_ms: int,
+) -> Dict[str, Any]:
+    resume_question = str(state_result.get("resume_question") or "").strip()
+    return {
+        "reply": f"{answer} {resume_question}".strip(),
+        "answer": answer,
+        "answer_source": "llm_capped",
+        "used_openai_api": True,
+        "openai_model": model,
+        "llm_elapsed_ms": elapsed_ms,
+        "llm_timeout": False,
+        "fallback_reason": None,
+    }
+
+
+def bot1_state_with_unknown_resolution(
+    state_result: Dict[str, Any],
+    unknown_resolution: Dict[str, Any],
+) -> Dict[str, Any]:
+    response_state = dict(state_result)
+    response_state.update(
+        {
+            "answer": unknown_resolution.get("answer", ""),
+            "answer_source": unknown_resolution.get("answer_source", ""),
+            "llm_elapsed_ms": unknown_resolution.get("llm_elapsed_ms", 0),
+            "llm_timeout": unknown_resolution.get("llm_timeout", False),
+        }
+    )
+    return response_state
+
+
+def bot1_resolve_unknown_question_sync(
+    state_result: Dict[str, Any],
+    base_reply: str,
+    user_question: str,
+) -> Dict[str, Any]:
+    if not bot1_unknown_llm_guard(state_result):
+        return bot1_unknown_llm_base_result(state_result, base_reply)
+
+    timeout_ms = bot1_unknown_llm_timeout_ms()
+    started_at = time.perf_counter()
+    result_queue: Queue = Queue(maxsize=1)
+
+    def worker() -> None:
+        try:
+            result_queue.put(("ok", bot1_unknown_llm_request(user_question)))
+        except Exception as exc:
+            result_queue.put(("error", exc))
+
+    threading.Thread(target=worker, daemon=True).start()
+    try:
+        status, result = result_queue.get(timeout=timeout_ms / 1000.0)
+    except Empty:
+        elapsed_ms = int((time.perf_counter() - started_at) * 1000)
+        return bot1_unknown_llm_base_result(
+            state_result,
+            base_reply,
+            fallback_reason="unknown_llm_timeout",
+            elapsed_ms=elapsed_ms,
+            timed_out=True,
+        )
+
+    elapsed_ms = int((time.perf_counter() - started_at) * 1000)
+    if status != "ok":
+        reason = "unknown_llm_error"
+        if isinstance(result, urllib.error.HTTPError):
+            reason = f"unknown_llm_http_{result.code}"
+        return bot1_unknown_llm_base_result(
+            state_result,
+            base_reply,
+            fallback_reason=reason,
+            elapsed_ms=elapsed_ms,
+        )
+    answer = str(result.get("answer") or "").strip()
+    if not answer:
+        return bot1_unknown_llm_base_result(
+            state_result,
+            base_reply,
+            fallback_reason="unknown_llm_invalid_output",
+            elapsed_ms=elapsed_ms,
+        )
+    return bot1_unknown_llm_success_result(
+        state_result,
+        answer,
+        str(result.get("model") or bot1_unknown_llm_model()),
+        elapsed_ms,
+    )
+
+
+async def bot1_resolve_unknown_question(
+    state_result: Dict[str, Any],
+    base_reply: str,
+    user_question: str,
+) -> Dict[str, Any]:
+    if not bot1_unknown_llm_guard(state_result):
+        return bot1_unknown_llm_base_result(state_result, base_reply)
+    return await asyncio.to_thread(
+        bot1_resolve_unknown_question_sync,
+        state_result,
+        base_reply,
+        user_question,
+    )
 
 
 def iso_from_timestamp(timestamp: float) -> str:
@@ -1786,15 +2043,27 @@ class ConversationBridge:
             fields_before = deepcopy(self.bot1_controller.fields)
             state_result = self.bot1_controller.advance(transcript)
             controller_ms = int((time.time() - received_at) * 1000)
-            spoken_reply = state_result.get("exact_next_question", "")
+            base_spoken_reply = state_result.get("exact_next_question", "")
+            unknown_resolution = await bot1_resolve_unknown_question(
+                state_result,
+                base_spoken_reply,
+                transcript,
+            )
+            spoken_reply = unknown_resolution["reply"]
+            response_state = bot1_state_with_unknown_resolution(
+                state_result,
+                unknown_resolution,
+            )
+            total_response_ms = int((time.time() - received_at) * 1000)
             safe_result = bot1_build_tool_response(
                 call_id=self.stream_sid or self.call_sid or "",
-                state_result=state_result,
+                state_result=response_state,
                 spoken_reply=spoken_reply,
-                latency_ms=controller_ms,
-                used_openai_api=False,
-                openai_model="",
-                openai_available=False,
+                latency_ms=total_response_ms,
+                fallback_reason=unknown_resolution.get("fallback_reason"),
+                used_openai_api=unknown_resolution.get("used_openai_api", False),
+                openai_model=unknown_resolution.get("openai_model", ""),
+                openai_available=bot1_openai_available(),
             )
             safe_result.update(
                 {
@@ -1805,7 +2074,7 @@ class ConversationBridge:
                     "captured_fields_after": deepcopy(
                         state_result.get("captured_fields", {})
                     ),
-                    "transcript_to_agent_response_ms": controller_ms,
+                    "transcript_to_agent_response_ms": total_response_ms,
                 }
             )
             self.last_safe_result = safe_result
@@ -1821,7 +2090,15 @@ class ConversationBridge:
                 "captured_fields_after": state_result.get("captured_fields", {}),
                 "spoken_reply": spoken_reply,
                 "controller_ms": controller_ms,
-                "used_openai_api": False,
+                "answer_source": unknown_resolution.get("answer_source", ""),
+                "faq_intent": state_result.get("faq_intent", ""),
+                "faq_route_ms": state_result.get("faq_route_ms", 0),
+                "llm_elapsed_ms": unknown_resolution.get("llm_elapsed_ms", 0),
+                "llm_timeout": unknown_resolution.get("llm_timeout", False),
+                "transcript_to_agent_response_ms": total_response_ms,
+                "used_openai_api": unknown_resolution.get(
+                    "used_openai_api", False
+                ),
             }
             logger.info(json.dumps(log_payload, ensure_ascii=False))
             if self.call_logger:
@@ -3320,14 +3597,25 @@ def bot1_openai_brain_next():
             state_result = controller.advance(user_transcript)
             bot1_save_session(call_id, controller, 0)
             base_spoken_reply = state_result.get("exact_next_question", "")
+            unknown_resolution = bot1_resolve_unknown_question_sync(
+                state_result,
+                base_spoken_reply,
+                user_transcript,
+            )
+            spoken_reply = unknown_resolution["reply"]
+            response_state = bot1_state_with_unknown_resolution(
+                state_result,
+                unknown_resolution,
+            )
             response_json = bot1_build_tool_response(
                 call_id=call_id,
-                state_result=state_result,
-                spoken_reply=base_spoken_reply,
+                state_result=response_state,
+                spoken_reply=spoken_reply,
                 latency_ms=int((time.time() - started_at) * 1000),
-                used_openai_api=False,
-                openai_model="",
-                openai_available=False,
+                fallback_reason=unknown_resolution.get("fallback_reason"),
+                used_openai_api=unknown_resolution.get("used_openai_api", False),
+                openai_model=unknown_resolution.get("openai_model", ""),
+                openai_available=bot1_openai_available(),
             )
             response_json["deterministic_base_reply"] = base_spoken_reply
 
