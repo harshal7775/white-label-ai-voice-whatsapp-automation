@@ -577,22 +577,24 @@ class Bot1StateControllerTests(unittest.TestCase):
         controller = Bot1StateController(lead_id="lead_busy")
         result = controller.advance("main abhi busy hoon baad mein call karna")
 
-        self.assertEqual(result["current_state"], "completed")
+        self.assertEqual(result["current_state"], "scheduling")
         self.assertTrue(result["captured_fields"]["busy_callback_requested"])
+        self.assertEqual(result["exact_next_question"], "Sure, kaunsa callback time best rahega?")
 
     def test_exact_busy_word_moves_to_callback(self):
         controller = Bot1StateController(lead_id="lead_exact_busy")
         result = controller.advance("busy")
 
-        self.assertEqual(result["current_state"], "completed")
+        self.assertEqual(result["current_state"], "scheduling")
         self.assertTrue(result["captured_fields"]["busy_callback_requested"])
+        self.assertEqual(result["exact_next_question"], "Sure, kaunsa callback time best rahega?")
 
     def test_not_interested_uses_updated_closeout(self):
         controller = Bot1StateController(lead_id="lead_not_interested")
         result = controller.advance("not interested")
 
         self.assertTrue(result["captured_fields"]["soft_save_attempted"])
-        self.assertEqual(result["current_state"], "business_understanding")
+        self.assertEqual(result["current_state"], "opening_permission")
 
         # second time saying not interested should trigger hard close
         result2 = controller.advance("no details needed not interested")
@@ -615,22 +617,20 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertTrue(result["captured_fields"]["do_not_contact"])
         self.assertEqual(result["current_state"], "completed")
 
-    def test_why_call_faq_answers_without_advancing_flow(self):
+    def test_why_call_faq_answers_and_resumes_flow(self):
         controller = Bot1StateController(lead_id="lead_why_call")
         result = controller.advance("Why are you calling?")
 
         self.assertEqual(result["current_state"], "business_understanding")
         self.assertEqual(result["answer_source"], "local_brain")
-        self.assertTrue(result["captured_fields"]["awaiting_resume_after_brain"])
-
-        result2 = controller.advance("ok")
-        self.assertFalse(result2["captured_fields"]["awaiting_resume_after_brain"])
-        self.assertEqual(result2["exact_next_question"], QUESTIONS["business_understanding"])
+        self.assertFalse(result["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertEqual(result["resume_question"], QUESTIONS["business_understanding"])
+        self.assertIn(QUESTIONS["business_understanding"], result["exact_next_question"])
 
     def test_company_and_source_faqs_resume_current_question(self):
         cases = {
-            "Which company is this?": "Main Your Local Online team se bol raha hoon.",
-            "Where calling from?": "Main Your Local Online team se bol raha hoon.",
+            "Which company is this?": "Main Your Local Online team se bol raha hu.",
+            "Where calling from?": "Main Your Local Online team se bol raha hu.",
         }
         for user_text, expected_answer in cases.items():
             with self.subTest(user_text=user_text):
@@ -639,8 +639,9 @@ class Bot1StateControllerTests(unittest.TestCase):
                 result = controller.advance(user_text)
 
                 self.assertEqual(result["current_state"], "business_understanding")
-                self.assertTrue(result["captured_fields"]["awaiting_resume_after_brain"])
+                self.assertFalse(result["captured_fields"]["awaiting_resume_after_brain"])
                 self.assertIn(expected_answer, result["exact_next_question"])
+                self.assertIn("business", result["exact_next_question"].lower())
 
     def test_services_faq_resumes_without_a_sales_pitch(self):
         controller = Bot1StateController(lead_id="lead_services_faq", client_id="ranchi-digital-marketing-agency")
@@ -649,7 +650,7 @@ class Bot1StateControllerTests(unittest.TestCase):
 
         self.assertEqual(result["current_state"], "business_understanding")
         self.assertEqual(result["answer_source"], "local_brain")
-        self.assertIn("Hum businesses ko ads, lead generation", result["exact_next_question"])
+        self.assertIn("Hum ads, lead generation, website", result["exact_next_question"])
 
     def test_whatsapp_faq_does_not_capture_whatsapp_as_lead_source(self):
         controller = Bot1StateController(lead_id="lead_whatsapp_faq")
@@ -740,7 +741,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["captured_fields"]["business_category"], "interior")
         self.assertEqual(result["faq_intent"], "seo_explanation")
 
-    def test_bot1_brain_custom_config_drives_faq_and_service_answers(self):
+    def test_bot1_brain_custom_config_cannot_override_strict_faq_answers(self):
         custom_brain = {
             "brand_name": "Acme Growth",
             "company_intro": "We are Acme Growth.",
@@ -761,7 +762,8 @@ class Bot1StateControllerTests(unittest.TestCase):
                 controller = Bot1StateController(lead_id="lead_custom_brain")
                 controller.advance("Yes, please go ahead")
                 result = controller.advance("Pricing kya hai?")
-                self.assertIn("Acme pricing", result["exact_next_question"])
+                self.assertIn("Pricing services aur requirement", result["exact_next_question"])
+                self.assertNotIn("Acme pricing", result["exact_next_question"])
 
     def test_missing_bot1_brain_config_uses_safe_defaults(self):
         missing_path = os.path.join(tempfile.gettempdir(), "missing-bot1-brain.json")
@@ -1094,7 +1096,7 @@ class Bot1StateControllerTests(unittest.TestCase):
         # - captures business: "interior designing"
         # - captures business_category: "interior"
         # - answers FAQ: services response
-        # - does not force next preset question immediately: awaiting_resume_after_brain is True
+        # - resumes with the missing city question immediately
         controller = Bot1StateController(lead_id="test_scenario_1")
         controller.advance("Yes, please go ahead")
         result = controller.advance("Interior designing, what services do you provide?")
@@ -1102,9 +1104,8 @@ class Bot1StateControllerTests(unittest.TestCase):
         self.assertEqual(result["captured_fields"]["business"], "Interior designing")
         self.assertEqual(result["captured_fields"]["business_category"], "interior")
         self.assertEqual(result["faq_intent"], "services")
-        self.assertTrue(result["captured_fields"]["awaiting_resume_after_brain"])
-        self.assertNotIn("Aap kaunsa business", result["exact_next_question"])
-        self.assertNotIn("Aap kis city", result["exact_next_question"])
+        self.assertFalse(result["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertIn("city", result["exact_next_question"].lower())
 
         # Scenario 2: "It is based in Pune"
         # - English detection works (language set to english)
@@ -1138,17 +1139,16 @@ class LiveTranscriptQATests(unittest.TestCase):
     def setUp(self):
         controller_module._BOT1_BRAIN_CACHE.clear()
 
-    def test_aap_kaun_bol_rahe_ho_classifies_who_are_you_and_pauses(self):
-        """'aap kaun bol rahe ho' -> who_are_you answer, awaiting_resume=True, no preset appended"""
+    def test_aap_kaun_bol_rahe_ho_classifies_who_are_you_and_resumes(self):
+        """'aap kaun bol rahe ho' -> who_are_you answer plus business question"""
         controller = Bot1StateController(lead_id="live_who_1")
         result = controller.advance("aap kaun bol rahe ho")
 
         self.assertEqual(result["current_state"], "business_understanding")
         self.assertEqual(result["answer_source"], "local_brain")
         self.assertIn(result["faq_intent"], {"who_are_you", "where_from", "company"})
-        self.assertTrue(result["captured_fields"]["awaiting_resume_after_brain"])
-        # Must not immediately append preset question to the answer
-        self.assertNotIn("Aap kaunsa business", result["exact_next_question"])
+        self.assertFalse(result["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertIn("Aap kaunsa business", result["exact_next_question"])
         self.assertIn("Your Local Online", result["exact_next_question"])
 
     def test_kaun_baat_kar_raha_classifies_who_are_you(self):
@@ -1157,29 +1157,30 @@ class LiveTranscriptQATests(unittest.TestCase):
         result = controller.advance("kaun baat kar raha hai")
 
         self.assertIn(result["faq_intent"], {"who_are_you", "company"})
-        self.assertTrue(result["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertFalse(result["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertIn("Aap kaunsa business", result["exact_next_question"])
         self.assertIn("Your Local Online", result["exact_next_question"])
 
-    def test_kaha_se_bol_rahe_ho_classifies_where_from_and_pauses(self):
-        """'kaha se bol rahe ho' -> where_from answer, awaiting_resume=True"""
+    def test_kaha_se_bol_rahe_ho_classifies_where_from_and_resumes(self):
+        """'kaha se bol rahe ho' -> where_from answer plus business question"""
         controller = Bot1StateController(lead_id="live_where_1")
         result = controller.advance("kaha se bol rahe ho")
 
         self.assertEqual(result["faq_intent"], "where_from")
         self.assertEqual(result["answer_source"], "local_brain")
-        self.assertTrue(result["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertFalse(result["captured_fields"]["awaiting_resume_after_brain"])
         self.assertIn("Your Local Online", result["exact_next_question"])
-        self.assertNotIn("Aap kaunsa business", result["exact_next_question"])
+        self.assertIn("Aap kaunsa business", result["exact_next_question"])
 
-    def test_call_kyun_kiya_classifies_why_call_and_pauses(self):
-        """'call kyun kiya' -> why_call answer, awaiting_resume=True"""
+    def test_call_kyun_kiya_classifies_why_call_and_resumes(self):
+        """'call kyun kiya' -> why_call answer plus business question"""
         controller = Bot1StateController(lead_id="live_why_1")
         result = controller.advance("call kyun kiya")
 
         self.assertEqual(result["faq_intent"], "why_call")
         self.assertEqual(result["answer_source"], "local_brain")
-        self.assertTrue(result["captured_fields"]["awaiting_resume_after_brain"])
-        self.assertNotIn("Aap kaunsa business", result["exact_next_question"])
+        self.assertFalse(result["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertIn("Aap kaunsa business", result["exact_next_question"])
 
     def test_kyu_call_kiya_classifies_why_call(self):
         """'kyu call kiya' -> why_call intent"""
@@ -1187,7 +1188,8 @@ class LiveTranscriptQATests(unittest.TestCase):
         result = controller.advance("kyu call kiya")
 
         self.assertEqual(result["faq_intent"], "why_call")
-        self.assertTrue(result["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertFalse(result["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertIn("Aap kaunsa business", result["exact_next_question"])
 
     def test_why_did_you_call_english_classifies_why_call(self):
         """'why did you call' -> why_call intent"""
@@ -1195,18 +1197,19 @@ class LiveTranscriptQATests(unittest.TestCase):
         result = controller.advance("why did you call")
 
         self.assertEqual(result["faq_intent"], "why_call")
-        self.assertTrue(result["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertFalse(result["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertIn("Aap kaunsa business", result["exact_next_question"])
 
-    def test_number_kaha_se_mila_classifies_lead_source_and_pauses(self):
-        """'aapko mera number kaha se mila' -> lead_source answer, awaiting_resume=True"""
+    def test_number_kaha_se_mila_classifies_lead_source_and_resumes(self):
+        """'aapko mera number kaha se mila' -> lead_source answer plus business question"""
         controller = Bot1StateController(lead_id="live_leadsrc_1")
         result = controller.advance("aapko mera number kaha se mila")
 
         self.assertEqual(result["faq_intent"], "lead_source")
         self.assertEqual(result["answer_source"], "local_brain")
-        self.assertTrue(result["captured_fields"]["awaiting_resume_after_brain"])
-        self.assertNotIn("Aap kaunsa business", result["exact_next_question"])
-        self.assertIn("marketing enquiry", result["exact_next_question"])
+        self.assertFalse(result["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertIn("Aap kaunsa business", result["exact_next_question"])
+        self.assertIn("marketing inquiry", result["exact_next_question"])
 
     def test_number_kahan_se_mila_variant_classifies_lead_source(self):
         """'number kahan se mila' -> lead_source intent"""
@@ -1214,18 +1217,19 @@ class LiveTranscriptQATests(unittest.TestCase):
         result = controller.advance("number kahan se mila")
 
         self.assertEqual(result["faq_intent"], "lead_source")
-        self.assertTrue(result["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertFalse(result["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertIn("Aap kaunsa business", result["exact_next_question"])
 
-    def test_aap_log_kya_karte_ho_classifies_services_and_pauses(self):
-        """'aap log kya karte ho' -> services answer, awaiting_resume=True"""
+    def test_aap_log_kya_karte_ho_classifies_services_and_resumes(self):
+        """'aap log kya karte ho' -> services answer plus business question"""
         controller = Bot1StateController(lead_id="live_services_1")
         result = controller.advance("aap log kya karte ho")
 
         self.assertEqual(result["faq_intent"], "services")
         self.assertEqual(result["answer_source"], "local_brain")
-        self.assertTrue(result["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertFalse(result["captured_fields"]["awaiting_resume_after_brain"])
         self.assertIn("ads", result["exact_next_question"])
-        self.assertNotIn("Aap kaunsa business", result["exact_next_question"])
+        self.assertIn("Aap kaunsa business", result["exact_next_question"])
 
     def test_ads_chalata_hu_captures_already_running_ads(self):
         """'ads chalata hu' -> already_running_ads=yes captured at current_process state"""
@@ -1261,30 +1265,21 @@ class LiveTranscriptQATests(unittest.TestCase):
         self.assertEqual(result.get("already_running_ads"), "yes")
         self.assertEqual(result.get("salesperson_present"), "yes")
 
-    def test_haan_bolo_after_identity_faq_resumes_pending_preset_question(self):
-        """After identity FAQ, 'haan bolo' resumes the same pending preset question"""
+    def test_identity_faq_immediately_resumes_pending_preset_question(self):
+        """Identity FAQ answers and appends the pending preset question in one turn"""
         controller = Bot1StateController(lead_id="live_resume_1")
-        # Ask identity question
         result1 = controller.advance("aap kaun bol rahe ho")
-        self.assertTrue(result1["captured_fields"]["awaiting_resume_after_brain"])
-        pending_state = result1["current_state"]
+        self.assertFalse(result1["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertEqual(result1["current_state"], "business_understanding")
+        self.assertIn("business", result1["exact_next_question"].lower())
 
-        # User says "haan bolo" to resume
-        result2 = controller.advance("haan bolo")
-        self.assertFalse(result2["captured_fields"]["awaiting_resume_after_brain"])
-        self.assertEqual(result2["current_state"], pending_state)
-        # Should resume with the pending preset question
-        self.assertIn("business", result2["exact_next_question"].lower())
-
-    def test_haan_bolo_after_why_call_resumes_pending_question(self):
-        """After why_call FAQ, 'haan bolo' resumes the preset question"""
+    def test_why_call_faq_immediately_resumes_pending_question(self):
+        """why_call FAQ answers and appends the pending preset question in one turn"""
         controller = Bot1StateController(lead_id="live_resume_2")
         result1 = controller.advance("call kyun kiya")
-        self.assertTrue(result1["captured_fields"]["awaiting_resume_after_brain"])
-
-        result2 = controller.advance("haan bolo")
-        self.assertFalse(result2["captured_fields"]["awaiting_resume_after_brain"])
-        self.assertEqual(result2["current_state"], "business_understanding")
+        self.assertFalse(result1["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertEqual(result1["current_state"], "business_understanding")
+        self.assertIn("business", result1["exact_next_question"].lower())
 
     def test_restaurant_in_pune_after_faq_captures_business_and_city(self):
         """'Restaurant in Pune' after FAQ still captures business + city and advances"""
@@ -1304,8 +1299,9 @@ class LiveTranscriptQATests(unittest.TestCase):
         result = controller.advance("Which company is this?")
 
         self.assertIn(result["faq_intent"], {"who_are_you", "company"})
-        self.assertTrue(result["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertFalse(result["captured_fields"]["awaiting_resume_after_brain"])
         self.assertIn("Your Local Online", result["exact_next_question"])
+        self.assertIn("Aap kaunsa business", result["exact_next_question"])
 
     def test_mixed_devanagari_identity_question_does_not_fall_to_unrelated(self):
         """Mixed Devanagari/Hinglish identity questions should NOT classify as unrelated_redirect"""
@@ -1352,27 +1348,25 @@ class ConfigurableStartupAndScenariosTests(unittest.TestCase):
         import copy
         mock_brain = copy.deepcopy(controller_module.BOT1_BRAIN_DEFAULT_CONFIG)
         mock_brain["start_state"] = "confirm_enquiry"
-        mock_brain["call_purpose"] = "Aapki marketing enquiry ke follow-up ke liye call kiya hai. Main bas aapki requirement samajh raha hoon."
-        mock_brain["lead_source_policy"] = "Aapka contact marketing enquiry ke through mila tha. Main sirf requirement confirm kar raha hoon."
+        mock_brain["call_purpose"] = "Aapne marketing services ke liye inquiry ki thi, isi follow up ke liye call kiya hai."
+        mock_brain["lead_source_policy"] = "Aapka contact marketing inquiry ke through mila tha. Main sirf requirement confirm kar raha hu."
         return mock_brain
 
-    def test_default_startup_state_is_business_understanding(self):
-        """By default, the controller should start at business_understanding and ask the business question."""
+    def test_default_startup_state_is_opening_permission(self):
+        """By default, the controller should start with the strict opening permission line."""
         controller = Bot1StateController(lead_id="test_default")
-        self.assertEqual(controller.current_state, "business_understanding")
-        self.assertEqual(controller.exact_next_question, QUESTIONS["business_understanding"])
+        self.assertEqual(controller.current_state, "opening_permission")
+        self.assertEqual(controller.exact_next_question, controller_module.OPENING_PERMISSION)
 
-    def test_config_driven_startup_state_confirm_enquiry(self):
-        """Setting start_state to confirm_enquiry in configuration plays the intro permission message."""
+    def test_config_cannot_override_strict_opening_permission(self):
+        """Config start_state cannot override the strict first backend line."""
         mock_brain = self._get_mock_brain()
         mock_brain["brand_name"] = "Custom Brand"
-        # We pre-populate the cache for the client ID to load this configuration
         controller_module._BOT1_BRAIN_CACHE["mock_client|"] = mock_brain
 
         controller = Bot1StateController(lead_id="test_config_intro", client_id="mock_client")
-        self.assertEqual(controller.current_state, "confirm_enquiry")
-        expected_intro = "Hello, Custom Brand team se bol raha hoon. Aapki marketing enquiry ke baare mein call kiya tha. Abhi baat ho sakti hai?"
-        self.assertEqual(controller.exact_next_question, expected_intro)
+        self.assertEqual(controller.current_state, "opening_permission")
+        self.assertEqual(controller.exact_next_question, controller_module.OPENING_PERMISSION)
 
     def test_scenario_a_haan_bolo_from_confirm_enquiry(self):
         """Scenario A: User says 'Haan bolo' at confirm_enquiry -> transitions to business_understanding."""
@@ -1385,63 +1379,67 @@ class ConfigurableStartupAndScenariosTests(unittest.TestCase):
         self.assertEqual(res["current_state"], "business_understanding")
         self.assertFalse(res["captured_fields"]["awaiting_resume_after_brain"])
         self.assertIn("Aap kaunsa business chala rahe hain?", res["exact_next_question"])
-        self.assertTrue(res["exact_next_question"].startswith("Haan ji. Toh"))
+        self.assertEqual(res["exact_next_question"], QUESTIONS["business_understanding"])
 
     def test_scenario_b_identity_faq_at_confirm_enquiry(self):
-        """Scenario B: 'Aap kaun bol rahe ho?' at confirm_enquiry -> answers identity and pauses."""
+        """Scenario B: 'Aap kaun bol rahe ho?' at opening -> answers identity and resumes."""
         mock_brain = self._get_mock_brain()
         controller_module._BOT1_BRAIN_CACHE["mock_client_b|"] = mock_brain
 
         controller = Bot1StateController(lead_id="test_scen_b", client_id="mock_client_b")
         res = controller.advance("Aap kaun bol rahe ho?")
 
-        self.assertEqual(res["current_state"], "confirm_enquiry")
+        self.assertEqual(res["current_state"], "business_understanding")
         self.assertEqual(res["answer_source"], "local_brain")
         self.assertIn(res["faq_intent"] or res["captured_fields"]["last_brain_intent"], {"who_are_you", "company"})
-        self.assertTrue(res["captured_fields"]["awaiting_resume_after_brain"])
-        self.assertIn("Your Local Online team se bol raha hoon. Hum businesses ko leads", res["exact_next_question"])
+        self.assertFalse(res["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertIn("Your Local Online team se bol raha hu", res["exact_next_question"])
+        self.assertIn("Aap kaunsa business", res["exact_next_question"])
 
     def test_scenario_c_where_from_faq_at_confirm_enquiry(self):
-        """Scenario C: 'Kaha se bol rahe ho?' at confirm_enquiry -> answers where_from and pauses."""
+        """Scenario C: 'Kaha se bol rahe ho?' at opening -> answers where_from and resumes."""
         mock_brain = self._get_mock_brain()
         controller_module._BOT1_BRAIN_CACHE["mock_client_c|"] = mock_brain
 
         controller = Bot1StateController(lead_id="test_scen_c", client_id="mock_client_c")
         res = controller.advance("Kaha se bol rahe ho?")
 
-        self.assertEqual(res["current_state"], "confirm_enquiry")
+        self.assertEqual(res["current_state"], "business_understanding")
         self.assertEqual(res["answer_source"], "local_brain")
         self.assertEqual(res["faq_intent"], "where_from")
-        self.assertTrue(res["captured_fields"]["awaiting_resume_after_brain"])
-        self.assertIn("marketing enquiry ke follow-up ke liye call hai", res["exact_next_question"])
+        self.assertFalse(res["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertIn("marketing inquiry follow up call hai", res["exact_next_question"])
+        self.assertIn("Aap kaunsa business", res["exact_next_question"])
 
     def test_scenario_d_why_call_faq_at_confirm_enquiry(self):
-        """Scenario D: 'Call kyun kiya?' at confirm_enquiry -> answers why_call and pauses."""
+        """Scenario D: 'Call kyun kiya?' at opening -> answers why_call and resumes."""
         mock_brain = self._get_mock_brain()
         controller_module._BOT1_BRAIN_CACHE["mock_client_d|"] = mock_brain
 
         controller = Bot1StateController(lead_id="test_scen_d", client_id="mock_client_d")
         res = controller.advance("Call kyun kiya?")
 
-        self.assertEqual(res["current_state"], "confirm_enquiry")
+        self.assertEqual(res["current_state"], "business_understanding")
         self.assertEqual(res["answer_source"], "local_brain")
         self.assertEqual(res["faq_intent"], "why_call")
-        self.assertTrue(res["captured_fields"]["awaiting_resume_after_brain"])
-        self.assertIn("enquiry ke follow-up ke liye call kiya hai", res["exact_next_question"])
+        self.assertFalse(res["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertIn("inquiry ki thi, isi follow up ke liye call kiya hai", res["exact_next_question"])
+        self.assertIn("Aap kaunsa business", res["exact_next_question"])
 
     def test_scenario_e_lead_source_faq_at_confirm_enquiry(self):
-        """Scenario E: 'Aapko mera number kaha se mila?' at confirm_enquiry -> answers lead_source and pauses."""
+        """Scenario E: 'Aapko mera number kaha se mila?' at opening -> answers lead_source and resumes."""
         mock_brain = self._get_mock_brain()
         controller_module._BOT1_BRAIN_CACHE["mock_client_e|"] = mock_brain
 
         controller = Bot1StateController(lead_id="test_scen_e", client_id="mock_client_e")
         res = controller.advance("Aapko mera number kaha se mila?")
 
-        self.assertEqual(res["current_state"], "confirm_enquiry")
+        self.assertEqual(res["current_state"], "business_understanding")
         self.assertEqual(res["answer_source"], "local_brain")
         self.assertEqual(res["faq_intent"], "lead_source")
-        self.assertTrue(res["captured_fields"]["awaiting_resume_after_brain"])
-        self.assertIn("enquiry ke through mila tha", res["exact_next_question"])
+        self.assertFalse(res["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertIn("inquiry ke through mila tha", res["exact_next_question"])
+        self.assertIn("Aap kaunsa business", res["exact_next_question"])
 
     def test_scenario_f_haan_bolo_after_faq_resumes(self):
         """Scenario F: After identity FAQ, 'Haan bolo' resumes and transitions to business_understanding."""
@@ -1449,12 +1447,11 @@ class ConfigurableStartupAndScenariosTests(unittest.TestCase):
         controller_module._BOT1_BRAIN_CACHE["mock_client_f|"] = mock_brain
 
         controller = Bot1StateController(lead_id="test_scen_f", client_id="mock_client_f")
-        controller.advance("Aap kaun bol rahe ho?")
-        res2 = controller.advance("Haan bolo")
+        res = controller.advance("Aap kaun bol rahe ho?")
 
-        self.assertEqual(res2["current_state"], "business_understanding")
-        self.assertFalse(res2["captured_fields"]["awaiting_resume_after_brain"])
-        self.assertIn("Aap kaunsa business chala rahe hain?", res2["exact_next_question"])
+        self.assertEqual(res["current_state"], "business_understanding")
+        self.assertFalse(res["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertIn("Aap kaunsa business chala rahe hain?", res["exact_next_question"])
 
     def test_scenario_g_fields_captured_advances_past_business_understanding(self):
         """Scenario G: 'Restaurant in Pune' captures business + city and advances directly to need_discovery."""
@@ -1471,6 +1468,95 @@ class ConfigurableStartupAndScenariosTests(unittest.TestCase):
         self.assertIn("leads chahiye, appointment booking chahiye", res["exact_next_question"])
 
 
+class StrictPriorityRouterTests(unittest.TestCase):
+    def setUp(self):
+        controller_module._BOT1_BRAIN_CACHE.clear()
+
+    def assertNoDevanagari(self, text):
+        self.assertNotRegex(text, r"[\u0900-\u097f]")
+
+    def test_first_response_is_always_exact_opening_permission(self):
+        controller = Bot1StateController(lead_id="strict_first")
+        result = controller.response()
+
+        self.assertEqual(result["current_state"], "opening_permission")
+        self.assertEqual(result["exact_next_question"], controller_module.OPENING_PERMISSION)
+        self.assertNotIn("Aap kaunsa business", result["exact_next_question"])
+
+    def test_haan_bolo_after_opening_asks_business_understanding(self):
+        controller = Bot1StateController(lead_id="strict_haan")
+        result = controller.advance("haan bolo")
+
+        self.assertEqual(result["current_state"], "business_understanding")
+        self.assertEqual(result["exact_next_question"], QUESTIONS["business_understanding"])
+
+    def test_opening_faq_answers_and_asks_business_understanding(self):
+        cases = {
+            "aap kaun bol rahe ho": "Main Your Local Online team se bol raha hu.",
+            "kaha se bol rahe ho": "Ye marketing inquiry follow up call hai.",
+            "call kyun kiya": "Aapne marketing services ke liye inquiry ki thi",
+            "aapko mera number kaha se mila": "Aapka contact marketing inquiry ke through mila tha.",
+        }
+        for user_text, answer_part in cases.items():
+            with self.subTest(user_text=user_text):
+                controller = Bot1StateController(lead_id="strict_faq")
+                result = controller.advance(user_text)
+
+                self.assertEqual(result["current_state"], "business_understanding")
+                self.assertFalse(result["captured_fields"]["awaiting_resume_after_brain"])
+                self.assertIn(answer_part, result["exact_next_question"])
+                self.assertIn(QUESTIONS["business_understanding"], result["exact_next_question"])
+                self.assertNoDevanagari(result["exact_next_question"])
+
+    def test_restaurant_pune_captures_and_advances(self):
+        controller = Bot1StateController(lead_id="strict_restaurant")
+        controller.advance("haan bolo")
+        result = controller.advance("Restaurant Pune")
+
+        self.assertEqual(result["captured_fields"]["business_category"], "restaurant")
+        self.assertEqual(result["captured_fields"]["city_or_area"], "Pune")
+        self.assertEqual(result["current_state"], "need_discovery")
+        self.assertIn(QUESTIONS["need_discovery"], result["exact_next_question"])
+
+    def test_restaurant_pune_services_question_captures_answers_and_advances(self):
+        controller = Bot1StateController(lead_id="strict_restaurant_services")
+        controller.advance("haan bolo")
+        result = controller.advance("Restaurant Pune hai, aap log kya karte ho?")
+
+        self.assertEqual(result["captured_fields"]["business_category"], "restaurant")
+        self.assertEqual(result["captured_fields"]["city_or_area"], "Pune")
+        self.assertEqual(result["faq_intent"], "services")
+        self.assertIn("Hum ads, lead generation, website", result["exact_next_question"])
+        self.assertIn(QUESTIONS["need_discovery"], result["exact_next_question"])
+
+    def test_ads_chalata_hu_captures_ads_but_still_asks_business(self):
+        controller = Bot1StateController(lead_id="strict_ads_missing_business")
+        controller.advance("haan bolo")
+        result = controller.advance("ads chalata hu")
+
+        self.assertEqual(result["captured_fields"]["already_running_ads"], "yes")
+        self.assertEqual(result["current_state"], "business_understanding")
+        self.assertIn("Aap kaunsa business", result["exact_next_question"])
+
+    def test_hold_busy_wrong_number_and_unclear_priorities(self):
+        hold = Bot1StateController(lead_id="strict_hold").advance("ek minute")
+        self.assertEqual(hold["exact_next_question"], "Sure, boliye.")
+
+        busy = Bot1StateController(lead_id="strict_busy").advance("busy")
+        self.assertEqual(busy["current_state"], "scheduling")
+        self.assertNotIn("Aap kaunsa business", busy["exact_next_question"])
+
+        wrong = Bot1StateController(lead_id="strict_wrong").advance("wrong number")
+        self.assertEqual(wrong["current_state"], "completed")
+        self.assertTrue(wrong["captured_fields"]["do_not_contact"])
+
+        unclear = Bot1StateController(lead_id="strict_unclear").advance("")
+        self.assertEqual(
+            unclear["exact_next_question"],
+            "Sorry, clear nahi hua. Aap ek baar dobara bolenge?",
+        )
+        self.assertEqual(unclear["current_state"], "opening_permission")
+
+
 if __name__ == "__main__":
     unittest.main()
-

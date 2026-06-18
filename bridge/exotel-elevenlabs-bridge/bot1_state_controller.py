@@ -15,6 +15,7 @@ REQUIRED_BEFORE_CALLBACK = [
 ]
 
 FLOW = [
+    "opening_permission",
     "business_understanding",
     "need_discovery",
     "current_process",
@@ -35,19 +36,30 @@ FIELD_BY_STATE = {
     "scheduling": "callback_time",
 }
 
+OPENING_PERMISSION = (
+    "Hello, Your Local Online team here. You had enquired for marketing services. "
+    "Is this a good time to talk?"
+)
+
+HOLD_REPLY = "Sure, boliye."
+UNCLEAR_REPLY = "Sorry, clear nahi hua. Aap ek baar dobara bolenge?"
+BUSY_CALLBACK_QUESTION = "Sure, kaunsa callback time best rahega?"
+
 QUESTIONS = {
-    "confirm_enquiry": "Hello, Your Local Online team se bol raha hoon. Aapki marketing enquiry ke baare mein call kiya tha. Abhi baat ho sakti hai?",
+    "opening_permission": OPENING_PERMISSION,
+    "confirm_enquiry": OPENING_PERMISSION,
     "business_understanding": "Aap kaunsa business chala rahe hain? Aur aap kis city ya market ko serve karte hain?",
-    "need_discovery": "Aapko zyada leads chahiye, appointment booking chahiye, better follow-up chahiye, content support chahiye, ya full marketing management?",
-    "current_process": "Aaj aap leads ka follow-up kaise handle kar rahe hain? Kya aap ads run karte hain? Aur kya sales person ya telecaller already hai?",
-    "pain_points": "Kya leads cold ho jaati hain? Follow-up slow hota hai? Ya enquiries convert nahi ho rahi hain?",
+    "need_discovery": "Aapko zyada leads chahiye, appointment booking chahiye, better follow up chahiye, content support chahiye, ya full marketing management?",
+    "current_process": "Aaj aap leads ka follow up kaise handle kar rahe hain? Kya aap ads run karte hain? Aur kya sales person ya telecaller already hai?",
+    "pain_points": "Kya leads cold ho jaati hain? Follow up slow hota hai? Ya enquiries convert nahi ho rahi hain?",
     "volume_urgency": "Ek month mein roughly kitni leads aati hain? Aur aap kitni jaldi start karna chahte hain?",
-    "decision_readiness": "Kya aap decision-maker hain? Ya next call mein kisi aur ko bhi include karna chahiye?",
+    "decision_readiness": "Kya aap decision maker hain? Ya next call mein kisi aur ko bhi include karna chahiye?",
     "scheduling": "Kya aap quick demo ya consultation lena chahenge? Kaunsa time best rahega?",
     "completed": "Perfect. Saari details note kar li hain. Hamari team aapse connect karegi. Thank you.",
 }
 
 ENGLISH_QUESTIONS = {
+    "opening_permission": OPENING_PERMISSION,
     "confirm_enquiry": "Hello, Your Local Online team here. You had enquired for marketing services. Is this a good time to talk?",
     "business_understanding": "What business are you running? Which city or market do you serve?",
     "need_discovery": "Are you looking for more leads, appointment booking, better follow-up, content support, or full marketing management?",
@@ -64,24 +76,21 @@ ENGLISH_REPEAT_QUESTIONS = ENGLISH_QUESTIONS
 
 BOT1_BRAIN_DEFAULT_CONFIG: Dict[str, Any] = {
     "brand_name": "Your Local Online",
-    "start_state": "business_understanding",
-    "intro_permission_message": "Hello, {brand_name} team se bol raha hoon. Aapki marketing enquiry ke baare mein call kiya tha. Abhi baat ho sakti hai?",
+    "start_state": "opening_permission",
+    "intro_permission_message": OPENING_PERMISSION,
     "company_intro": (
         "We are from {brand_name}. We help businesses with leads, ads, "
         "automation and follow-up systems."
     ),
     "call_purpose": (
-        "You had enquired for marketing services, so this is a quick follow-up call. "
-        "I'll keep it short and confirm a few details so the team can guide you properly."
+        "Aapne marketing services ke liye inquiry ki thi, isi follow up ke liye call kiya hai."
     ),
-    "location_or_identity_answer": "Main {brand_name} team se bol raha hoon. Ye marketing enquiry ke follow-up ke liye call hai.",
-    "who_are_you_answer": "Main {brand_name} team se bol raha hoon. Hum businesses ko leads, ads, follow-up aur automation setup mein help karte hain.",
+    "location_or_identity_answer": "Main {brand_name} team se bol raha hu. Ye marketing inquiry follow up call hai.",
+    "who_are_you_answer": "Main {brand_name} team se bol raha hu. Hum marketing, leads aur automation setup me help karte hain.",
     "services_summary": (
-        "Hum ads, lead generation, WhatsApp automation, website aur calling system provide karte hain business grow karne ke liye."
+        "Hum ads, lead generation, website, CRM follow up, WhatsApp automation aur AI calling setup me help karte hain."
     ),
-    "pricing_policy": (
-        "Pricing services aur requirement ke scope par depend karti hai. Exact pricing team short consultation mein guide kar degi."
-    ),
+    "pricing_policy": "Pricing services aur requirement ke scope par depend karti hai. Exact pricing team short consultation mein guide kar degi.",
     "guarantee_policy": (
         "Guaranteed numbers promise karna sahi nahi hoga, kyunki result budget, offer, market aur follow-up setup par depend karta hai. Team realistic plan consultation mein guide kar degi."
     ),
@@ -95,8 +104,8 @@ BOT1_BRAIN_DEFAULT_CONFIG: Dict[str, Any] = {
     "unrelated_redirect": (
         "Main is call mein mainly aapki marketing requirement confirm kar raha hoon."
     ),
-    "greeting_policy": "Hello, haan ji. Hum {brand_name} team se baat kar rahe hain.",
-    "lead_source_policy": "Aapne marketing enquiry fill ki thi, wahi se contact details mili thi.",
+    "greeting_policy": "Hello, haan ji. Main {brand_name} team se bol raha hu.",
+    "lead_source_policy": "Aapka contact marketing inquiry ke through mila tha. Main sirf requirement confirm kar raha hu.",
     "competitor_policy": "Hum custom targeting, automation aur proper CRM setup par focus karte hain taaki lead waste na ho. Team consultation mein work showcase kar degi.",
     "existing_agency_policy": "Acha, great! Hum aapke existing setup ko analyze karke gap find karne mein aur optimization mein help kar sakte hain. Team is par callback par properly guide kar degi.",
     "talk_to_manager_policy": "Main team ko inform kar deta hoon, custom requirement ke liye senior manager hi connect karenge callback par.",
@@ -276,6 +285,25 @@ BOT1_BRAIN_INTENT_SERVICE_MAP = {
 }
 
 _BOT1_BRAIN_CACHE: Dict[str, Dict[str, Any]] = {}
+
+STRICT_BOT1_BRAIN_KEYS = [
+    "brand_name",
+    "start_state",
+    "intro_permission_message",
+    "call_purpose",
+    "location_or_identity_answer",
+    "who_are_you_answer",
+    "services_summary",
+    "pricing_policy",
+    "lead_source_policy",
+]
+
+
+def enforce_strict_bot1_brain_config(brain: Dict[str, Any]) -> Dict[str, Any]:
+    strict = deepcopy(brain)
+    for key in STRICT_BOT1_BRAIN_KEYS:
+        strict[key] = deepcopy(BOT1_BRAIN_DEFAULT_CONFIG[key])
+    return strict
 
 ACKNOWLEDGEMENTS = [
     "Achha.",
@@ -517,7 +545,7 @@ def meaningful_text(text: str) -> bool:
 
 
 def is_confusion_only(text: str, current_state: str) -> bool:
-    if current_state in {"business_understanding", "confirm_enquiry"}:
+    if current_state in {"opening_permission", "business_understanding", "confirm_enquiry"}:
         return False
     value = compact_text(text)
     if current_state == "decision_readiness":
@@ -715,8 +743,58 @@ def is_busy_lead(text: str) -> bool:
             "abhi baat nahi ho payegi",
             "call later",
             "later call",
+            "baad me call",
+            "baad mein call",
+            "baad me baat",
+            "baad mein baat",
+            "kal call",
+            "kal baat",
         ],
     )
+
+
+def is_hold_intent(text: str) -> bool:
+    value = compact_text(text)
+    return includes_any(
+        value,
+        [
+            "ek minute",
+            "one minute",
+            "ruko",
+            "ruk jao",
+            "hold on",
+            "wait",
+            "pehle suno",
+            "pahle suno",
+            "thoda ruko",
+        ],
+    )
+
+
+def is_unclear_speech(text: str, current_state: str = "") -> bool:
+    raw = sanitize_user_text(text)
+    value = compact_text(raw)
+    if not value:
+        return True
+    if is_resume_intent(raw) or detect_faq_intent(raw) or is_hold_intent(raw):
+        return False
+    if value in {
+        "hmm",
+        "hm",
+        "umm",
+        "um",
+        "uh",
+        "noise",
+        "garbled",
+        "unclear",
+        "audio unclear",
+    }:
+        return True
+    if is_confusion_only(raw, current_state):
+        return True
+    if not re.search(r"[a-zA-Z0-9\u0900-\u097f]", raw):
+        return True
+    return False
 
 
 def is_not_interested(text: str) -> bool:
@@ -848,7 +926,7 @@ def detect_faq_intent(text: str) -> str:
             "ap kaun ho",
         ],
     ):
-        return "company"
+        return "who_are_you"
     if includes_any(
         value,
         [
@@ -1281,6 +1359,7 @@ def load_bot1_brain(client_id: str = "") -> Dict[str, Any]:
             break
         except Exception:
             continue
+    brain = enforce_strict_bot1_brain_config(brain)
     _BOT1_BRAIN_CACHE[cache_key] = deepcopy(brain)
     return brain
 
@@ -1346,7 +1425,7 @@ def bot1_brain_reply(
         return _brain_text(brain, "call_purpose")
     if faq_intent == "where_from":
         return _brain_text(brain, "location_or_identity_answer")
-    if faq_intent == "company":
+    if faq_intent in {"company", "who_are_you"}:
         who_are_you = _brain_text(brain, "who_are_you_answer")
         if who_are_you:
             return who_are_you
@@ -2816,7 +2895,17 @@ def combine_prefix_and_question(prefix: str, question: str) -> str:
         return prefix + question
 
 
+def combine_answer_and_question(answer: str, question: str) -> str:
+    answer = str(answer or "").strip()
+    question = str(question or "").strip()
+    if answer and question:
+        return f"{answer} {question}"
+    return answer or question
+
+
 def question_for(state: str, fields: Dict[str, Any], _history: List[Dict[str, Any]]) -> str:
+    if state in {"opening_permission", "confirm_enquiry"}:
+        return OPENING_PERMISSION
     language = str(fields.get("lead_language") or "hinglish")
     questions = questions_for_language(language)
     if state == "completed":
@@ -2960,8 +3049,9 @@ def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
 
     # Fallbacks for business_understanding
     if current_state == "business_understanding" and not callback_time:
+        current_process_fields = detect_current_process_fields(clean_text)
         business_fallback = clean_business_category_answer(clean_text)
-        if not extracted.get("business_category") and meaningful_text(business_fallback) and not is_weak_business_fallback(business_fallback) and not should_block_fallback_capture(clean_text):
+        if not current_process_fields and not extracted.get("business_category") and meaningful_text(business_fallback) and not is_weak_business_fallback(business_fallback) and not should_block_fallback_capture(clean_text):
             is_just_city = False
             city_in_fallback = detect_city(business_fallback)
             if city_in_fallback:
@@ -3092,7 +3182,7 @@ def is_resume_intent(text: str) -> bool:
         "sure", "go on", "proceed", "tell me", "ji", "yes please", "please go ahead"
     ]
     words = value.split()
-    if len(words) <= 3 and includes_any(value, resume_terms):
+    if len(words) <= 4 and includes_any(value, resume_terms):
         return True
     return False
 
@@ -3150,16 +3240,9 @@ class Bot1StateController:
         self.brain = load_bot1_brain(client_id)
         self.fields = empty_fields()
         
-        start_state = self.brain.get("start_state", "business_understanding")
-        self.current_state = start_state
+        self.current_state = "opening_permission"
         self.history: List[Dict[str, Any]] = []
-        
-        if start_state == "confirm_enquiry":
-            brand = self.brain.get("brand_name", "Your Local Online")
-            intro = self.brain.get("intro_permission_message", BOT1_BRAIN_DEFAULT_CONFIG["intro_permission_message"])
-            self.exact_next_question = intro.replace("{brand_name}", brand).strip()
-        else:
-            self.exact_next_question = QUESTIONS.get(start_state, QUESTIONS["business_understanding"])
+        self.exact_next_question = OPENING_PERMISSION
             
         self.answer_metadata: Dict[str, Any] = {}
         self._reset_answer_metadata()
@@ -3234,6 +3317,9 @@ class Bot1StateController:
         text = sanitize_user_text(user_text)
         prev_state = self.current_state
 
+        if self.current_state == "confirm_enquiry":
+            self.current_state = "opening_permission"
+            prev_state = self.current_state
         if self.current_state in {"callback_time", "callback_or_demo"}:
             self.current_state = "scheduling"
         if self.current_state == "call_summary":
@@ -3257,6 +3343,20 @@ class Bot1StateController:
 
         # Language switch preference switch (without advancing)
         language_request = requested_language(text)
+        if language_request and self.current_state == "opening_permission":
+            self.fields["lead_language"] = language_request
+            next_state = earliest_missing_state(self.fields)
+            next_question = question_for(next_state, self.fields, self.history)
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {"speaker": "bot", "text": next_question, "state": next_state},
+                ]
+            )
+            self.current_state = next_state
+            self.exact_next_question = next_question
+            return self._build_response()
+
         if language_request:
             self.fields["lead_language"] = language_request
             next_question = question_for(self.current_state, self.fields, self.history)
@@ -3270,7 +3370,7 @@ class Bot1StateController:
             return self._build_response()
 
         # Repeat request handling
-        if is_repeat_intent(text):
+        if is_repeat_intent(text) and self.current_state != "opening_permission":
             next_question = repeat_question_for(self.current_state, self.fields, self.history)
             self.history.extend(
                 [
@@ -3397,14 +3497,83 @@ class Bot1StateController:
                 self.exact_next_question = next_question
                 return self._build_response()
 
+        # --- PRIORITY 2: Busy / Call Later ---
+        if is_busy_lead(text):
+            busy_extracted = extract_fields(text, self.current_state)
+            self.fields = merge_fields(self.fields, busy_extracted)
+            self.fields["busy_callback_requested"] = True
+            callback_time = (
+                self.fields.get("callback_time")
+                or self.fields.get("early_callback_time")
+                or busy_extracted.get("callback_time")
+                or busy_extracted.get("early_callback_time")
+            )
+            if callback_time:
+                self.fields["callback_time"] = callback_time
+                self.fields["conversation_completed"] = True
+                self.current_state = "completed"
+                next_question = "Sure, callback time note kar liya. Hamari team aapse connect karegi. Thank you."
+            else:
+                self.current_state = "scheduling"
+                next_question = BUSY_CALLBACK_QUESTION
+
+            self.fields["awaiting_resume_after_brain"] = False
+            self.fields["pending_state_before_brain"] = ""
+            self.fields["last_brain_intent"] = ""
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {
+                        "speaker": "bot",
+                        "text": next_question,
+                        "state": self.current_state,
+                        "intent": "busy_callback",
+                    },
+                ]
+            )
+            self.exact_next_question = next_question
+            return self._build_response()
+
+        # --- PRIORITY 3: Hold / Pause ---
+        if is_hold_intent(text):
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {
+                        "speaker": "bot",
+                        "text": HOLD_REPLY,
+                        "state": self.current_state,
+                        "intent": "hold",
+                    },
+                ]
+            )
+            self.exact_next_question = HOLD_REPLY
+            return self._build_response()
+
+        # --- PRIORITY 4: Unclear Speech ---
+        if is_unclear_speech(text, self.current_state):
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {
+                        "speaker": "bot",
+                        "text": UNCLEAR_REPLY,
+                        "state": self.current_state,
+                        "intent": "unclear",
+                    },
+                ]
+            )
+            self.exact_next_question = UNCLEAR_REPLY
+            return self._build_response()
+
         # --- PRIORITY 2: Resume Intent after Brain Answer ---
         if self.fields.get("awaiting_resume_after_brain") and is_resume_intent(text):
             self.fields["awaiting_resume_after_brain"] = False
             self.fields["pending_state_before_brain"] = ""
             self.fields["last_brain_intent"] = ""
 
-            if self.current_state == "confirm_enquiry":
-                prev_state = "confirm_enquiry"
+            if self.current_state in {"confirm_enquiry", "opening_permission"}:
+                prev_state = self.current_state
                 next_state = earliest_missing_state(self.fields)
                 next_question = question_for(next_state, self.fields, self.history)
                 prefix = get_bridge_prefix(prev_state, next_state, self.fields, text)
@@ -3526,23 +3695,31 @@ class Bot1StateController:
                     self.fields["conversation_completed"] = True
                 self.current_state = next_state
 
+            next_state = earliest_missing_state(self.fields)
+            if next_state == "completed":
+                self.fields["conversation_completed"] = True
+            self.current_state = next_state
+
             answer = bot1_brain_reply(
                 faq_intent=faq_intent,
                 off_flow_intent=off_flow_intent,
                 text=text,
                 brain=self.brain,
             )
+            resume_question = ""
+            if not self.fields.get("conversation_completed"):
+                resume_question = question_for(next_state, self.fields, self.history)
+            spoken_reply = combine_answer_and_question(answer, resume_question)
 
-            # Set brain wait state
-            self.fields["awaiting_resume_after_brain"] = True
-            self.fields["pending_state_before_brain"] = self.current_state
+            self.fields["awaiting_resume_after_brain"] = False
+            self.fields["pending_state_before_brain"] = ""
             self.fields["last_brain_intent"] = faq_intent or off_flow_intent
 
             self._reset_answer_metadata()
             self._set_answer_metadata(
                 answer=answer,
                 answer_source="local_brain",
-                resume_question="", # Do NOT force resume question immediately
+                resume_question=resume_question,
                 faq_intent=faq_intent or off_flow_intent,
                 route_started_at=route_started_at,
                 llm_eligible=False,
@@ -3553,13 +3730,13 @@ class Bot1StateController:
                     {"speaker": "user", "text": text},
                     {
                         "speaker": "bot",
-                        "text": answer,
+                        "text": spoken_reply,
                         "state": self.current_state,
                         "intent": faq_intent or off_flow_intent,
                     },
                 ]
             )
-            self.exact_next_question = answer
+            self.exact_next_question = spoken_reply
             return self._build_response()
 
         # --- PRIORITY 7: Repeat/Resume Current Question Fallback ---
@@ -3584,14 +3761,13 @@ class Bot1StateController:
             return self._build_response()
 
         if is_confusion_only(text, self.current_state):
-            next_question = repeat_question_for(self.current_state, self.fields, self.history)
             self.history.extend(
                 [
                     {"speaker": "user", "text": text},
-                    {"speaker": "bot", "text": next_question, "state": self.current_state},
+                    {"speaker": "bot", "text": UNCLEAR_REPLY, "state": self.current_state},
                 ]
             )
-            self.exact_next_question = next_question
+            self.exact_next_question = UNCLEAR_REPLY
             return self._build_response()
 
         # Default fallback extraction capture
