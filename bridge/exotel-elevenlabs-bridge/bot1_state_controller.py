@@ -1228,7 +1228,10 @@ def _deep_merge_dict(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str
 
 
 def bot1_repo_root() -> str:
-    return os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    dirname = os.path.dirname(os.path.abspath(__file__))
+    if os.path.isdir(os.path.join(dirname, "..", "clients")):
+        return os.path.abspath(os.path.join(dirname, ".."))
+    return os.path.abspath(os.path.join(dirname, "..", ".."))
 
 
 def bot1_brain_candidate_paths(client_id: str = "") -> List[str]:
