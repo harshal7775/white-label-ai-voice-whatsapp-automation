@@ -6,6 +6,10 @@ All targeted QA fixes, configurable startup flow features, and scenario-based te
 
 ## Changes Made
 
+### 0. Docker Path Resolution Fix for Repo Root (`bot1_repo_root`)
+- **Requirement**: Correctly locate the client configuration JSON (`bot1_brain.json`) inside the Docker container layout.
+- **Fix**: Updated [bot1_repo_root](file:///c:/Users/badgu/Documents/Codex/2026-05-12/you-are-helping-me-finish-a/white-label-ai-voice-whatsapp-automation/bridge/exotel-elevenlabs-bridge/bot1_state_controller.py#L1230) to check if the `clients` directory exists either one level up (as in the Docker container's flatter structure `/app/clients`) or two levels up (as in the local dev directory tree), ensuring config is parsed properly inside the container.
+
 ### 1. Configurable Startup Flow (`start_state`)
 - **Requirement**: Support a configurable first message / startup flow starting at `confirm_enquiry` before moving to `business_understanding`.
 - **Fix**: 
