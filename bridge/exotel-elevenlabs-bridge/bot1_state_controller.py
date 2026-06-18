@@ -37,8 +37,9 @@ FIELD_BY_STATE = {
 }
 
 OPENING_PERMISSION = (
-    "Hello, Your Local Online team here. You had enquired for marketing services. "
-    "Is this a good time to talk?"
+    "Hello, Your Local Online team se bol raha hu. "
+    "Aapne marketing services ke liye enquiry ki thi. "
+    "Kya abhi baat karne ka sahi time hai?"
 )
 
 HOLD_REPLY = "Sure, boliye."
@@ -60,7 +61,7 @@ QUESTIONS = {
 
 ENGLISH_QUESTIONS = {
     "opening_permission": OPENING_PERMISSION,
-    "confirm_enquiry": "Hello, Your Local Online team here. You had enquired for marketing services. Is this a good time to talk?",
+    "confirm_enquiry": OPENING_PERMISSION,
     "business_understanding": "What business are you running? Which city or market do you serve?",
     "need_discovery": "Are you looking for more leads, appointment booking, better follow-up, content support, or full marketing management?",
     "current_process": "How are you handling leads today? Do you already run ads? Is there a salesperson or telecaller in place?",
