@@ -1526,7 +1526,7 @@ class StrictPriorityRouterTests(unittest.TestCase):
         self.assertEqual(result["captured_fields"]["business_category"], "restaurant")
         self.assertEqual(result["captured_fields"]["city_or_area"], "Pune")
         self.assertEqual(result["faq_intent"], "services")
-        self.assertIn("Hum ads, lead generation, website", result["exact_next_question"])
+        self.assertIn("Hum ads, leads, website", result["exact_next_question"])
         self.assertIn(QUESTIONS["need_discovery"], result["exact_next_question"])
 
     def test_ads_chalata_hu_captures_ads_but_still_asks_business(self):

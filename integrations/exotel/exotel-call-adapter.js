@@ -168,6 +168,7 @@ function buildCustomField(payload) {
     lead_id: payload.lead_id,
     client_id: payload.client_id,
     agency_id: payload.agency_id,
+    name: payload.lead_name || "",
     sla_status: payload.sla_status,
     source: payload.source || {}
   });

@@ -98,6 +98,67 @@ bot1_recent_call_context_lock = threading.Lock()
 _elevenlabs_agent_tts_config_cache: Dict[str, Dict[str, Any]] = {}
 _elevenlabs_agent_tts_config_lock = threading.Lock()
 
+# --- Inbound caller name resolution (optional, opt-in via environment) ------
+# For OUTBOUND calls the lead name arrives in Exotel custom parameters (from GHL),
+# so the bot can already greet "Namaste <name> ji". For INBOUND calls (a lead
+# dials the number) Exotel only provides a phone number, so the name must be
+# looked up. This optional map lets known/test numbers be greeted by name WITHOUT
+# committing any PII to the repo: set BOT1_KNOWN_CONTACTS_JSON to a JSON object
+# like {"9876543210": "Harshal"}, or BOT1_KNOWN_CONTACTS_FILE to a JSON file path.
+# In production this hook can be replaced by a GHL phone -> contact lookup.
+_known_contacts_cache: Optional[Dict[str, str]] = None
+_known_contacts_lock = threading.Lock()
+
+
+def _phone_match_key(phone: str) -> str:
+    """Normalise a phone number to its last 10 digits for tolerant matching."""
+    digits = re.sub(r"\D", "", str(phone or ""))
+    return digits[-10:] if len(digits) >= 10 else digits
+
+
+def _load_known_contacts() -> Dict[str, str]:
+    global _known_contacts_cache
+    with _known_contacts_lock:
+        if _known_contacts_cache is not None:
+            return _known_contacts_cache
+        raw = os.getenv("BOT1_KNOWN_CONTACTS_JSON", "").strip()
+        if not raw:
+            path = os.getenv("BOT1_KNOWN_CONTACTS_FILE", "").strip()
+            if not path:
+                # Default: an optional local, git-ignored file next to this module.
+                # Lets test/known numbers be greeted by name with no env setup,
+                # while keeping phone numbers (PII) out of the committed repo.
+                path = os.path.join(
+                    os.path.dirname(os.path.abspath(__file__)),
+                    "known_contacts.local.json",
+                )
+            if path and os.path.exists(path):
+                try:
+                    with open(path, "r", encoding="utf-8") as fh:
+                        raw = fh.read()
+                except Exception:
+                    raw = ""
+        contacts: Dict[str, str] = {}
+        if raw:
+            try:
+                data = json.loads(raw)
+                if isinstance(data, dict):
+                    for number, name in data.items():
+                        key = _phone_match_key(number)
+                        if key and isinstance(name, str) and name.strip():
+                            contacts[key] = name.strip()
+            except Exception:
+                contacts = {}
+        _known_contacts_cache = contacts
+        return contacts
+
+
+def resolve_known_contact_name(phone: str) -> str:
+    """Return a configured contact name for an inbound caller number, else ''."""
+    if not phone:
+        return ""
+    return _load_known_contacts().get(_phone_match_key(phone), "")
+
 
 DIRECT_TTS_TEXT_REPLACEMENTS = (
     (
@@ -2150,6 +2211,12 @@ class ConversationBridge:
                     agency_id=params.get("agency_id") or "",
                     client_id=params.get("client_id") or "",
                     conversation_id=metadata.stream_sid or "",
+                    lead_name=(
+                        params.get("name")
+                        or params.get("lead_name")
+                        or resolve_known_contact_name(metadata.from_number)
+                        or ""
+                    ),
                 )
                 self.call_logger.log_bridge(
                     f"BOT1 state controller enabled; tool={self.config.bot1_state_controller_tool_name}"
@@ -3541,6 +3608,7 @@ def bot1_openai_brain_next():
                 agency_id=str(normalized_payload.get("agency_id", "")),
                 client_id=str(normalized_payload.get("client_id", "")),
                 conversation_id=call_id,
+                lead_name=str(normalized_payload.get("name", "") or normalized_payload.get("lead_name", "")),
             )
             bot1_save_session(call_id, controller, 0)
             session_created = True

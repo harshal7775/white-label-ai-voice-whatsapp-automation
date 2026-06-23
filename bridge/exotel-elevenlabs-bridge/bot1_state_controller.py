@@ -55,6 +55,59 @@ ENGLISH_OPENING_PERMISSION = (
     "Is this a good time to speak?"
 )
 
+
+def clean_lead_name(lead_name: str) -> str:
+    """Return a short, speakable first name for the greeting, or '' if unusable.
+
+    The lead name arrives from GHL via Exotel custom parameters and can be empty,
+    a full name, or junk ("null", a phone number, a title). We keep only the first
+    name token and reject anything that does not look like a real name, so the bot
+    never greets the caller with garbage. Returning '' keeps the original
+    non-personalised greeting and preserves existing nameless behaviour.
+    """
+    if not lead_name:
+        return ""
+    raw = str(lead_name).strip()
+    if not raw:
+        return ""
+    if raw.lower() in {"null", "none", "undefined", "lead", "customer", "unknown", "test", "na"}:
+        return ""
+    parts = [p.strip(".,;:!?\"'()[]{}") for p in raw.split()]
+    parts = [p for p in parts if p]
+    if not parts:
+        return ""
+    first = parts[0]
+    if first.lower() in {"mr", "mrs", "ms", "dr", "shri", "smt", "sri"} and len(parts) > 1:
+        first = parts[1]
+    if not any(ch.isalpha() for ch in first):
+        return ""
+    if not (2 <= len(first) <= 20):
+        return ""
+    return first[:1].upper() + first[1:]
+
+
+def opening_permission_for(lead_name: str = "", english: bool = False) -> str:
+    """Opening greeting, personalised with the lead's first name when available.
+
+    Falls back to the original non-personalised greeting when no usable name is
+    present, so behaviour and tests are unchanged for nameless calls.
+    """
+    name = clean_lead_name(lead_name)
+    if not name:
+        return ENGLISH_OPENING_PERMISSION if english else OPENING_PERMISSION
+    if english:
+        return (
+            f"Hi {name}, I'm calling from Your Local Online. "
+            "You requested marketing help. "
+            "Is this a good time to speak?"
+        )
+    return (
+        f"Namaste {name} ji. Main Your Local Online team se bol raha hu. "
+        "Aapne marketing ke liye details share ki thi. "
+        "Kya abhi baat kar sakte hain?"
+    )
+
+
 HOLD_REPLY = "Sure, main line par hu."
 ENGLISH_HOLD_REPLY = "Sure, I'm on the line."
 UNCLEAR_REPLY = "Sorry, clear nahi hua. Aap ek baar dobara bolenge?"
@@ -769,11 +822,11 @@ BUSINESS_FAQ_INTENTS = {
 
 FIXED_ANSWER_BANK = {
     "hinglish": {
-        "who_are_you": "Main Your Local Online team se bol raha hu. Aapki marketing help request ke liye call hai.",
-        "where_from": "Main Your Local Online team se bol raha hu. Aapki marketing help request ke liye call hai.",
-        "why_call": "Aapne marketing help ke liye request bheji thi. Isi liye call kiya hai.",
-        "lead_source": "Aapka contact marketing request ke through mila tha. Main basic requirement confirm kar raha hu.",
-        "services": "Hum ads, lead generation, website, C R M follow-up, WhatsApp automation aur A I calling setup me help karte hain.",
+        "who_are_you": "Main Your Local Online team se bol raha hu.",
+        "where_from": "Main Your Local Online se hi call kar raha hu.",
+        "why_call": "Aapne marketing help maangi thi, usi ka quick follow-up hai.",
+        "lead_source": "Aapka number aapki marketing request se hi mila tha.",
+        "services": "Hum ads, leads, website aur WhatsApp automation me help karte hain.",
         "pricing": "Pricing scope pe depend karti hai. Ads, website, automation aur lead volume ke hisaab se. Requirement clear hone ke baad team exact package suggest karegi.",
         "process_question": "Pehle requirement samajhte hain. Phir team business ke hisab se plan suggest karti hai.",
         "content_support": "Content ke liye hum posts, reels ideas aur ad creatives plan karte hain.",
@@ -798,11 +851,11 @@ FIXED_ANSWER_BANK = {
         "unrelated_redirect": "Is sawal ke liye hamari team aapko properly guide kar degi. Pehle basic requirement complete kar lete hain.",
     },
     "english": {
-        "who_are_you": "I'm calling from Your Local Online. We help businesses with marketing, leads, and automation.",
-        "where_from": "I'm calling from Your Local Online. This is for your marketing request.",
-        "why_call": "You requested marketing help. That is why I called.",
-        "lead_source": "Your contact came through a marketing request. I'm only confirming the basic requirement.",
-        "services": "We help with ads, lead generation, websites, CRM follow up, WhatsApp automation, and AI calling.",
+        "who_are_you": "I'm calling from the Your Local Online team.",
+        "where_from": "I'm calling from Your Local Online.",
+        "why_call": "You'd asked for marketing help, so this is a quick follow-up.",
+        "lead_source": "Your number came from your marketing enquiry.",
+        "services": "We help with ads, leads, websites, and WhatsApp automation.",
         "pricing": "Pricing depends on the requirement and scope. The team can guide you in a short consultation.",
         "process_question": "The team first understands your requirement, then suggests the right marketing and follow up setup.",
         "content_support": "For content, we plan posts, reel ideas, and ad creatives.",
@@ -1506,6 +1559,8 @@ def detect_question_only_intent(text: str) -> str:
         return "where_from"
     if includes_any(value, ["why did you call", "why are you calling", "what is this call about", "reason for calling", "call kyu", "call kyun", "kyu call", "kyun call", "kisliye call", "kis liye call", "call kisliye", "call ka reason"]):
         return "why_call"
+    if includes_any(value, ["kis service", "kaunsi service", "kaun si service", "konsi service", "kaunsi sevice", "service ke baare", "service ke liye", "kya service", "service kya", "kis cheez ke liye", "kis baare me call", "what service is this", "which service is this", "what is this service"]):
+        return "services"
     if not is_real_question_or_interruption(text):
         return ""
     if includes_any(
@@ -6008,17 +6063,19 @@ class Bot1StateController:
         agency_id: str = "",
         client_id: str = "",
         conversation_id: str = "",
+        lead_name: str = "",
     ):
         self.lead_id = lead_id
         self.agency_id = agency_id
         self.client_id = client_id
         self.conversation_id = conversation_id
+        self.lead_name = clean_lead_name(lead_name)
         self.brain = load_bot1_brain(client_id)
         self.fields = empty_fields()
-        
+
         self.current_state = "opening_permission"
         self.history: List[Dict[str, Any]] = []
-        self.exact_next_question = OPENING_PERMISSION
+        self.exact_next_question = opening_permission_for(self.lead_name)
             
         self.answer_metadata: Dict[str, Any] = {}
         self._reset_answer_metadata()

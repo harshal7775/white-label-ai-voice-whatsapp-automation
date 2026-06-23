@@ -60,6 +60,7 @@ function buildPayload(leadEvent, clientConfig) {
     lead_id: required("lead_id", leadEvent.lead_id),
     agency_id: required("agency_id", leadEvent.agency_id),
     client_id: required("client_id", leadEvent.client_id),
+    lead_name: (leadEvent.lead && leadEvent.lead.name) || "",
     caller_phone: callerPhone,
     client_brand_name: required(
       "client_brand_name",
