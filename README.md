@@ -29,6 +29,18 @@ Live onboarding still requires client-owned Exotel, ElevenLabs, GHL, and WABB cr
 - Keep all account-specific values configurable.
 - Do not hardcode AWS account, Exotel trial number, GHL IDs, WABB tokens, ElevenLabs keys, voice IDs, or agent IDs.
 
+## Developer KT Docs
+
+For senior-developer orientation, start with:
+
+- [Developer KT overview](docs/DEVELOPER_KT_OVERVIEW.md)
+- [Codebase structure](docs/CODEBASE_STRUCTURE.md)
+- [Voice-call architecture](docs/VOICE_CALL_ARCHITECTURE.md)
+- [Bot 1 controller brain](docs/BOT1_CONTROLLER_BRAIN.md)
+- [LLM/OpenAI route](docs/LLM_OPENAI_ROUTE.md)
+- [Integrations developer map](docs/INTEGRATIONS_DEVELOPER_MAP.md)
+- [Current brain limitations](docs/CURRENT_BRAIN_LIMITATIONS.md)
+
 ## Local Mock Test Commands
 
 - `npm run validate:mock`: validates stable mock payload examples.

@@ -1558,5 +1558,107 @@ class StrictPriorityRouterTests(unittest.TestCase):
         self.assertEqual(unclear["current_state"], "opening_permission")
 
 
+class BasicCallerInterruptTests(unittest.TestCase):
+    """Caller-origin questions stay local and resume the controller immediately."""
+
+    def setUp(self):
+        controller_module._BOT1_BRAIN_CACHE.clear()
+
+    @patch("bot1_state_controller.classify_with_external_nlu")
+    @patch.dict(
+        os.environ,
+        {
+            "OPENAI_API_KEY": "test-only-key",
+            "BOT1_EXTERNAL_NLU_ENABLED": "true",
+            "BOT1_ALLOW_EXTERNAL_NLU_IN_TESTS": "true",
+        },
+        clear=False,
+    )
+    def test_basic_caller_questions_are_local_global_interrupts(self, mocked_external):
+        cases = {
+            "aap kaun bol rahe ho?": "who_are_you",
+            "aap kahan se baat kar rahe ho?": "where_from",
+            "call kyu kiya?": "why_call",
+            "mera number kahan se mila?": "lead_source",
+            "kaunsi company?": "who_are_you",
+            "who are you?": "who_are_you",
+            "why are you calling?": "why_call",
+            "how did you get my number?": "lead_source",
+        }
+        for user_text, expected_intent in cases.items():
+            with self.subTest(user_text=user_text):
+                controller = Bot1StateController(lead_id="basic_interrupt")
+                controller.current_state = "need_discovery"
+                result = controller.advance(user_text)
+
+                self.assertEqual(result["nlu_intent"], expected_intent)
+                self.assertFalse(result["used_openai_api"])
+                self.assertEqual(result["answer_source"], "local_guard")
+                self.assertEqual(result["current_state"], "need_discovery")
+                self.assertFalse(
+                    result["captured_fields"]["awaiting_continue_after_interruption"]
+                )
+                self.assertFalse(
+                    result["captured_fields"]["awaiting_resume_after_brain"]
+                )
+                expected_question = (
+                    ENGLISH_QUESTIONS["need_discovery"]
+                    if result["captured_fields"]["lead_language"] == "english"
+                    else QUESTIONS["need_discovery"]
+                )
+                self.assertIn(expected_question, result["spoken_reply"])
+                self.assertNotIn("Sorry, clear nahi hua", result["spoken_reply"])
+        mocked_external.assert_not_called()
+
+    @patch("bot1_state_controller.classify_with_external_nlu")
+    @patch.dict(
+        os.environ,
+        {
+            "OPENAI_API_KEY": "test-only-key",
+            "BOT1_EXTERNAL_NLU_ENABLED": "true",
+            "BOT1_ALLOW_EXTERNAL_NLU_IN_TESTS": "true",
+        },
+        clear=False,
+    )
+    def test_mixed_business_and_caller_question_captures_then_resumes(self, mocked_external):
+        controller = Bot1StateController(lead_id="mixed_basic_interrupt")
+        controller.current_state = "business_understanding"
+        result = controller.advance(
+            "Mera interior designing business hai, Pune target karta hu. "
+            "Aap kahan se bol rahe ho?"
+        )
+
+        self.assertEqual(result["captured_fields"]["business_category"], "interior designing")
+        self.assertEqual(result["captured_fields"]["city_or_area"], "Pune")
+        self.assertEqual(result["current_state"], "need_discovery")
+        self.assertFalse(result["used_openai_api"])
+        self.assertFalse(result["captured_fields"]["awaiting_resume_after_brain"])
+        self.assertIn(QUESTIONS["need_discovery"], result["spoken_reply"])
+        mocked_external.assert_not_called()
+
+    @patch("bot1_state_controller.classify_with_external_nlu")
+    @patch.dict(
+        os.environ,
+        {
+            "OPENAI_API_KEY": "test-only-key",
+            "BOT1_EXTERNAL_NLU_ENABLED": "true",
+            "BOT1_ALLOW_EXTERNAL_NLU_IN_TESTS": "true",
+        },
+        clear=False,
+    )
+    def test_opening_caller_question_continues_with_first_business_question(self, mocked_external):
+        controller = Bot1StateController(lead_id="opening_basic_interrupt")
+        result = controller.advance("Aap kaun bol rahe ho?")
+
+        self.assertEqual(result["current_state"], "business_understanding")
+        self.assertTrue(result["captured_fields"]["enquiry_confirmed"])
+        self.assertFalse(result["used_openai_api"])
+        self.assertFalse(
+            result["captured_fields"]["awaiting_continue_after_interruption"]
+        )
+        self.assertIn(QUESTIONS["business_understanding"], result["spoken_reply"])
+        mocked_external.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

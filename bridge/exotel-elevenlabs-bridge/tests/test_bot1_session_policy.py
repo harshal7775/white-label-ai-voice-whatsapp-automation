@@ -1,4 +1,4 @@
-import time
+﻿import time
 import unittest
 
 from bot1_session_policy import (
@@ -9,7 +9,11 @@ from bot1_session_policy import (
     bot1_resolve_session_key,
     bot1_should_reset_fallback_session,
 )
-from bot1_state_controller import Bot1StateController, QUESTIONS
+from bot1_state_controller import (
+    Bot1StateController,
+    OPENING_PERMISSION_CONFIRMED_REPLY,
+    QUESTIONS,
+)
 
 
 def make_session(controller, updated_at=None):
@@ -49,7 +53,7 @@ class Bot1FallbackSessionPolicyTests(unittest.TestCase):
         fresh = Bot1StateController(lead_id="lead_reset_1_fresh")
         result = fresh.advance("haan")
         self.assertEqual(result["current_state"], "business_understanding")
-        self.assertEqual(result["exact_next_question"], QUESTIONS["business_understanding"])
+        self.assertEqual(result["exact_next_question"], OPENING_PERMISSION_CONFIRMED_REPLY)
 
     def test_old_missing_call_id_session_older_than_two_minutes_resets(self):
         controller = Bot1StateController(lead_id="lead_reset_2")
@@ -160,20 +164,23 @@ class Bot1FallbackSessionPolicyTests(unittest.TestCase):
     def test_full_no_call_id_live_like_flow_still_reaches_completed(self):
         controller = Bot1StateController(lead_id="lead_reset_5")
         turns = [
-            ("interior design", "Samajh gaya, interior. Aap kis city ya market ko serve karte hain?"),
-            ("Jamshedpur", "Thik hai. Aapko zyada leads chahiye, appointment booking chahiye, better follow up chahiye, content support chahiye, ya full marketing management?"),
-            ("appointment booking", "Thik hai. Aaj aap leads ka follow up kaise handle kar rahe hain? Kya aap ads run karte hain? Aur kya sales person ya telecaller already hai?"),
-            ("telecaller", "Thik hai. Kya leads cold ho jaati hain? Follow up slow hota hai? Ya enquiries convert nahi ho rahi hain?"),
-            ("enquiries convert nahi ho rahi", "Haan, yeh dono hi common problem hain. Ek month mein roughly kitni leads aati hain? Aur aap kitni jaldi start karna chahte hain?"),
-            ("50 leads aati hain aur next week start karna hai", "Noted. Kya aap decision maker hain? Ya next call mein kisi aur ko bhi include karna chahiye?"),
-            ("ha main owner hu", "Kya aap quick demo ya consultation lena chahenge? Kaunsa time best rahega?"),
-            ("demo kal sham ko 5 baje", "Perfect. Saari details note kar li hain. Hamari team aapse connect karegi. Thank you."),
-            ("okay thank you", "Perfect. Saari details note kar li hain. Hamari team aapse connect karegi. Thank you."),
+            ("interior design", "interior designing ke liye aap kis city ko target karte hain?"),
+            ("Jamshedpur", QUESTIONS["need_discovery"]),
+            ("appointment booking", QUESTIONS["current_process"]),
+            (
+                "telecaller",
+                "Accha. Abhi main problem kya hai? Leads cold hain, follow-up slow hai, ya conversion kam hai?",
+            ),
+            ("enquiries convert nahi ho rahi", QUESTIONS["volume_urgency"]),
+            ("50 leads aati hain aur next week start karna hai", QUESTIONS["decision_readiness"]),
+            ("ha main owner hu", QUESTIONS["scheduling"]),
+            ("demo kal sham ko 5 baje", QUESTIONS["completed"]),
+            ("okay thank you", QUESTIONS["completed"]),
         ]
 
         for utterance, expected_reply in turns:
             result = controller.advance(utterance)
-            self.assertEqual(result["exact_next_question"], expected_reply)
+            self.assertTrue(result["exact_next_question"].endswith(expected_reply))
 
         self.assertEqual(result["current_state"], "completed")
 
@@ -203,7 +210,7 @@ class Bot1FallbackSessionPolicyTests(unittest.TestCase):
         fresh = Bot1StateController(lead_id="lead_reset_6_fresh")
         result = fresh.advance("ji haan")
         self.assertEqual(result["current_state"], "business_understanding")
-        self.assertEqual(result["exact_next_question"], QUESTIONS["business_understanding"])
+        self.assertEqual(result["exact_next_question"], OPENING_PERMISSION_CONFIRMED_REPLY)
         self.assertNotEqual(result["exact_next_question"], "kya aap quick demo ya consultation lena chahenge? Kaunsa time aapke liye best rahega?")
 
 
@@ -274,13 +281,13 @@ class Bot1SessionIdentityTests(unittest.TestCase):
         self.assertEqual(key1, key2)
         self.assertEqual(key2, key3)
         self.assertEqual(turn1["current_state"], "business_understanding")
-        self.assertEqual(turn1["exact_next_question"], "Samajh gaya, interior. Aap kis city ya market ko serve karte hain?")
+        self.assertEqual(turn1["exact_next_question"], "interior designing ke liye aap kis city ko target karte hain?")
         self.assertEqual(turn2["current_state"], "need_discovery")
-        self.assertEqual(turn2["exact_next_question"], "Thik hai. Aapko zyada leads chahiye, appointment booking chahiye, better follow up chahiye, content support chahiye, ya full marketing management?")
+        self.assertTrue(turn2["exact_next_question"].endswith(QUESTIONS["need_discovery"]))
         self.assertEqual(turn3["current_state"], "current_process")
         self.assertEqual(
             turn3["exact_next_question"],
-            "Thik hai. Aaj aap leads ka follow up kaise handle kar rahe hain? Kya aap ads run karte hain? Aur kya sales person ya telecaller already hai?",
+            "Got it. " + QUESTIONS["current_process"],
         )
 
     def test_missing_call_id_uses_latest_recent_call_sid_when_active_candidate_unavailable(self):
@@ -327,13 +334,13 @@ class Bot1SessionIdentityTests(unittest.TestCase):
         self.assertEqual(key1, key2)
         self.assertEqual(key2, key3)
         self.assertEqual(turn1["current_state"], "business_understanding")
-        self.assertEqual(turn1["exact_next_question"], "Samajh gaya, interior. Aap kis city ya market ko serve karte hain?")
+        self.assertEqual(turn1["exact_next_question"], "interior designing ke liye aap kis city ko target karte hain?")
         self.assertEqual(turn2["current_state"], "need_discovery")
-        self.assertEqual(turn2["exact_next_question"], "Thik hai. Aapko zyada leads chahiye, appointment booking chahiye, better follow up chahiye, content support chahiye, ya full marketing management?")
+        self.assertTrue(turn2["exact_next_question"].endswith(QUESTIONS["need_discovery"]))
         self.assertEqual(turn3["current_state"], "current_process")
         self.assertEqual(
             turn3["exact_next_question"],
-            "Thik hai. Aaj aap leads ka follow up kaise handle kar rahe hain? Kya aap ads run karte hain? Aur kya sales person ya telecaller already hai?",
+            "Got it. " + QUESTIONS["current_process"],
         )
 
     def test_two_explicit_call_id_values_do_not_share_state(self):
@@ -355,11 +362,11 @@ class Bot1SessionIdentityTests(unittest.TestCase):
         self.assertEqual(key_a, "explicit-a")
         self.assertEqual(key_b, "explicit-b")
         self.assertEqual(turn_a1["current_state"], "business_understanding")
-        self.assertEqual(turn_a1["exact_next_question"], "Samajh gaya, interior. Aap kis city ya market ko serve karte hain?")
+        self.assertEqual(turn_a1["exact_next_question"], "interior designing ke liye aap kis city ko target karte hain?")
         self.assertEqual(turn_a2["current_state"], "need_discovery")
-        self.assertEqual(turn_a2["exact_next_question"], "Thik hai. Aapko zyada leads chahiye, appointment booking chahiye, better follow up chahiye, content support chahiye, ya full marketing management?")
+        self.assertTrue(turn_a2["exact_next_question"].endswith(QUESTIONS["need_discovery"]))
         self.assertEqual(turn_b1["current_state"], "business_understanding")
-        self.assertEqual(turn_b1["exact_next_question"], "Samajh gaya, interior. Aap kis city ya market ko serve karte hain?")
+        self.assertEqual(turn_b1["exact_next_question"], "interior designing ke liye aap kis city ko target karte hain?")
 
     def test_no_active_call_generated_fallback_is_stable_with_ttl(self):
         payload = {
@@ -463,16 +470,16 @@ class Bot1SessionIdentityTests(unittest.TestCase):
 
         key_a, result_a = advance_for(call_a, "interior design")
         self.assertEqual(key_a, "conv-a")
-        self.assertEqual(result_a["exact_next_question"], "Samajh gaya, interior. Aap kis city ya market ko serve karte hain?")
+        self.assertEqual(result_a["exact_next_question"], "interior designing ke liye aap kis city ko target karte hain?")
 
         _, result_a = advance_for(call_a, "Jamshedpur")
         self.assertEqual(result_a["current_state"], "need_discovery")
-        self.assertEqual(result_a["exact_next_question"], "Thik hai. Aapko zyada leads chahiye, appointment booking chahiye, better follow up chahiye, content support chahiye, ya full marketing management?")
+        self.assertTrue(result_a["exact_next_question"].endswith(QUESTIONS["need_discovery"]))
 
         key_b, result_b = advance_for(call_b, "interior design")
         self.assertEqual(key_b, "conv-b")
         self.assertEqual(result_b["current_state"], "business_understanding")
-        self.assertEqual(result_b["exact_next_question"], "Samajh gaya, interior. Aap kis city ya market ko serve karte hain?")
+        self.assertEqual(result_b["exact_next_question"], "interior designing ke liye aap kis city ko target karte hain?")
 
     def test_fresh_call_starts_at_business_category_after_first_haan(self):
         identity = bot1_resolve_session_key(
@@ -488,7 +495,7 @@ class Bot1SessionIdentityTests(unittest.TestCase):
         result = controller.advance("Ji haan bolo")
 
         self.assertEqual(result["current_state"], "business_understanding")
-        self.assertEqual(result["exact_next_question"], QUESTIONS["business_understanding"])
+        self.assertEqual(result["exact_next_question"], OPENING_PERMISSION_CONFIRMED_REPLY)
 
 
 if __name__ == "__main__":
