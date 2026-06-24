@@ -118,20 +118,20 @@ VOLUME_RANGE_CONFIRMATION_REPLY = "Aap 15-16 leads bol rahe hain ya 15-16 days m
 VOLUME_SIMPLIFIED_QUESTION = "Monthly lagbhag kitni leads aati hain? Aur aap kab se start karna chahte hain?"
 PARTIAL_CONTINUATION_REPLY = "Aap apni baat complete kar dijiye."
 OPENING_PERMISSION_CONFIRMED_REPLY = (
-    "Thik hai. Aapka business kya hai? Aur aap kis city ya area ko target karte hain?"
+    "Thik hai. Aapka business kya hai aur aap kis city ya area me kaam karte hain?"
 )
 
 QUESTIONS = {
     "opening_permission": OPENING_PERMISSION,
     "confirm_enquiry": OPENING_PERMISSION,
-    "business_understanding": "Aapka business kya hai? Aur aap kis city ya area ko target karte hain?",
-    "need_discovery": "Thik hai, samajh gaya. Aapko mainly zyada leads chahiye, appointment booking, follow-up, ya full marketing management?",
-    "current_process": "Abhi aap leads aur follow-up kaise handle kar rahe hain? Ads chal rahe hain, sales team hai, ya sab manually ho raha hai?",
+    "business_understanding": "Pehle ye bataiye, aapka business kya hai aur aap kis city ya area me kaam karte hain?",
+    "need_discovery": "Samajh gaya. Aapko mainly zyada leads chahiye, ya appointment booking aur follow-up, ya phir poori marketing hum sambhaal lein?",
+    "current_process": "Abhi leads aur follow-up aap kaise manage karte hain? Koi ads ya sales team hai, ya sab khud hi dekhte hain?",
     "pain_points": "Samajh gaya. Abhi main problem kya hai? Leads cold hain, follow-up slow hai, ya conversion kam hai?",
     "volume_urgency": VOLUME_SIMPLIFIED_QUESTION,
-    "decision_readiness": "Thik hai. Decision aap lete hain, ya next call me kisi aur ko include karna hoga?",
-    "scheduling": "Accha. Quick demo ke liye kaunsa time best rahega?",
-    "completed": "Thik hai. Saari details note kar li hain. Hamari team aapse connect karegi.",
+    "decision_readiness": "Accha. Ye decision aap khud lete hain, ya kisi partner ko bhi saath rakhna chahenge?",
+    "scheduling": "Accha. Ek chhoti demo set kar dete hain, aapke liye kaunsa time theek rahega?",
+    "completed": "Bilkul, sab note kar liya hai. Hamari team jaldi aapse connect karegi. Aapka time dene ke liye shukriya.",
 }
 
 ENGLISH_QUESTIONS = {
@@ -144,20 +144,20 @@ ENGLISH_QUESTIONS = {
     "volume_urgency": "About how many leads come in monthly? When would you like to start?",
     "decision_readiness": "Are you the decision maker? Should we include anyone else on the next call?",
     "scheduling": "What time works best for a quick demo or consultation?",
-    "completed": "All details are noted. Our team will contact you.",
+    "completed": "Great, I have noted everything. Our team will connect with you shortly. Thanks for your time.",
 }
 
 REPEAT_QUESTIONS = QUESTIONS
 ENGLISH_REPEAT_QUESTIONS = ENGLISH_QUESTIONS
 
 CONTINUATION_QUESTIONS = {
-    "business_understanding": "Aap apna business aur city ya area bata dijiye.",
-    "need_discovery": "Aapko zyada leads, follow-up, ya full marketing management me kya help chahiye?",
-    "current_process": "Abhi leads aur follow-up kaise handle kar rahe hain?",
-    "pain_points": "Abhi sabse badi problem kya aa rahi hai? Conversion kam hai, follow-up slow hai, ya leads cold hain?",
-    "volume_urgency": "Monthly roughly kitni leads aati hain? Aur start kab karna chahte hain?",
-    "decision_readiness": "Final decision aap lete hain, ya partner ko include karna hoga?",
-    "scheduling": "Callback ke liye kaunsa time best rahega?",
+    "business_understanding": "Bas itna bata dijiye, aapka business kya hai aur kis city ya area me?",
+    "need_discovery": "Aapko zyada leads chahiye, follow-up, ya poori marketing hum sambhaal lein?",
+    "current_process": "Abhi leads aur follow-up aap kaise manage karte hain?",
+    "pain_points": "Abhi sabse badi dikkat kya aa rahi hai, conversion kam hai, follow-up slow hai, ya leads cold hain?",
+    "volume_urgency": "Mahine me roughly kitni leads aati hain, aur start kab karna chahenge?",
+    "decision_readiness": "Ye decision aap khud lete hain, ya kisi partner ko bhi saath rakhna chahenge?",
+    "scheduling": "Callback ke liye aapko kaunsa time theek rahega?",
 }
 
 ENGLISH_CONTINUATION_QUESTIONS = {
@@ -199,11 +199,11 @@ BOT1_BRAIN_DEFAULT_CONFIG: Dict[str, Any] = {
     "greeting_policy": "Namaste, main Your Local Online team se bol raha hu.",
     "lead_source_policy": "Aapka contact marketing request ke through mila tha. Main basic requirement confirm kar raha hu.",
     "competitor_policy": "Hum targeting, automation aur C R M setup par focus karte hain. Team consultation me work details share kar degi.",
-    "existing_agency_policy": "Accha, samajh gaya. Hum existing setup review karke gaps samajhne me help kar sakte hain. Team callback par guide karegi.",
+    "existing_agency_policy": "Accha. Hum aapka existing setup review karke gaps nikalne me help kar sakte hain, team callback par guide karegi.",
     "talk_to_manager_policy": "Main team ko inform kar deta hu. Custom requirement ke liye senior manager callback par connect karenge.",
     "wrong_number_policy": "Oh, sorry! Lagta hai galat number dial ho gaya.",
-    "already_using_policy": "Samjha. Agar aap already ads run kar rahe hain, team audit aur optimization par guide kar sakti hai.",
-    "budget_issue_policy": "Samjha. Budget scope ke according customize ho sakta hai. Team consultation me options discuss kar legi.",
+    "already_using_policy": "Accha, already ads chal rahe hain. Toh team audit aur optimization par guide kar degi.",
+    "budget_issue_policy": "Bilkul samajh sakta hu. Budget ke hisaab se scope customize ho jaata hai, team aapko options bata degi.",
     "trust_scam_policy": "Hum registered marketing team hain aur transparency se kaam karte hain. Humare customer reviews aur work details team share kar degi.",
     "angry_lead_policy": "I am sorry for the inconvenience. Main team ko bolkar aapka number remove karwa deta hu.",
     "process_question": "Pehle requirement samajhte hain. Phir team ads, follow up ya automation ka plan suggest karti hai.",
@@ -2270,6 +2270,14 @@ def response_language(text: str, current_language: str) -> str:
     if includes_any(
         value,
         [
+            "kaun",
+            "kaunsi",
+            "kaunsa",
+            "konsi",
+            "konsa",
+            "kaun si",
+            "kaun sa",
+            "kis service",
             "haan",
             "han",
             "nahi",
@@ -2353,7 +2361,13 @@ def response_language(text: str, current_language: str) -> str:
         "does ",
         "will ",
     ]
-    if word_count(value) >= 2 and includes_any(value, english_markers):
+    bare_wh_markers = ["what ", "which ", "where ", "who ", "how ", "why "]
+    strong_english_markers = [m for m in english_markers if m not in bare_wh_markers]
+    if includes_any(value, strong_english_markers) and word_count(value) >= 2:
+        return "english"
+    # A lone English WH-word should not flip an established Hinglish call on a
+    # short, ambiguous turn; only switch when the lead clearly stays in English.
+    if includes_any(value, bare_wh_markers) and word_count(value) >= 4:
         return "english"
     return current_language or "hinglish"
 
@@ -7121,7 +7135,7 @@ class Bot1StateController:
                 self.current_state = "completed"
                 if self.fields.get("lead_language") == "english":
                     return self._record_and_return(text, "Sure, callback time noted. Our team will connect with you. Thank you.", intent)
-                return self._record_and_return(text, "Sure, callback time note kar liya. Hamari team aapse connect karegi. Thank you.", intent)
+                return self._record_and_return(text, "Bilkul, usi time par hamari team aapko call karegi. Aapka time dene ke liye shukriya.", intent)
             self.fields["pending_state_before_brain"] = self.current_state
             question = ENGLISH_BUSY_CALLBACK_QUESTION if self.fields.get("lead_language") == "english" else BUSY_CALLBACK_QUESTION
             return self._record_and_return(text, question, intent)
