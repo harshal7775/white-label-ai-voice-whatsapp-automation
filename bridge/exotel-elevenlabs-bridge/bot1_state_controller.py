@@ -7271,10 +7271,6 @@ class Bot1StateController:
                 return self._record_and_return(text, reply, answer_intent)
 
             self.fields["lead_language"] = language
-            self.fields["awaiting_continue_after_interruption"] = True
-            self.fields["awaiting_resume_after_brain"] = False
-            self.fields["pending_state_before_brain"] = self.current_state
-            self.fields["last_brain_intent"] = answer_intent
             resume_fields = deepcopy(self.fields)
             resume_fields["lead_language"] = language
             resume_question = resume_question_after_faq(
@@ -7282,6 +7278,25 @@ class Bot1StateController:
                 resume_fields,
                 self.history,
             )
+            # Answer the caller's question briefly and return to the pending
+            # preset question in the SAME turn, the way basic caller questions
+            # already do, so the bot never stalls waiting for an extra turn.
+            # Opening permission keeps its two-turn flow (its resume line is the
+            # permission ask, not a qualification question).
+            if self.current_state in {"opening_permission", "confirm_enquiry"}:
+                self.fields["awaiting_continue_after_interruption"] = True
+                self.fields["pending_state_before_brain"] = self.current_state
+                spoken = answer
+            else:
+                self.fields["awaiting_continue_after_interruption"] = False
+                self.fields["pending_state_before_brain"] = ""
+                spoken = (
+                    f"{answer} {resume_question}".strip()
+                    if resume_question and resume_question not in answer
+                    else answer
+                )
+            self.fields["awaiting_resume_after_brain"] = False
+            self.fields["last_brain_intent"] = answer_intent
             self._set_answer_metadata(
                 answer=answer,
                 answer_source=nlu_answer_source,
@@ -7290,7 +7305,7 @@ class Bot1StateController:
                 route_started_at=route_started_at,
                 llm_eligible=False,
             )
-            return self._record_and_return(text, answer, answer_intent)
+            return self._record_and_return(text, spoken, answer_intent)
 
         if has_fields and nlu_result.get("should_advance"):
             self.fields["lead_language"] = response_language(
