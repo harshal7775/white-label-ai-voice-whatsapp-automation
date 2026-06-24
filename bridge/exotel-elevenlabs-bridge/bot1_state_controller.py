@@ -3669,6 +3669,13 @@ def is_clean_business_category_value(text: str) -> bool:
         "call",
         "help",
         "chahiye",
+        "budget",
+        "paisa",
+        "kam hai",
+        "mehnga",
+        "mehenga",
+        "expensive",
+        "costly",
     ]
     if includes_any(value, forbidden_fragments):
         return False
