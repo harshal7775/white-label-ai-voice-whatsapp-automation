@@ -17,17 +17,43 @@
   "elevenlabs": {
     "agent_id": "{{elevenlabs_agent_id}}",
     "voice_id": "{{voice_id}}",
-    "language_mode": "hindi_english_hinglish_adaptive"
+    "language_mode": "hindi_english_hinglish_adaptive",
+    "preferred_voice_style": "professional_indian_male_warm_natural_medium_pace",
+    "next_qa_voice_preference": "professional_indian_female_warm_natural_medium_pace",
+    "voice_change_requires_explicit_config": true,
+    "recommended_test_voice": "Raju - Clear, Natural and Warm",
+    "fallback_voice": "Anjura - Calm Lead Generation Voice"
   },
   "crm": {
     "provider": "ghl",
     "mode": "mock",
-    "location_id": "{{ghl_location_id}}"
+    "location_id": "{{ghl_location_id}}",
+    "pipeline_id": "{{ghl_pipeline_id}}",
+    "owner_user_id": "{{ghl_owner_user_id}}",
+    "stages": {
+      "qualified": "{{ghl_stage_qualified}}",
+      "hot_lead": "{{ghl_stage_hot_lead}}",
+      "callback_booked": "{{ghl_stage_callback_booked}}",
+      "follow_up_required": "{{ghl_stage_follow_up_required}}",
+      "no_answer_retry": "{{ghl_stage_no_answer_retry}}",
+      "not_interested": "{{ghl_stage_not_interested}}",
+      "dnc": "{{ghl_stage_dnc}}"
+    }
   },
   "whatsapp": {
     "provider": "wabb",
     "mode": "mock",
-    "sender": "{{wabb_sender}}"
+    "sender": "{{wabb_sender}}",
+    "send_not_interested_message": false,
+    "send_dnc_acknowledgement": false,
+    "templates": {
+      "no_answer": "{{wabb_template_no_answer}}",
+      "qualified_lead": "{{wabb_template_qualified_lead}}",
+      "callback_booked": "{{wabb_template_callback_booked}}",
+      "hot_lead": "{{wabb_template_hot_lead}}",
+      "retry_followup": "{{wabb_template_retry_followup}}",
+      "not_interested": "{{wabb_template_not_interested}}",
+      "dnc_acknowledgement": "{{wabb_template_dnc_acknowledgement}}"
+    }
   }
 }
-

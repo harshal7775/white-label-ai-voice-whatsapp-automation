@@ -1,0 +1,7996 @@
+
+import json
+import logging
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from copy import deepcopy
+from typing import Any, Dict, List, Tuple
+
+
+logger = logging.getLogger("bot1_state_controller")
+
+
+REQUIRED_BEFORE_CALLBACK = [
+    "business_category",
+    "current_lead_process",
+    "pain_points",
+    "service_interest",
+]
+
+FLOW = [
+    "opening_permission",
+    "business_understanding",
+    "need_discovery",
+    "current_process",
+    "pain_points",
+    "volume_urgency",
+    "decision_readiness",
+    "scheduling",
+    "completed",
+]
+
+FIELD_BY_STATE = {
+    "business_understanding": "business_category",
+    "need_discovery": "service_interest",
+    "current_process": "current_lead_process",
+    "pain_points": "pain_points",
+    "volume_urgency": "monthly_lead_volume",
+    "decision_readiness": "decision_maker_status",
+    "scheduling": "callback_time",
+}
+
+OPENING_PERMISSION = (
+    "Namaste, main Your Local Online team se bol raha hu. "
+    "Aapne marketing ke liye details share ki thi. "
+    "Kya abhi baat kar sakte hain?"
+)
+
+ENGLISH_OPENING_PERMISSION = (
+    "Hi, I'm calling from Your Local Online. "
+    "You requested marketing help. "
+    "Is this a good time to speak?"
+)
+
+
+def clean_lead_name(lead_name: str) -> str:
+    """Return a short, speakable first name for the greeting, or '' if unusable.
+
+    The lead name arrives from GHL via Exotel custom parameters and can be empty,
+    a full name, or junk ("null", a phone number, a title). We keep only the first
+    name token and reject anything that does not look like a real name, so the bot
+    never greets the caller with garbage. Returning '' keeps the original
+    non-personalised greeting and preserves existing nameless behaviour.
+    """
+    if not lead_name:
+        return ""
+    raw = str(lead_name).strip()
+    if not raw:
+        return ""
+    if raw.lower() in {"null", "none", "undefined", "lead", "customer", "unknown", "test", "na"}:
+        return ""
+    parts = [p.strip(".,;:!?\"'()[]{}") for p in raw.split()]
+    parts = [p for p in parts if p]
+    if not parts:
+        return ""
+    first = parts[0]
+    if first.lower() in {"mr", "mrs", "ms", "dr", "shri", "smt", "sri"} and len(parts) > 1:
+        first = parts[1]
+    if not any(ch.isalpha() for ch in first):
+        return ""
+    if not (2 <= len(first) <= 20):
+        return ""
+    return first[:1].upper() + first[1:]
+
+
+def opening_permission_for(lead_name: str = "", english: bool = False) -> str:
+    """Opening greeting, personalised with the lead's first name when available.
+
+    Falls back to the original non-personalised greeting when no usable name is
+    present, so behaviour and tests are unchanged for nameless calls.
+    """
+    name = clean_lead_name(lead_name)
+    if not name:
+        return ENGLISH_OPENING_PERMISSION if english else OPENING_PERMISSION
+    if english:
+        return (
+            f"Hi {name}, I'm calling from Your Local Online. "
+            "You requested marketing help. "
+            "Is this a good time to speak?"
+        )
+    return (
+        f"Namaste {name} ji. Main Your Local Online team se bol raha hu. "
+        "Aapne marketing ke liye details share ki thi. "
+        "Kya abhi baat kar sakte hain?"
+    )
+
+
+HOLD_REPLY = "Sure, main line par hu."
+ENGLISH_HOLD_REPLY = "Sure, I'm on the line."
+UNCLEAR_REPLY = "Sorry, clear nahi hua. Aap ek baar dobara bolenge?"
+BUSY_CALLBACK_QUESTION = "Sure, kaunsa callback time best rahega?"
+ENGLISH_BUSY_CALLBACK_QUESTION = "Sure, what callback time would work best?"
+VOLUME_PARTIAL_CONTINUATION_REPLY = "Aap apni baat complete kar dijiye."
+VOLUME_RANGE_CONFIRMATION_REPLY = "Aap 15-16 leads bol rahe hain ya 15-16 days me start?"
+VOLUME_SIMPLIFIED_QUESTION = "Monthly lagbhag kitni leads aati hain? Aur aap kab se start karna chahte hain?"
+PARTIAL_CONTINUATION_REPLY = "Aap apni baat complete kar dijiye."
+OPENING_PERMISSION_CONFIRMED_REPLY = (
+    "Thik hai. Aapka business kya hai aur aap kis city ya area me kaam karte hain?"
+)
+
+QUESTIONS = {
+    "opening_permission": OPENING_PERMISSION,
+    "confirm_enquiry": OPENING_PERMISSION,
+    "business_understanding": "Pehle ye bataiye, aapka business kya hai aur aap kis city ya area me kaam karte hain?",
+    "need_discovery": "Samajh gaya. Aapko mainly zyada leads chahiye, ya appointment booking aur follow-up, ya phir poori marketing hum sambhaal lein?",
+    "current_process": "Abhi leads aur follow-up aap kaise manage karte hain? Koi ads ya sales team hai, ya sab khud hi dekhte hain?",
+    "pain_points": "Samajh gaya. Abhi main problem kya hai? Leads cold hain, follow-up slow hai, ya conversion kam hai?",
+    "volume_urgency": VOLUME_SIMPLIFIED_QUESTION,
+    "decision_readiness": "Accha. Ye decision aap khud lete hain, ya kisi partner ko bhi saath rakhna chahenge?",
+    "scheduling": "Accha. Ek chhoti demo set kar dete hain, aapke liye kaunsa time theek rahega?",
+    "completed": "Bilkul, sab note kar liya hai. Hamari team jaldi aapse connect karegi. Aapka time dene ke liye shukriya.",
+}
+
+ENGLISH_QUESTIONS = {
+    "opening_permission": ENGLISH_OPENING_PERMISSION,
+    "confirm_enquiry": ENGLISH_OPENING_PERMISSION,
+    "business_understanding": "What is your business? Which city are you targeting?",
+    "need_discovery": "Do you need more leads, appointment booking, follow-up, or full marketing management?",
+    "current_process": "How are you handling leads and follow-up now? Do you already run ads or have a sales team?",
+    "pain_points": "What is the main problem: cold leads, slow follow-up, or low conversion?",
+    "volume_urgency": "About how many leads come in monthly? When would you like to start?",
+    "decision_readiness": "Are you the decision maker? Should we include anyone else on the next call?",
+    "scheduling": "What time works best for a quick demo or consultation?",
+    "completed": "Great, I have noted everything. Our team will connect with you shortly. Thanks for your time.",
+}
+
+REPEAT_QUESTIONS = QUESTIONS
+ENGLISH_REPEAT_QUESTIONS = ENGLISH_QUESTIONS
+
+CONTINUATION_QUESTIONS = {
+    "business_understanding": "Bas itna bata dijiye, aapka business kya hai aur kis city ya area me?",
+    "need_discovery": "Aapko zyada leads chahiye, follow-up, ya poori marketing hum sambhaal lein?",
+    "current_process": "Abhi leads aur follow-up aap kaise manage karte hain?",
+    "pain_points": "Abhi sabse badi dikkat kya aa rahi hai, conversion kam hai, follow-up slow hai, ya leads cold hain?",
+    "volume_urgency": "Mahine me roughly kitni leads aati hain, aur start kab karna chahenge?",
+    "decision_readiness": "Ye decision aap khud lete hain, ya kisi partner ko bhi saath rakhna chahenge?",
+    "scheduling": "Callback ke liye aapko kaunsa time theek rahega?",
+}
+
+ENGLISH_CONTINUATION_QUESTIONS = {
+    "business_understanding": "Please share your business and target city.",
+    "need_discovery": "Do you need leads, follow-up, or full marketing management?",
+    "current_process": "How are you handling leads and follow-up now?",
+    "pain_points": "What is the main problem right now?",
+    "volume_urgency": "About how many leads come in monthly, and when would you like to start?",
+    "decision_readiness": "Do you make the final decision, or should we include someone else?",
+    "scheduling": "What callback time works best?",
+}
+
+BOT1_BRAIN_DEFAULT_CONFIG: Dict[str, Any] = {
+    "brand_name": "Your Local Online",
+    "start_state": "opening_permission",
+    "intro_permission_message": OPENING_PERMISSION,
+    "company_intro": (
+        "We are from {brand_name}. We help businesses with leads, ads, "
+        "automation and follow up systems."
+    ),
+    "call_purpose": (
+        "Aapne marketing help ke liye request bheji thi. Isi follow-up ke liye call kiya hai."
+    ),
+    "location_or_identity_answer": "Main Your Local Online team se bol raha hu. Aapki marketing help request ke liye call hai.",
+    "who_are_you_answer": "Main Your Local Online team se bol raha hu. Aapki marketing help request ke liye call hai.",
+    "services_summary": (
+        "Hum ads, lead generation, website, C R M follow-up, WhatsApp automation aur A I calling setup me help karte hain."
+    ),
+    "pricing_policy": "Pricing requirement aur scope par depend karti hai. Team short consultation me guide kar degi.",
+    "guarantee_policy": "Result budget, offer, market aur follow up setup par depend karta hai. Team realistic plan consultation me guide kar degi.",
+    "callback_policy": "Team aapko callback par properly guide kar degi.",
+    "whatsapp_policy": (
+        "Team relevant details WhatsApp par share kar sakti hai after confirming your requirement."
+    ),
+    "unknown_business_fallback": (
+        "Ye exact setup aapke business aur current process ke according depend karega. Team callback par properly guide kar degi."
+    ),
+    "unrelated_redirect": "Main aapki marketing request aur related services me help kar sakta hu.",
+    "greeting_policy": "Namaste, main Your Local Online team se bol raha hu.",
+    "lead_source_policy": "Aapka contact marketing request ke through mila tha. Main basic requirement confirm kar raha hu.",
+    "competitor_policy": "Hum targeting, automation aur C R M setup par focus karte hain. Team consultation me work details share kar degi.",
+    "existing_agency_policy": "Accha. Hum aapka existing setup review karke gaps nikalne me help kar sakte hain, team callback par guide karegi.",
+    "talk_to_manager_policy": "Main team ko inform kar deta hu. Custom requirement ke liye senior manager callback par connect karenge.",
+    "wrong_number_policy": "Oh, sorry! Lagta hai galat number dial ho gaya.",
+    "already_using_policy": "Accha, already ads chal rahe hain. Toh team audit aur optimization par guide kar degi.",
+    "budget_issue_policy": "Bilkul samajh sakta hu. Budget ke hisaab se scope customize ho jaata hai, team aapko options bata degi.",
+    "trust_scam_policy": "Hum registered marketing team hain aur transparency se kaam karte hain. Humare customer reviews aur work details team share kar degi.",
+    "angry_lead_policy": "I am sorry for the inconvenience. Main team ko bolkar aapka number remove karwa deta hu.",
+    "process_question": "Pehle requirement samajhte hain. Phir team ads, follow up ya automation ka plan suggest karti hai.",
+    "demo_question": "Haan, quick demo ya consultation schedule ho sakta hai. Team call par exact setup explain kar degi.",
+    "timeline_setup_question": "Timeline requirement aur setup ke scope par depend karti hai. Basic setup consultation ke baad plan hota hai.",
+    "human_callback_faq": "Sure, main note kar raha hu. Team aapko callback par guide karegi.",
+    "data_privacy": "Aapka contact marketing request ke through mila hai. Hum sirf requirement follow-up ke liye call kar rahe hain.",
+    "agency_experience": "Team local businesses ke liye leads, ads, website aur follow up systems par kaam karti hai.",
+    "local_market": "Haan, city aur market ke according plan ban sakta hai. Team aapke location ke hisab se guide karegi.",
+    "do_not_call_policy": "Understood. Main do not contact note kar raha hu.",
+    "service_categories": {
+        "paid_ads": {
+            "answer": (
+                "Paid ads sahi audience tak pahunch kar relevant enquiries generate karne mein help karte hain."
+            ),
+            "aliases": ["ads", "paid ads", "advertising"],
+        },
+        "google_ads": {
+            "answer": (
+                "Google Ads local search aur Google Search par customers ko connect karne mein help karte hain."
+            ),
+            "aliases": ["google ads", "google ad", "google adwords"],
+        },
+        "meta_ads": {
+            "answer": (
+                "Meta ads target audience ko Facebook aur Instagram par lead forms ke through connect karne mein help karte hain."
+            ),
+            "aliases": ["meta ads", "facebook ads", "instagram ads", "fb ads", "insta ads"],
+        },
+        "lead_generation": {
+            "answer": (
+                "Lead generation relevant prospects ko attract karke unke interest ko business enquiries mein convert karne mein help karta hai."
+            ),
+            "aliases": ["lead generation", "generate leads", "more leads", "leads"],
+        },
+        "crm_followup": {
+            "answer": (
+                "CRM leads ko organize karne, status track karne aur timely follow-up maintain karne mein help karta hai."
+            ),
+            "aliases": ["crm", "follow-up", "follow up", "lead followup"],
+        },
+        "ai_calling": {
+            "answer": (
+                "AI calling leads ko contact, qualify aur follow-up kar sakti hai, aur team ko update rakhti hai."
+            ),
+            "aliases": ["ai calling", "voice bot", "calling bot", "ai call"],
+        },
+        "whatsapp_automation": {
+            "answer": (
+                "WhatsApp automation details sharing, demo confirmation, reminders aur missed-call follow-up mein help karta hai."
+            ),
+            "aliases": ["whatsapp automation", "whatsapp", "whatsapp follow-up"],
+        },
+        "website_landing_page": {
+            "answer": (
+                "Website ya landing page customer ko business clearly samjhata hai aur enquiry capture karne mein help karta hai."
+            ),
+            "aliases": ["website", "landing page", "web page"],
+        },
+        "website_chatbot": {
+            "answer": (
+                "Website chatbot common questions answer karke visitor details capture karne mein help karta hai."
+            ),
+            "aliases": ["website chatbot", "chatbot", "site chatbot"],
+        },
+        "social_media_content": {
+            "answer": (
+                "Social media, branding aur content online visibility, engagement aur customer trust improve karne mein help karte hain."
+            ),
+            "aliases": ["social media", "branding", "content", "instagram"],
+        },
+        "online_reputation": {
+            "answer": (
+                "Reviews aur online reputation customer trust build karne aur business ki online image improve karne mein help karte hain."
+            ),
+            "aliases": ["reviews", "google reviews", "online reputation", "reputation"],
+        },
+        "seo": {
+            "answer": (
+                "SEO website ki search visibility improve karke relevant organic enquiries laane mein help karta hai."
+            ),
+            "aliases": ["seo", "search engine optimization", "seo strategy"],
+        },
+        "local_seo_gbp": {
+            "answer": (
+                "Local SEO aur Google Business Profile nearby customers ko aapka business discover karne mein help karte hain."
+            ),
+            "aliases": ["local seo", "google business profile", "gbp", "google listing"],
+        },
+        "performance_marketing": {
+            "answer": (
+                "Performance marketing mein campaigns ko measurable leads, cost and conversion data ke basis par optimize kiya jata hai."
+            ),
+            "aliases": ["performance marketing", "performance campaign"],
+        },
+        "retargeting": {
+            "answer": (
+                "Retargeting interested visitors ko dobara reach karke conversion chance improve karne mein help karta hai."
+            ),
+            "aliases": ["retargeting", "remarketing"],
+        },
+        "ad_creatives": {
+            "answer": (
+                "Ad creatives offer ko clearly present karke audience ka attention aur enquiry quality improve karne mein help karte hain."
+            ),
+            "aliases": ["ad creatives", "creative", "creatives", "ad design"],
+        },
+        "landing_page_optimization": {
+            "answer": (
+                "Landing page optimization form, copy and layout ko improve karke more enquiries capture karne mein help karta hai."
+            ),
+            "aliases": ["landing page optimization", "page optimization", "conversion page"],
+        },
+        "analytics_tracking": {
+            "answer": (
+                "Analytics aur tracking se pata chalta hai ki leads kahan se aa rahi hain aur campaigns ka performance kaisa hai."
+            ),
+            "aliases": ["analytics", "tracking", "pixel", "conversion tracking"],
+        },
+        "marketing_funnel": {
+            "answer": (
+                "Marketing funnel awareness se enquiry aur follow-up tak ka process organize karta hai."
+            ),
+            "aliases": ["marketing funnel", "funnel", "sales funnel"],
+        },
+        "lead_quality": {
+            "answer": (
+                "Lead quality improvement targeting, offer, forms and follow-up process ko better karke serious enquiries badhane mein help karta hai."
+            ),
+            "aliases": ["lead quality", "quality leads", "better leads"],
+        },
+        "conversion_improvement": {
+            "answer": (
+                "Conversion improvement mein page, message and follow-up ko tune karke enquiries ko customers mein convert karne par focus hota hai."
+            ),
+            "aliases": ["conversion improvement", "conversion", "convert leads"],
+        },
+        "branding": {
+            "answer": (
+                "Branding business ko professional, memorable aur trustworthy dikhane mein help karti hai."
+            ),
+            "aliases": ["branding", "brand", "brand awareness"],
+        },
+        "email_sms_automation": {
+            "answer": (
+                "Email/SMS automation timely reminders, updates and follow-ups bhejne mein help karti hai."
+            ),
+            "aliases": ["email automation", "sms automation", "email sms", "sms"],
+        },
+    },
+}
+
+BOT1_BRAIN_INTENT_SERVICE_MAP = {
+    "lead_generation_explanation": "lead_generation",
+    "ads_explanation": "paid_ads",
+    "google_ads_explanation": "google_ads",
+    "meta_ads_explanation": "meta_ads",
+    "seo_explanation": "seo",
+    "website_explanation": "website_landing_page",
+    "website_chatbot_explanation": "website_chatbot",
+    "whatsapp_automation_explanation": "whatsapp_automation",
+    "crm_followup_explanation": "crm_followup",
+    "automation_explanation": "whatsapp_automation",
+    "ai_calling_explanation": "ai_calling",
+    "social_media_explanation": "social_media_content",
+    "reputation_explanation": "online_reputation",
+    "analytics_explanation": "analytics_tracking",
+    "retargeting_explanation": "retargeting",
+    "conversion_explanation": "conversion_improvement",
+    "service_process": "marketing_funnel",
+}
+
+_BOT1_BRAIN_CACHE: Dict[str, Dict[str, Any]] = {}
+
+STRICT_BOT1_BRAIN_KEYS = [
+    "brand_name",
+    "start_state",
+    "intro_permission_message",
+    "call_purpose",
+    "location_or_identity_answer",
+    "who_are_you_answer",
+    "services_summary",
+    "pricing_policy",
+    "lead_source_policy",
+]
+
+
+def enforce_strict_bot1_brain_config(brain: Dict[str, Any]) -> Dict[str, Any]:
+    strict = deepcopy(brain)
+    for key in STRICT_BOT1_BRAIN_KEYS:
+        strict[key] = deepcopy(BOT1_BRAIN_DEFAULT_CONFIG[key])
+    return strict
+
+ACKNOWLEDGEMENTS = [
+    "Achha.",
+    "Samajh gaya.",
+    "Bilkul.",
+    "Okay.",
+    "Got it.",
+    "Makes sense.",
+    "Accha accha.",
+]
+
+UNCLEAR_ACKS = {
+    "haan",
+    "ha",
+    "han",
+    "ji",
+    "yes",
+    "ok",
+    "okay",
+    "theek hai",
+    "thik hai",
+    "hmm",
+    "ji haan",
+    "ji han",
+    "haan ji",
+    "han ji",
+    "yes please",
+    "ok please",
+    "okay please",
+    "sure",
+    "right",
+    "ji haan bolo",
+    "haan bolo",
+    "haan ji bolo",
+    "ji haan boliye",
+    "haan boliye",
+    "haan ji boliye",
+    "yes please go ahead",
+    "yes, please go ahead",
+    "please go ahead",
+    "go ahead",
+}
+
+CONFUSION_UTTERANCES = {
+    "hello",
+    "hello?",
+    "hello hello",
+    "hello hello?",
+    "kya",
+    "kya?",
+    "what",
+    "what?",
+    "hello kya bol rahe ho",
+    "haan?",
+    "haan bolo",
+    "haan boliye",
+    "ji boliye",
+    "bolo",
+    "boliye",
+    "yeah hello",
+    "ji?",
+    "sorry",
+    "repeat",
+    "dobara",
+    "ek baar fir",
+    "ek baar phir",
+    "clear nahi",
+    "samjha nahi",
+    "samajh nahi",
+    "kya bol rahe ho",
+    "kya bol rahe ho aap",
+    "not sure",
+    "don't know",
+    "do not know",
+    "pata nahi",
+    "malum nahi",
+    "kya bol raha hai",
+    "kya bol rahe hai",
+}
+
+
+def empty_fields() -> Dict[str, Any]:
+    return {
+        "enquiry_confirmed": False,
+        "business_category": "",
+        "city_or_area": "",
+        "current_lead_process": "",
+        "pain_points": [],
+        "pain_point_status": "",
+        "service_interest": [],
+        "urgency_timeline": "",
+        "decision_maker_status": "",
+        "callback_time": "",
+        "early_callback_time": "",
+        "busy_callback_requested": False,
+        "do_not_contact": False,
+        "disposition": "",
+        "conversation_completed": False,
+        "lead_language": "hinglish",
+        "awaiting_resume_after_brain": False,
+        "pending_state_before_brain": "",
+        "last_brain_intent": "",
+        "awaiting_continue_after_interruption": False,
+        "soft_save_attempted": False,
+        "already_running_ads": "",
+        "salesperson_present": "",
+        "monthly_lead_volume": "",
+        "include_other_person": "",
+        "demo_consultation_interest": "",
+        "pending_volume_urgency_partial": "",
+        "pending_volume_urgency_prompted": False,
+        "pending_partial_prompted": False,
+        "clarification_attempts": {},
+    }
+
+
+def sanitize_user_text(text: str) -> str:
+    cleaned = str(text or "").strip()
+    cleaned = cleaned.replace("\\\"", "\"").replace("\\'", "'")
+    while len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in {'"', "'"}:
+        cleaned = cleaned[1:-1].strip()
+    return cleaned
+
+
+def repair_devanagari_mojibake(text: str) -> str:
+    value = sanitize_user_text(text)
+    mojibake_markers = (
+        "\u00e0\u00a4",
+        "\u00e0\u00a5",
+        "\u00e0\u00ac",
+        "\u00e0\u00ad",
+        "\u00c3\u00a0\u00c2\u00a4",
+        "\u00c3\u00a0\u00c2\u00a5",
+    )
+    if not any(marker in value for marker in mojibake_markers):
+        return value
+    for _ in range(3):
+        if not any(marker in value for marker in mojibake_markers):
+            break
+        repaired = ""
+        try:
+            raw_bytes = bytearray()
+            for char in value:
+                codepoint = ord(char)
+                if codepoint <= 255:
+                    raw_bytes.append(codepoint)
+                else:
+                    raw_bytes.extend(char.encode("cp1252"))
+            repaired = bytes(raw_bytes).decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError, ValueError):
+            repaired = ""
+        for encoding in ("cp1252", "latin1"):
+            if repaired:
+                break
+            try:
+                repaired = value.encode(encoding).decode("utf-8")
+                break
+            except (UnicodeEncodeError, UnicodeDecodeError):
+                repaired = ""
+        if not repaired:
+            break
+        if repaired == value:
+            break
+        value = repaired
+    return value
+
+
+def normalize(text: str) -> str:
+    value = repair_devanagari_mojibake(text).lower()
+    substitutions = [
+        (r"\u0915\u0939\u093e\u0901", "kaha"),
+        (r"\u0915\u0939\u093e\u0902", "kaha"),
+        (r"\u0915\u0939\u093e", "kaha"),
+        (r"\u0915\u093f\u0927\u0930", "kaha"),
+        (r"\u0915\u094c\u0928", "kaun"),
+        (r"\u0915\u094b\u0928", "kaun"),
+        (r"\u0915\u094d\u092f\u094b\u0902", "kyu"),
+        (r"\u0915\u094d\u092f\u0942\u0901", "kyu"),
+        (r"\u0915\u094d\u092f\u0942", "kyu"),
+        (r"\u0915\u094d\u092f\u0941", "kyu"),
+        (r"\u092c\u094b\u0932\s+\u0930\u0939[\u0947\u093e]?", "bol"),
+        (r"\u092c\u094b\u0932", "bol"),
+        (r"\u092c\u093e\u0924\s+\u0915\u0930", "baat"),
+        (r"\u092c\u093e\u0924", "baat"),
+        (r"\u0928\u0902\u092c\u0930", "number"),
+        (r"\u092e\u094b\u092c\u093e\u0907\u0932", "number"),
+        (r"\u092e\u093f\u0932\u093e", "mila"),
+        (r"\u0932\u093f\u092f\u093e", "liya"),
+        (r"\u0930\u092b\u0932\u0940", "roughly"),
+        (r"\u0932\u0940\u091f\u0930", "leads"),
+        (r"\u0932\u0940\u0921\u094d\u0938", "leads"),
+        (r"\u0932\u0940\u0921", "lead"),
+        (r"\u092c\u0924\u093e\u0907\u090f", "batao"),
+        (r"\u092c\u0924\u093e\u0913", "batao"),
+        (r"\u0915\u093f\u0938\u0932\u093f\u090f", "kisliye"),
+        (r"\u0915\u093f\u0938\s+\u0932\u093f\u092f[\u0947\u0947]", "kisliye"),
+        (r"\u0915\u0949\u0932", "call"),
+        (r"\u0905\u092d\u0940", "abhi"),
+        (r"\u092e\u0941\u091d\u0947", "mujhe"),
+        (r"\u0906\u092a", "aap"),
+        (r"\u0938\u0947", "se"),
+        (r"\u0928\u0939\u0940\u0902", "nahi"),
+        (r"\u0928\u0939\u0940", "nahi"),
+        (r"\u0928\u093e", "nahi"),
+        (r"\u0915\u0930\u0928\u093e", "karna"),
+        (r"\u0915\u0930\u094b", "karna"),
+        (r"\u092a\u0941\u0923\u0947", "pune"),
+        (r"\bpoona\b", "pune"),
+        (r"\u0930\u093e\u0902\u091a\u0940", "ranchi"),
+        (r"\u092e\u0941\u0902\u092c\u0908", "mumbai"),
+        (r"\u0926\u093f\u0932\u094d\u0932\u0940", "delhi"),
+        (r"\u092c\u0948\u0902\u0917\u0932\u094b\u093er", "bangalore"),
+        (r"\u092a\u091f\u0928\u093e", "patna"),
+        (r"\u0915\u094b\u0932\u0915\u093e\u0924\u093e", "kolkata"),
+        (r"\u091c\u092f\u092a\u0941\u093e", "jaipur"),
+        (r"\u0932\u0916\u0928\u090a", "lucknow"),
+        (r"\u0928\u093e\u0917\u092a\u0941\u093e", "nagpur"),
+        (r"\u0926\u094b\u0928\u094b\u0902", "dono"),
+        (r"\u0926\u094b\u0928\u094b", "dono"),
+        (r"\bdino\b", "din"),
+        (r"\bdinon\b", "din"),
+        (r"\u092a\u0902\u0926\u094d?\u0930\u0939", "15"),
+        (r"\u092a\u0928\u094d\u0926\u094d?\u0930\u0939", "15"),
+        (r"\bpandrah\b", "15"),
+        (r"\bpandra\b", "15"),
+        (r"\bfifteen\b", "15"),
+        (r"\u0926\u094b\s+\u0939\u092b\u094d\u0924[\u0947\u093e]", "2 week"),
+        (r"\bdo\s+hafte?\b", "2 week"),
+        (r"\u091c\u0940\s+\u0939\u093e\u0901", "ji haan"),
+        (r"\u0905\u091a\u094d?\u091b\u093e", "accha"),
+        (r"\u0920\u0940\u0915", "thik"),
+        (r"\u0939\u093e\u0901", "haan"),
+        (r"\u0939\u093e\u0902", "haan"),
+        (r"\u0928\u093e\u0939\u0940\u0902", "nahi"),
+        (r"\u0928\u093e\u0939\u0940", "nahi"),
+        (r"\u0916\u0941\u0926", "khud"),
+        (r"\u0906\u091c", "today"),
+        (r"\u0915\u0932", "kal"),
+        (r"\u092a\u0930\u0938\u094b\u0902?", "parso"),
+        (r"\u0926\u093f\u0928\u094b\u0902?", "din"),
+        (r"\u0926\u093f\u0928", "din"),
+        (r"\u092e\u0939\u0940\u0928\u0947", "mahine"),
+        (r"\u092e\u0939\u0940\u0928\u093e", "mahine"),
+        (r"\u0939\u092b\u094d\u0924\u0947", "week"),
+        (r"\u0939\u092b\u094d\u0924\u093e", "week"),
+        (r"\u0936\u0941\u0930\u0942", "shuru"),
+        (r"\u0938\u094d\u091f\u093e\u0930\u094d\u091f", "start"),
+        (r"\u0905\u092d\u0940", "abhi"),
+        (r"\u0924\u0941\u0930\u0902\u0924", "turant"),
+        (r"\u0905\u0917\u0932[\u0947\u094e]", "agle"),
+        (r"\bagale\b", "agle"),
+        (r"\bagley\b", "agle"),
+        (r"\u0907\u0902\u091f\u0940?\u0930\u093f\u092f\u0930", "interior"),
+        (r"\u0907\u0928\u094d\u091f\u0940?\u0930\u093f\u092f\u0930", "interior"),
+        (r"\u0921\u093f\u091c\u093c?\u093e\u0907\u0928\u093f\u0902\u0917", "designing"),
+        (r"\binterier\b", "interior"),
+        (r"\bintirior\b", "interior"),
+        (r"\binteror\b", "interior"),
+        (r"\bin\s+terior\b", "interior"),
+        (r"\binter\s*design\b", "interior"),
+        (r"\binterior designing\b", "interior"),
+        (r"\binterior design\b", "interior"),
+        (r"\bfollowup\b", "follow-up"),
+        (r"\bfollow up\b", "follow-up"),
+        (r"\badvertisement\b", "ads"),
+        (r"\badvertising\b", "ads"),
+        (r"\bmeta ads\b", "ads"),
+    ]
+    for pattern, replacement in substitutions:
+        value = re.sub(pattern, replacement, value)
+    return value.strip()
+
+
+def includes_any(text: str, terms: List[str]) -> bool:
+    return any(term in text for term in terms)
+
+
+def includes_token_or_phrase(text: str, terms: List[str]) -> bool:
+    return any(
+        term in text if " " in term else bool(re.search(r"\b" + re.escape(term) + r"\b", text))
+        for term in terms
+    )
+
+
+def is_ack_only(text: str) -> bool:
+    value = re.sub(r"[.,!?]", "", normalize(text)).strip()
+    return value in UNCLEAR_ACKS
+
+
+def compact_text(text: str) -> str:
+    value = normalize(text)
+    value = re.sub(r"[.,!?;:\-â€“â€”]+", " ", value)
+    value = re.sub(r"\s+", " ", value).strip()
+    return value
+
+
+ALLOWED_NLU_INTENTS = {
+    "continue",
+    "who_are_you",
+    "where_from",
+    "why_call",
+    "lead_source",
+    "services",
+    "pricing",
+    "process_question",
+    "content_support",
+    "full_marketing_management",
+    "ads_management",
+    "lead_generation_explanation",
+    "crm_followup_explanation",
+    "ai_calling_explanation",
+    "whatsapp_automation_explanation",
+    "website_chatbot_explanation",
+    "seo_explanation",
+    "reporting_explanation",
+    "creative_content_explanation",
+    "marketing_strategy_explanation",
+    "results_tracking_explanation",
+    "demo_question",
+    "timeline_question",
+    "human_callback",
+    "privacy",
+    "local_market",
+    "existing_agency",
+    "budget_issue",
+    "trust_scam",
+    "busy",
+    "hold",
+    "wrong_number",
+    "do_not_call",
+    "not_interested",
+    "unclear",
+    "answer_business_city",
+    "answer_need_discovery",
+    "answer_current_process",
+    "answer_pain_points",
+    "answer_volume_urgency",
+    "answer_decision_readiness",
+    "answer_scheduling",
+    "decision_not_ready",
+}
+
+NLU_FIELD_KEYS = [
+    "business",
+    "business_category",
+    "city_or_area",
+    "current_lead_process",
+    "service_interest",
+    "already_running_ads",
+    "salesperson_present",
+    "pain_points",
+    "monthly_lead_volume",
+    "urgency_timeline",
+    "decision_maker_status",
+    "include_other_person",
+    "demo_consultation_interest",
+    "callback_time",
+    "early_callback_time",
+]
+
+QUESTION_ONLY_INTENTS = {
+    "who_are_you",
+    "where_from",
+    "why_call",
+    "lead_source",
+    "services",
+    "pricing",
+    "process_question",
+    "content_support",
+    "full_marketing_management",
+    "ads_management",
+    "lead_generation_explanation",
+    "crm_followup_explanation",
+    "ai_calling_explanation",
+    "whatsapp_automation_explanation",
+    "website_chatbot_explanation",
+    "seo_explanation",
+    "reporting_explanation",
+    "creative_content_explanation",
+    "marketing_strategy_explanation",
+    "results_tracking_explanation",
+    "demo_question",
+    "timeline_question",
+    "human_callback",
+    "privacy",
+    "local_market",
+    "existing_agency",
+    "budget_issue",
+    "trust_scam",
+}
+
+# These caller-origin questions are global controller interrupts. They are
+# deliberately narrower than the business FAQ set: the answer is always local,
+# and the deterministic flow resumes in the same spoken turn.
+BASIC_CALLER_INTENTS = {
+    "who_are_you",
+    "where_from",
+    "why_call",
+    "lead_source",
+}
+
+# The external route is intentionally narrower than the controller's complete
+# intent vocabulary. It may identify a business FAQ, never a state-changing
+# answer, terminal disposition, or capture intent.
+EXTERNAL_NLU_ALLOWED_INTENTS = QUESTION_ONLY_INTENTS | {
+    "unclear", "correction", "contextual_question", "ambiguous",
+}
+
+BUSINESS_FAQ_INTENTS = {
+    "full_marketing_management",
+    "content_support",
+    "ads_management",
+    "lead_generation_explanation",
+    "crm_followup_explanation",
+    "ai_calling_explanation",
+    "whatsapp_automation_explanation",
+    "website_chatbot_explanation",
+    "seo_explanation",
+    "reporting_explanation",
+    "creative_content_explanation",
+    "marketing_strategy_explanation",
+    "results_tracking_explanation",
+}
+
+FIXED_ANSWER_BANK = {
+    "hinglish": {
+        "who_are_you": "Main Your Local Online team se bol raha hu.",
+        "where_from": "Main Your Local Online se hi call kar raha hu.",
+        "why_call": "Aapne marketing help maangi thi, usi ka quick follow-up hai.",
+        "lead_source": "Aapka number aapki marketing request se hi mila tha.",
+        "services": "Hum ads, leads, website aur WhatsApp automation me help karte hain.",
+        "pricing": "Pricing scope pe depend karti hai. Ads, website, automation aur lead volume ke hisaab se. Requirement clear hone ke baad team exact package suggest karegi.",
+        "process_question": "Pehle requirement samajhte hain. Phir team business ke hisab se plan suggest karti hai.",
+        "content_support": "Content ke liye hum posts, reels ideas aur ad creatives plan karte hain.",
+        "full_marketing_management": "Full marketing management me strategy, ads, content, lead tracking aur reporting cover hota hai. Exact plan business aur city ke hisaab se decide hota hai.",
+        "ads_management": "Ads se enquiries aa sakti hain, lekin result targeting, creative, offer, landing page aur follow-up speed par depend karta hai.",
+        "lead_generation_explanation": "Lead generation me ads, landing page aur follow-up system milkar kaam karte hain. Goal better quality enquiries lana hota hai.",
+        "crm_followup_explanation": "Follow-up ke liye lead ka status, reminder aur next action track hota hai. Isse lead miss hone ke chances kam ho jaate hain.",
+        "ai_calling_explanation": "A I calling lead ko jaldi call karke basic qualification kar sakti hai. Serious leads ko team tak route kiya ja sakta hai.",
+        "whatsapp_automation_explanation": "WhatsApp automation se lead follow-up, reminders aur updates automatic jaate hain.",
+        "website_chatbot_explanation": "Website ya landing page lead capture ke liye important hota hai. Agar page clear ho, toh enquiry aur conversion dono improve ho sakte hain.",
+        "seo_explanation": "SEO me hum website ko Google search ke liye improve karte hain. Ye long term visibility aur organic leads ke liye useful hota hai.",
+        "reporting_explanation": "Reporting me aapko leads, spend, response aur conversion ka clear view milta hai. Isse pata chalta hai kya kaam kar raha hai.",
+        "creative_content_explanation": "Creatives me hum ad images, captions, reels ideas aur content angles plan karte hain. Goal hota hai audience ka attention aur trust dono build karna.",
+        "marketing_strategy_explanation": "Strategy me hum business, city, audience, offer aur budget samajhte hain. Phir decide karte hain kaunsa channel best rahega.",
+        "results_tracking_explanation": "Results tracking me hum leads, calls, follow up aur conversion ko measure karte hain. Sirf ads run nahi karte, performance bhi dekhte hain.",
+        "demo_question": "Haan, quick demo ya consultation schedule ho sakta hai. Team call par exact setup explain kar degi.",
+        "timeline_question": "Timeline requirement aur setup ke scope par depend karti hai. Team consultation me guide kar degi.",
+        "human_callback": "Sure, main note kar raha hu. Team aapko callback par properly guide karegi.",
+        "privacy": "Aapka contact marketing request ke through mila hai. Hum sirf requirement follow-up ke liye call kar rahe hain.",
+        "local_market": "Haan, city aur market ke according plan ban sakta hai. Team aapke location ke hisab se guide karegi.",
+        "related_unknown": "Iska exact answer hamari team aapko properly guide karke clear karegi.",
+        "unrelated_redirect": "Is sawal ke liye hamari team aapko properly guide kar degi. Pehle basic requirement complete kar lete hain.",
+    },
+    "english": {
+        "who_are_you": "I'm calling from the Your Local Online team.",
+        "where_from": "I'm calling from Your Local Online.",
+        "why_call": "You'd asked for marketing help, so this is a quick follow-up.",
+        "lead_source": "Your number came from your marketing enquiry.",
+        "services": "We help with ads, leads, websites, and WhatsApp automation.",
+        "pricing": "Pricing depends on the requirement and scope. The team can guide you in a short consultation.",
+        "process_question": "The team first understands your requirement, then suggests the right marketing and follow up setup.",
+        "content_support": "For content, we plan posts, reel ideas, and ad creatives.",
+        "full_marketing_management": "We manage ads, leads, follow up, content, and reporting in one flow.",
+        "ads_management": "We target the right audience and generate relevant leads through ads.",
+        "lead_generation_explanation": "We bring the right audience to your enquiry flow and support follow up.",
+        "crm_followup_explanation": "CRM follow up keeps each lead status and next action clear.",
+        "ai_calling_explanation": "AI calling quickly qualifies basic lead details for your team.",
+        "whatsapp_automation_explanation": "WhatsApp automation sends lead follow up, reminders, and updates automatically.",
+        "website_chatbot_explanation": "A website chatbot can collect basic visitor details. It captures enquiries and makes team follow up easier.",
+        "seo_explanation": "For SEO, we improve the website for Google search. It helps long term visibility and organic leads.",
+        "reporting_explanation": "Reporting gives a clear view of leads, spend, response, and conversion. It shows what is working.",
+        "creative_content_explanation": "For creatives, we plan ad images, captions, reel ideas, and content angles. The goal is attention and trust.",
+        "marketing_strategy_explanation": "For strategy, we understand the business, city, audience, offer, and budget. Then we decide the best channel.",
+        "results_tracking_explanation": "For results tracking, we measure leads, calls, follow up, and conversion. We do not just run ads, we watch performance.",
+        "demo_question": "Yes, a quick demo or consultation can be scheduled. The team can explain the setup on the call.",
+        "timeline_question": "The timeline depends on the requirement and setup scope. The team can guide you in consultation.",
+        "human_callback": "Sure, I will note that. The team can guide you properly on a callback.",
+        "privacy": "Your contact came through an inquiry. We are only calling to follow up on the requirement.",
+        "local_market": "Yes, the plan can be made according to your city and market.",
+        "related_unknown": "Our team can clarify the exact answer in a short consultation.",
+        "unrelated_redirect": "Our team can guide you on the remaining details. Let us complete the basic requirement first.",
+    },
+}
+
+
+CALM_TTS_ACKNOWLEDGEMENTS = (
+    "Thik hai, samajh gaya.",
+    "Got it.",
+    "Accha, samajh gaya.",
+    "Samajh gaya.",
+)
+
+SPEECH_ACKNOWLEDGEMENT_PATTERN = re.compile(
+    r"^\s*(?:Thik hai, samajh gaya\.|Accha, samajh gaya\.|Samajh gaya\.|Got it\.|Thik hai\.|Accha\.)\s*",
+    re.IGNORECASE,
+)
+
+
+SPEECH_PRONUNCIATION_DICTIONARY = {
+    "YLO": "Y L O",
+    "CRM": "C R M",
+    "GHL": "G H L",
+    "SEO": "S E O",
+    "ROI": "R O I",
+    "AI": "A I",
+    "API": "A P I",
+}
+
+
+def render_bot1_speech_text(text: str, speech_intent: str = "", max_words: int = 22) -> str:
+    """Render a controller reply as calm, pronunciation-friendly plain text.
+
+    This is deliberately a text-only SSML-like layer. The ElevenLabs request
+    path receives no XML tags, while punctuation and short sentences provide
+    predictable phone-call pacing.
+    """
+    value = str(text or "").strip()
+    if value in CALM_TTS_ACKNOWLEDGEMENTS:
+        return value
+
+    protected: Dict[str, str] = {}
+    for index, phrase in enumerate(CALM_TTS_ACKNOWLEDGEMENTS):
+        token = f"__BOT1_ACK_{index}__"
+        if phrase in value:
+            value = value.replace(phrase, token)
+            protected[token] = phrase
+
+    # API-suggested text is untrusted presentation data too: never pass markup
+    # through to a TTS provider, even though state and fields were already kept
+    # outside the API's control.
+    value = re.sub(r"<[^>]*>", " ", value)
+    value = re.sub(
+        r"\b(?:Great|Awesome|Perfect(?:\s+sir)?|Excellent|Amazing|Bahut\s+badhiya)\b[,!\s]*",
+        "",
+        value,
+        flags=re.IGNORECASE,
+    )
+    for source, replacement in SPEECH_PRONUNCIATION_DICTIONARY.items():
+        value = re.sub(rf"\b{source}\b", replacement, value, flags=re.IGNORECASE)
+    value = re.sub(r"\bY\s*L\s*O\s*team\b", "Your Local Online team", value, flags=re.IGNORECASE)
+    value = re.sub(r"\bY\s*L\s*Oteam\b", "Your Local Online team", value, flags=re.IGNORECASE)
+    value = re.sub(r"\b(?:inquiry|enquiry)\b", "request", value, flags=re.IGNORECASE)
+    value = re.sub(r"\b(?:inquiries|enquiries)\b", "requests", value, flags=re.IGNORECASE)
+    value = re.sub(r"\benquired\b", "requested", value, flags=re.IGNORECASE)
+    value = re.sub(r"\bfollow\s*up\b", "follow-up", value, flags=re.IGNORECASE)
+    value = re.sub(r"\bdemo\s+consultation\b", "demo", value, flags=re.IGNORECASE)
+    value = re.sub(r"\btarget\s+city\b", "city or area", value, flags=re.IGNORECASE)
+    value = re.sub(r"\bwhatsapp\b", "WhatsApp", value, flags=re.IGNORECASE)
+    for joined, spaced in {
+        "leadschahiye": "leads chahiye",
+        "kisiaur": "kisi aur",
+        "sebol": "se bol",
+        "Onlineteam": "Online team",
+    }.items():
+        value = re.sub(rf"\b{joined}\b", spaced, value, flags=re.IGNORECASE)
+    value = re.sub(r"\bJi,\s*", "", value, flags=re.IGNORECASE)
+    value = re.sub(r"\bAcha\b", "Accha", value)
+    value = re.sub(r"\s+([,.!?])", r"\1", value)
+    value = re.sub(r"\s*[—–]\s*", " — ", value)
+    value = re.sub(r"\s+", " ", value).strip()
+    for token, phrase in protected.items():
+        value = value.replace(token, phrase)
+
+    # Prefix construction and question templates may both acknowledge the last
+    # answer. Preserve the first acknowledgement and drop any consecutive ones.
+    leading_ack = SPEECH_ACKNOWLEDGEMENT_PATTERN.match(value)
+    if leading_ack:
+        first_ack = leading_ack.group(0).strip()
+        remainder = value[leading_ack.end():].lstrip()
+        while True:
+            duplicate_ack = SPEECH_ACKNOWLEDGEMENT_PATTERN.match(remainder)
+            if not duplicate_ack:
+                break
+            remainder = remainder[duplicate_ack.end():].lstrip()
+        value = f"{first_ack} {remainder}".strip()
+
+    sentences = re.split(r"(?<=[.!?])\s+", value)
+    paced: List[str] = []
+    for sentence in sentences:
+        sentence = sentence.strip()
+        if not sentence:
+            continue
+        ending = sentence[-1] if sentence[-1] in ".!?" else "."
+        words = sentence.rstrip(".!?").split()
+        if len(words) <= max_words:
+            paced.append(" ".join(words) + ending)
+            continue
+        chunks = [
+            " ".join(words[index:index + max_words])
+            for index in range(0, len(words), max_words)
+        ]
+        paced.append(", ".join(chunks) + ending)
+    return " ".join(paced)
+
+
+def calm_tts_text(text: str, max_words: int = 22) -> str:
+    """Compatibility wrapper for the controller's final speech renderer."""
+    return render_bot1_speech_text(text, max_words=max_words)
+
+
+def tts_safe_reply(text: str) -> str:
+    value = str(text or "")
+    replacements = [
+        ("baare mein", "bare me"),
+        ("Baare mein", "Bare me"),
+        ("decision-maker", "decision maker"),
+        ("Decision-maker", "Decision maker"),
+        ("aurko", "aur ko"),
+        ("demokal", "demo kal"),
+        ("managekarte", "manage karte"),
+        ("handlekar", "handle kar"),
+        ("Aapkabusiness", "Aapka business"),
+    ]
+    for old, new in replacements:
+        value = value.replace(old, new)
+    value = re.sub(r"kyaaa+", "kya", value, flags=re.IGNORECASE)
+    value = re.sub(r",\s*([.!?])", r"\1", value)
+    value = re.sub(r"\s+", " ", value).strip()
+    return render_bot1_speech_text(value)
+
+
+def build_natural_response(text: str, speech_intent: str = "") -> str:
+    """Single final spoken-reply boundary for every controller response path."""
+    return render_bot1_speech_text(tts_safe_reply(text), speech_intent=speech_intent)
+
+
+def fixed_answer(intent: str, language: str = "hinglish") -> str:
+    bank = FIXED_ANSWER_BANK.get("english" if language == "english" else "hinglish", {})
+    return tts_safe_reply(bank.get(intent, ""))
+
+
+def fixed_or_brain_answer(
+    *,
+    answer_intent: str,
+    intent: str = "",
+    text: str = "",
+    brain: Dict[str, Any],
+    language: str = "hinglish",
+    as_off_flow: bool = False,
+) -> str:
+    fixed = fixed_answer(answer_intent, language)
+    if fixed:
+        return fixed
+    if as_off_flow:
+        return bot1_brain_reply(off_flow_intent=answer_intent, text=text, brain=brain)
+    return bot1_brain_reply(faq_intent=answer_intent or intent, text=text, brain=brain)
+
+CLARIFICATION_REPLY = "Sorry, clear nahi hua. Aap ek baar dobara bolenge?"
+BUSINESS_CATEGORY_CLARIFICATION_REPLY = "Business type clear nahi hua. Aapka business kis category ka hai?"
+DECISION_NOT_READY_REPLY = "Samjha, koi issue nahi. Team aapko guide kar degi."
+DECISION_CLARIFICATION_REPLY = "Aap final decision lete hain, ya partner ko include karna hoga?"
+DECISION_MAKER_CALLBACK_REPLY = (
+    "Thik hai. Decision maker ke saath connect karna zaroori rahega. "
+    "Unke liye callback ka best time kya rahega?"
+)
+PRICING_SCHEDULING_REPLY = (
+    "Pricing scope pe depend karti hai. Requirement note ho gayi hai, "
+    "team exact package suggest karegi. Quick demo ke liye kaunsa time best rahega?"
+)
+ENGLISH_PRICING_SCHEDULING_REPLY = (
+    "Pricing depends on the scope. The team will suggest the right package. "
+    "What time works for a quick demo?"
+)
+
+
+def nlu_blank_fields() -> Dict[str, Any]:
+    return {
+        "business": "",
+        "business_category": "",
+        "city_or_area": "",
+        "current_lead_process": "",
+        "service_interest": [],
+        "already_running_ads": "",
+        "salesperson_present": "",
+        "pain_points": [],
+        "monthly_lead_volume": "",
+        "urgency_timeline": "",
+        "decision_maker_status": "",
+        "include_other_person": "",
+        "demo_consultation_interest": "",
+        "callback_time": "",
+        "early_callback_time": "",
+    }
+
+
+def nlu_result_template(
+    *,
+    intent: str = "",
+    is_question: bool = False,
+    is_answer: bool = False,
+    fields: Dict[str, Any] = None,
+    confidence: float = 0.0,
+    should_advance: bool = False,
+    needs_clarification: bool = False,
+    clarification_reason: str = "",
+    provider: str = "local_stub",
+    latency_ms: int = 0,
+    timeout_or_error: str = "",
+) -> Dict[str, Any]:
+    return {
+        "intent": intent,
+        "is_question": bool(is_question),
+        "is_answer": bool(is_answer),
+        "fields": fields if fields is not None else nlu_blank_fields(),
+        "confidence": float(confidence or 0.0),
+        "should_advance": bool(should_advance),
+        "needs_clarification": bool(needs_clarification),
+        "clarification_reason": clarification_reason,
+        "_provider": provider,
+        "_latency_ms": int(latency_ms or 0),
+        "_timeout_or_error": timeout_or_error,
+    }
+
+
+def external_nlu_enabled() -> bool:
+    """Return whether the production-only OpenAI intent tie-breaker is usable.
+
+    The controller is intentionally fail-closed: a key alone never enables a
+    network call, and an enable flag alone is insufficient without a key.
+    """
+    enabled = str(
+        os.getenv("BOT1_EXTERNAL_NLU_ENABLED", "false")
+    ).strip().lower() in {"1", "true", "yes", "on"}
+    return enabled and bool(os.getenv("OPENAI_API_KEY", "").strip())
+
+
+def external_nlu_env_skip_reason() -> str:
+    """Return a public configuration reason without reading or exposing a key."""
+    enabled = str(
+        os.getenv("BOT1_EXTERNAL_NLU_ENABLED", "false")
+    ).strip().lower() in {"1", "true", "yes", "on"}
+    if not enabled:
+        return "disabled_by_flag"
+    if not os.getenv("OPENAI_API_KEY", "").strip():
+        return "env_missing"
+    return ""
+
+
+def use_nlu_api() -> bool:
+    """Compatibility name for controller telemetry; uses the new env gate."""
+    return external_nlu_enabled()
+
+
+def nlu_provider_name() -> str:
+    return "openai"
+
+
+def nlu_model_name(provider: str = None) -> str:
+    selected_provider = (provider or nlu_provider_name()).strip().lower()
+    if selected_provider == "openai":
+        return (
+            os.getenv("BOT1_EXTERNAL_NLU_MODEL", "gpt-4.1-mini").strip()
+            or "gpt-4.1-mini"
+        )
+    model = os.getenv("NLU_MODEL", "").strip()
+    if model:
+        return model
+    if selected_provider == "gemini":
+        return "gemini-2.5-flash-lite"
+    return ""
+
+
+def nlu_timeout_ms() -> int:
+    try:
+        # Voice calls must never wait through a multi-second semantic route.
+        # The controller falls back to deterministic/local business answers.
+        return min(
+            800,
+            max(100, int(os.getenv("BOT1_EXTERNAL_NLU_TIMEOUT_MS", "800"))),
+        )
+    except ValueError:
+        return 800
+
+
+def nlu_request_timed_out(timeout_or_error: str) -> bool:
+    return "timeout" in str(timeout_or_error or "").lower()
+
+
+def nlu_min_confidence() -> float:
+    try:
+        return float(os.getenv("NLU_MIN_CONFIDENCE", "0.70"))
+    except ValueError:
+        return 0.70
+
+
+def normalize_transcript_for_intent(text: str) -> str:
+    return compact_text(repair_devanagari_mojibake(text))
+
+
+def normalize_bot1_turn(text: str, current_state: str = "") -> Dict[str, Any]:
+    """Layer 1: produce a safe, local-only view of a committed STT turn."""
+    cleaned = repair_devanagari_mojibake(text)
+    return {
+        "text": cleaned,
+        "normalized": compact_text(cleaned),
+        "unsupported_script": has_unsupported_script(cleaned),
+        "partial": is_incomplete_speech_turn(cleaned),
+        "repeat": is_repeat_intent(cleaned),
+        "state": current_state,
+    }
+
+
+def is_system_recording_announcement(text: str) -> bool:
+    """Ignore common telephony recording notices that are not caller intent."""
+    value = compact_text(repair_devanagari_mojibake(text))
+    return includes_any(
+        value,
+        [
+            "this call will be recorded",
+            "this call may be recorded",
+            "call will be recorded",
+            "call may be recorded",
+        ],
+    )
+
+
+def is_opening_permission_continue(text: str) -> bool:
+    """Recognize permission to proceed before any optional semantic routing."""
+    raw = repair_devanagari_mojibake(text).lower()
+    value = compact_text(raw)
+    if is_resume_intent(raw):
+        return True
+    roman_continue_terms = [
+        "ji haan", "haan bolo", "ji bolo", "bolo bhai", "bolo na",
+        "aage bolo", "aage bolo na", "theek hai bolo", "thik hai bolo",
+        "chalo bolo", "go ahead", "yes go ahead", "tell me", "proceed",
+    ]
+    devanagari_continue_terms = [
+        "\u091c\u0940 \u0939\u093e\u0901", "\u0939\u093e\u0901", "\u0939\u093e\u0902",
+        "\u092c\u094b\u0932\u094b", "\u092c\u094b\u0932\u093f\u090f", "\u0906\u0917\u0947 \u092c\u094b\u0932\u094b",
+        "\u0906\u0917\u0947 \u092c\u094b\u0932 \u0928\u093e", "\u092c\u094b\u0932 \u092d\u093e\u0908",
+        "\u0920\u0940\u0915 \u0939\u0948 \u092c\u094b\u0932\u094b", "\u091a\u0932\u094b \u092c\u094b\u0932\u094b",
+    ]
+    return any(term in value for term in roman_continue_terms) or any(
+        term in raw for term in devanagari_continue_terms
+    )
+
+
+def is_correction_or_challenge(text: str) -> bool:
+    """Recognize a general repair signal, rather than one production phrase."""
+    value = normalize_transcript_for_intent(text)
+    correction_patterns = [
+        "maine ye nahi pucha", "maine aisa nahi bola", "aap galat samjhe",
+        "aap galat samjha", "aapne galat samjha", "mera matlab", "main kuch aur bol",
+        "nahi mera matlab", "ye nahi pucha", "ye nahi bola",
+        "i did not ask", "i didnt ask", "that is not what i asked",
+        "you misunderstood", "you got it wrong", "that is not what i said",
+        "i meant something else", "thats not what i meant",
+    ]
+    return bool(
+        includes_any(value, correction_patterns)
+        or re.search(r"\b(?:maine|main ne)\b.*\bnahi\s+pucha\b", value)
+        or re.search(r"\b(?:i\s+did\s+not|i\s+didnt)\s+ask\b", value)
+    )
+
+
+def safe_external_short_answer(value: Any) -> str:
+    """Keep an API-suggested answer bounded and non-commercially committal."""
+    answer = re.sub(r"\s+", " ", str(value or "")).strip()
+    if not answer or len(answer) > 260 or len(answer.split()) > 42:
+        return ""
+    if "?" in answer or re.search(r"(?:₹|\$|€|£|\b(?:rs|inr|usd)\b|\d)", answer, re.I):
+        return ""
+    prohibited = ["guarantee", "guaranteed", "100%", "discount", "best in india"]
+    if any(term in answer.lower() for term in prohibited):
+        return ""
+    return calm_tts_text(answer)
+
+
+def is_high_confidence_deterministic_field_capture(
+    transcript: str,
+    current_state: str,
+    local_result: Dict[str, Any],
+) -> bool:
+    """Keep only unambiguous answers to the pending controller question local."""
+    intent = str(local_result.get("intent") or "")
+    fields = local_result.get("fields") or {}
+    expected_intents = {
+        "business_understanding": "answer_business_city",
+        "need_discovery": "answer_need_discovery",
+        "current_process": "answer_current_process",
+        "current_lead_process": "answer_current_process",
+        "pain_points": "answer_pain_points",
+        "volume_urgency": "answer_volume_urgency",
+        "decision_readiness": "answer_decision_readiness",
+        "scheduling": "answer_scheduling",
+    }
+    return bool(
+        intent == expected_intents.get(current_state)
+        and nlu_fields_have_value(fields)
+        and float(local_result.get("confidence") or 0.0) >= 0.90
+        and is_answer_to_pending_question(transcript, current_state)
+        and not is_real_question_or_interruption(transcript, current_state)
+        and not is_correction_or_challenge(transcript)
+    )
+
+
+def is_clear_deterministic_faq_question(
+    transcript: str,
+    current_state: str,
+    local_result: Dict[str, Any],
+) -> bool:
+    """Allow a tiny set of short, canonical FAQs to avoid needless API turns."""
+    intent = str(local_result.get("intent") or "")
+    if intent not in QUESTION_ONLY_INTENTS or nlu_fields_have_value(local_result.get("fields") or {}):
+        return False
+    if not is_real_question_or_interruption(transcript, current_state):
+        return False
+    # Detailed, package, pricing, or state-conflicting questions are not generic
+    # FAQs. They need the bounded semantic route.
+    value = normalize_transcript_for_intent(transcript)
+    if len(value.split()) > 7 or includes_any(
+        value,
+        ["package", "pricing", "price", "charges", "cost", "custom", "mere", "my", "business", "for "],
+    ):
+        return False
+    return intent in {"who_are_you", "where_from", "why_call", "lead_source", "privacy", "services"}
+
+
+def external_nlu_candidate_decision(
+    transcript: str,
+    current_state: str,
+    captured_fields: Dict[str, Any],
+    local_result: Dict[str, Any],
+) -> Tuple[bool, str]:
+    """Route all meaningful non-deterministic turns to bounded semantic NLU."""
+    env_reason = external_nlu_env_skip_reason()
+    if env_reason:
+        return False, env_reason
+    if is_repeat_intent(transcript):
+        return False, "repeat_request"
+    local_intent = str(local_result.get("intent") or "")
+    hard_controls = {
+        "do_not_call", "not_interested", "wrong_number", "busy", "hold",
+    }
+    if local_intent in hard_controls:
+        return False, "clear_safety_control"
+    if is_high_confidence_deterministic_field_capture(
+        transcript, current_state, local_result
+    ):
+        return False, "high_confidence_field_capture"
+    # Keep a mixed qualification answer plus a basic identity question local.
+    # The controller can safely capture the known fields first, answer the
+    # fixed identity question, and continue the seven-question flow.
+    if (
+        nlu_fields_have_value(local_result.get("fields") or {})
+        and str(local_result.get("intent") or "")
+        in {"who_are_you", "where_from", "why_call", "lead_source"}
+    ):
+        return False, "mixed_capture_with_basic_question"
+    if is_clear_deterministic_faq_question(transcript, current_state, local_result):
+        return False, "deterministic_known_faq"
+    if not normalize_transcript_for_intent(transcript) or has_unsupported_script(transcript):
+        return False, "no_api_needed"
+    if is_incomplete_speech_turn(transcript) and not is_correction_or_challenge(transcript):
+        return False, "no_api_needed"
+    if is_correction_or_challenge(transcript):
+        return True, "correction_or_challenge"
+    if captured_fields.get("awaiting_continue_after_interruption") and is_resume_intent(transcript):
+        return False, "interruption_resume"
+    if str(local_result.get("_legacy_off_flow_intent") or "") == "related_unknown":
+        if external_nlu_is_eligible(transcript, current_state):
+            return True, "unknown_business_question"
+        return False, "unrelated_or_nonbusiness_question"
+    if captured_fields.get("awaiting_continue_after_interruption"):
+        if external_nlu_is_eligible(transcript, current_state):
+            return True, "contextual_business_question"
+        return False, "interruption_nonbusiness_question"
+    is_question = is_real_question_or_interruption(transcript, current_state)
+    has_answer = nlu_fields_have_value(local_result.get("fields") or {})
+    if is_question and has_answer:
+        if external_nlu_is_eligible(transcript, current_state):
+            return True, "mixed_business_answer_and_question"
+        return False, "mixed_capture_with_known_or_nonbusiness_question"
+    if (
+        str(local_result.get("_legacy_faq_intent") or "")
+        and current_state in {"current_process", "current_lead_process", "pain_points", "volume_urgency"}
+        and has_answer
+    ):
+        if external_nlu_is_eligible(transcript, current_state):
+            return True, "business_question_conflicts_with_pending_state"
+        return False, "deterministic_pending_capture"
+    if local_intent == "unclear" and not is_time_only_or_noise(transcript):
+        if external_nlu_is_eligible(transcript, current_state):
+            return True, "business_question_local_uncertain"
+        return False, "nonbusiness_local_uncertain"
+    if float(local_result.get("confidence") or 0.0) < 0.90:
+        if external_nlu_is_eligible(transcript, current_state):
+            return True, "business_question_low_confidence"
+        return False, "nonbusiness_low_confidence"
+    if is_question and local_intent not in QUESTION_ONLY_INTENTS:
+        if external_nlu_is_eligible(transcript, current_state):
+            return True, "unresolved_business_question"
+        return False, "nonbusiness_question"
+    return False, "deterministic_statement"
+
+
+def external_nlu_is_eligible(text: str, current_state: str) -> bool:
+    """Layer 2: allow the optional API only for unresolved business questions."""
+    value = normalize_transcript_for_intent(text)
+    if (
+        not value
+        or has_unsupported_script(text)
+        or is_time_only_or_noise(text)
+        or is_incomplete_speech_turn(text)
+        or is_repeat_intent(text)
+        or is_acknowledgement_without_answer(text)
+    ):
+        return False
+    if not is_real_question_or_interruption(text, current_state):
+        return False
+    business_terms = {
+        "ad", "ads", "automation", "business", "campaign", "content", "package",
+        "crm", "lead", "leads", "marketing", "price", "pricing", "funnel",
+        "follow", "followup", "conversion", "sales", "strategy", "roi",
+        "competitor", "audience", "landing", "creative", "reporting",
+        "service", "services", "seo", "website", "whatsapp",
+    }
+    return bool(set(value.split()) & business_terms)
+
+
+def is_time_only_or_noise(text: str) -> bool:
+    value = normalize_transcript_for_intent(text)
+    if not value:
+        return True
+    time_tokens = {"period", "am", "pm", "baje", "subah", "dopahar", "shaam", "sham", "raat"}
+    has_time = bool(re.search(r"\b\d{1,2}(?:\s*:\s*\d{2})?\s*(?:am|pm)?\b", value))
+    if has_time and all(part in time_tokens or re.fullmatch(r"\d{1,2}:?\d{0,2}", part) for part in value.split()):
+        return True
+    return value in {"period", "period 9 00 am", "9 00 am", "9 am"}
+
+
+def has_lead_volume_context(text: str) -> bool:
+    value = normalize_transcript_for_intent(text)
+    return includes_any(
+        value,
+        [
+            "lead",
+            "leads",
+            "enquiry",
+            "enquiries",
+            "inquiry",
+            "inquiries",
+            "month",
+            "monthly",
+            "mahina",
+            "mahine",
+            "per month",
+            "ek month",
+            "roughly",
+        ],
+    )
+
+
+def detect_decision_not_ready(text: str) -> bool:
+    raw = repair_devanagari_mojibake(text).lower()
+    value = normalize_transcript_for_intent(text)
+    raw_negative_terms = [
+        "abhi decision nahi",
+        "decision nahi karna",
+        "decision nahi lena",
+        "not ready",
+        "abhi decide nahi",
+        "\u0905\u092d\u0940 decision \u0928\u093e \u0915\u0930\u094b",
+        "decision \u0928\u093e \u0915\u0930\u094b",
+        "decision \u0928\u0939\u0940\u0902",
+        "\u0905\u092d\u0940 decision \u0928\u0939\u0940\u0902",
+    ]
+    if includes_any(raw, raw_negative_terms):
+        return True
+    return includes_any(
+        value,
+        [
+            "abhi decision nahi karna",
+            "abhi decision nahi karo",
+            "abhi decision na karo",
+            "decision nahi lena",
+            "decision nahi karna",
+            "abhi final nahi",
+            "baad mein decision",
+            "baad me decision",
+            "not ready",
+            "abhi decide nahi",
+        ],
+    )
+
+
+def is_real_question_or_interruption(text: str, current_state: str = "") -> bool:
+    raw = sanitize_user_text(text)
+    value = compact_text(raw)
+    if not value or is_non_answer_noise(raw):
+        return False
+
+    question_terms = [
+        "why", "what", "where", "which", "who", "how", "can you", "could you",
+        "do you", "does it", "is there", "are there", "will you", "kya", "kyu",
+        "kyun", "kaise", "kaisa", "kaisi", "kahan", "kahaan", "kitna", "kitne", "kaun", "kon",
+        "bata sakte", "bataoge", "samjhao", "explain", "tell me",
+    ]
+    for term in question_terms:
+        if " " in term:
+            if term in value:
+                return True
+        elif re.search(r"\b" + re.escape(term) + r"\b", value):
+            return True
+    if re.search(
+        r"[\u0915]\u094d?[\u092f]\u093e|"
+        r"[\u0915]\u0948[\u0938]\u0947|"
+        r"[\u0915]\u0939\u093e\u0901|"
+        r"[\u0915]\u093f\u0924\u0928|"
+        r"[\u0915]\u094c\u0928|"
+        r"[\u0915]\u094d?\u092f\u094b\u0902",
+        raw,
+    ):
+        return True
+    return raw.rstrip().endswith("?") and len(value.split()) >= 2
+
+
+def has_conversational_question_signal(text: str, current_state: str = "") -> bool:
+    """Cover natural Hinglish question forms missed by punctuation/STT heuristics."""
+    if is_real_question_or_interruption(text, current_state):
+        return True
+    value = normalize_transcript_for_intent(text)
+    signals = [
+        "kaha", "kahan", "kaise", "kyu", "kyun", "kitna", "kitne", "kaun",
+        "batao", "bataiye", "samjhao", "explain", "what", "why", "how",
+        "where", "who", "which", "price", "pricing", "package", "bhej", "send", "share",
+    ]
+    return includes_token_or_phrase(value, signals)
+
+
+def detect_question_only_intent(text: str) -> str:
+    value = normalize_transcript_for_intent(text)
+    # Telephony transcripts often omit both a question mark and the final
+    # question word. These caller-origin forms remain unambiguous enough to
+    # handle locally before the general question heuristic applies.
+    if includes_any(
+        value,
+        [
+            "number kaha se mila",
+            "number kahan se mila",
+            "mera number kaha se",
+            "mera number kahan se",
+            "mobile number kaha se",
+            "mobile number kahan se",
+            "contact kaha se",
+            "contact kahan se",
+            "where did you get my number",
+            "how did you get my number",
+            "where did you get my contact",
+            "how did you get my contact",
+            "how did you get my details",
+            "source kya",
+        ],
+    ):
+        return "lead_source"
+    if includes_any(value, ["who are you", "who is this", "kaun bol", "kaun baat", "kaun ho", "aap kaun", "ap kaun", "which company", "company name", "kaunsi company", "kaun si company"]):
+        return "who_are_you"
+    if includes_any(value, ["where are you calling from", "where calling from", "where are you from", "calling from where", "kaha se call", "kahan se call", "kaha se bol", "kahan se bol", "kaha se baat", "kahan se baat", "aap kaha se", "aap kahan se"]):
+        return "where_from"
+    if includes_any(value, ["why did you call", "why are you calling", "what is this call about", "reason for calling", "call kyu", "call kyun", "kyu call", "kyun call", "kisliye call", "kis liye call", "call kisliye", "call ka reason"]):
+        return "why_call"
+    if includes_any(value, ["kis service", "kaunsi service", "kaun si service", "konsi service", "kaunsi sevice", "service ke baare", "service ke liye", "kya service", "service kya", "kis cheez ke liye", "kis baare me call", "what service is this", "which service is this", "what is this service"]):
+        return "services"
+    if not is_real_question_or_interruption(text):
+        return ""
+    if includes_any(
+        value,
+        [
+            "content me kaise help",
+            "content mein kaise help",
+            "content marketing kaise",
+            "posts aur reels",
+            "post aur reels",
+            "posts reels",
+            "reels me help",
+            "reels mein help",
+            "content support kaise",
+            "how do you help with content",
+            "how does content marketing work",
+        ],
+    ):
+        return "content_support"
+    if includes_any(
+        value,
+        [
+            "full marketing management kaise",
+            "full marketing kaise manage",
+            "complete marketing kaise handle",
+            "complete marketing kaise manage",
+            "marketing management me kya kya",
+            "marketing management mein kya kya",
+            "full marketing management",
+            "full marketing manage",
+            "complete marketing handle",
+            "complete marketing management",
+            "how do you manage full marketing",
+            "how do you manage complete marketing",
+            "how will you manage complete marketing",
+            "what is included in marketing management",
+        ],
+    ):
+        return "full_marketing_management"
+    if includes_any(
+        value,
+        [
+            "ads kaise chalate",
+            "ads kaise chalaoge",
+            "ad kaise chalate",
+            "ad kaise chalaoge",
+            "campaign kaise chalate",
+            "how do you run ads",
+            "how will you run ads",
+            "how do you manage ads",
+        ],
+    ):
+        return "ads_management"
+    if includes_any(
+        value,
+        [
+            "lead generation kaise",
+            "leads kaise generate",
+            "lead kaise generate",
+            "lead generation kaise karte",
+            "how do you generate leads",
+            "how will you generate leads",
+        ],
+    ):
+        return "lead_generation_explanation"
+    if includes_any(
+        value,
+        [
+            "follow up kaise improve",
+            "crm follow up kaise help",
+            "crm kaise help",
+            "follow up improve",
+            "how will crm help",
+            "how does crm help",
+            "how do you improve follow up",
+        ],
+    ):
+        return "crm_followup_explanation"
+    if includes_any(
+        value,
+        [
+            "ai calling kaise kaam",
+            "ai call kaise kaam",
+            "ai calling kaise work",
+            "how does ai calling work",
+            "how will ai calling work",
+        ],
+    ):
+        return "ai_calling_explanation"
+    if includes_any(
+        value,
+        [
+            "whatsapp automation kaise",
+            "whatsapp automation kaise kaam",
+            "whatsapp automation kaise work",
+            "how does whatsapp automation work",
+            "how will whatsapp automation work",
+        ],
+    ):
+        return "whatsapp_automation_explanation"
+    if includes_any(
+        value,
+        [
+            "website chatbot kya karega",
+            "chatbot kya karega",
+            "website chatbot kaise",
+            "what will website chatbot do",
+            "what does website chatbot do",
+        ],
+    ):
+        return "website_chatbot_explanation"
+    if includes_any(
+        value,
+        [
+            "seo kaise help",
+            "seo se kya help",
+            "how will seo help",
+            "how does seo help",
+        ],
+    ):
+        return "seo_explanation"
+    if includes_any(
+        value,
+        [
+            "reporting kaise milegi",
+            "report kaise milega",
+            "reports kaise milenge",
+            "how will reporting work",
+            "how will i get reports",
+        ],
+    ):
+        return "reporting_explanation"
+    if includes_any(
+        value,
+        [
+            "creative kaun banayega",
+            "creatives kaun banayega",
+            "content kaun banayega",
+            "creative content kaun banayega",
+            "who will make creatives",
+            "who will create content",
+        ],
+    ):
+        return "content_support"
+    if includes_any(
+        value,
+        [
+            "strategy kaise banaoge",
+            "strategy kaise banayenge",
+            "marketing strategy kaise",
+            "how will you make strategy",
+            "how do you create strategy",
+        ],
+    ):
+        return "marketing_strategy_explanation"
+    if includes_any(
+        value,
+        [
+            "results kaise track",
+            "result kaise track",
+            "performance kaise track",
+            "how will you track results",
+            "how do you track results",
+        ],
+    ):
+        return "results_tracking_explanation"
+    if includes_any(value, ["price", "pricing", "cost", "budget", "kitna charge"]):
+        return "pricing"
+    if includes_any(value, ["services", "service", "kya karte", "what do you do", "what services", "do you provide", "provide"]):
+        return "services"
+    if includes_any(value, ["process", "kaise kaam", "how does it work"]):
+        return "process_question"
+    if includes_any(value, ["demo", "consultation"]):
+        return "demo_question"
+    if includes_any(value, ["timeline", "kitna time", "kab tak"]):
+        return "timeline_question"
+    if includes_any(value, ["human", "team se", "manager se", "person se"]):
+        return "human_callback"
+    if includes_any(value, ["privacy", "data"]):
+        return "privacy"
+    if includes_any(value, ["local market", "market ke according", "city ke according"]):
+        return "local_market"
+    return ""
+
+
+def sanitize_nlu_fields(fields: Dict[str, Any], transcript: str, current_state: str) -> Dict[str, Any]:
+    clean: Dict[str, Any] = nlu_blank_fields()
+    source = fields if isinstance(fields, dict) else {}
+    if (
+        is_live_fragment(transcript, current_state)
+        or is_repeat_intent(transcript)
+        or has_unsupported_script(transcript)
+        or (
+            current_state == "volume_urgency"
+            and is_invalid_volume_urgency_input(transcript)
+        )
+    ):
+        return clean
+    for key in NLU_FIELD_KEYS:
+        value = source.get(key, clean[key])
+        if isinstance(clean[key], list):
+            clean[key] = [str(item).strip() for item in (value if isinstance(value, list) else [value]) if str(item or "").strip()]
+        else:
+            clean[key] = str(value or "").strip()
+
+    if clean["business_category"] and not clean["business"]:
+        clean["business"] = clean["business_category"]
+    if clean["business"] and not clean["business_category"]:
+        clean["business_category"] = clean["business"]
+    if current_state != "need_discovery":
+        clean["service_interest"] = []
+    if clean.get("business_category"):
+        cleaned_category = clean_business_category_answer(str(clean["business_category"]))
+        normalized_category = detect_business_category(cleaned_category) or detect_business_category(str(clean["business_category"]))
+        if normalized_category:
+            clean["business_category"] = normalized_category
+            clean["business"] = normalized_category
+        elif is_city_name(cleaned_category) or not is_clean_business_category_value(cleaned_category):
+            clean["business_category"] = ""
+            clean["business"] = ""
+        else:
+            clean["business_category"] = cleaned_category
+            clean["business"] = cleaned_category
+
+    flow_answer_signal = bool(
+        clean["business_category"]
+        or clean["city_or_area"]
+        or clean["service_interest"]
+        or clean["current_lead_process"]
+        or clean["already_running_ads"]
+        or clean["salesperson_present"]
+        or clean["pain_points"]
+        or clean["monthly_lead_volume"]
+        or clean["urgency_timeline"]
+        or clean["decision_maker_status"]
+        or clean["include_other_person"]
+        or clean["demo_consultation_interest"]
+        or clean["callback_time"]
+    )
+    question_only_intent = detect_question_only_intent(transcript)
+    pending_answer = is_answer_to_pending_question(transcript, current_state)
+    hard_question_only = question_only_intent in {"who_are_you", "where_from", "why_call", "lead_source"}
+    pure_question_without_answer = (
+        is_real_question_or_interruption(transcript, current_state)
+        and not pending_answer
+    )
+    business_faq_question = question_only_intent in BUSINESS_FAQ_INTENTS
+    preserve_mixed_basic_capture = bool(
+        hard_question_only
+        and current_state == "business_understanding"
+        and (clean.get("business_category") or clean.get("city_or_area"))
+    )
+    if (
+        (pure_question_without_answer or hard_question_only)
+        and not preserve_mixed_basic_capture
+    ) or is_ack_only(transcript) or is_time_only_or_noise(transcript):
+        if current_state != "scheduling":
+            for key in [
+                "business",
+                "business_category",
+                "city_or_area",
+                "service_interest",
+                "current_lead_process",
+                "already_running_ads",
+                "salesperson_present",
+                "pain_points",
+                "monthly_lead_volume",
+                "urgency_timeline",
+                "decision_maker_status",
+                "include_other_person",
+                "demo_consultation_interest",
+                "callback_time",
+                "early_callback_time",
+            ]:
+                clean[key] = [] if isinstance(clean[key], list) else ""
+    if business_faq_question and not pending_answer and current_state != "scheduling":
+        preserve_business_context = bool(clean.get("business_category") or clean.get("city_or_area"))
+        for key in [
+            "business",
+            "business_category",
+            "city_or_area",
+            "service_interest",
+            "current_lead_process",
+            "already_running_ads",
+            "salesperson_present",
+            "pain_points",
+            "monthly_lead_volume",
+            "urgency_timeline",
+            "decision_maker_status",
+            "include_other_person",
+            "demo_consultation_interest",
+            "callback_time",
+            "early_callback_time",
+        ]:
+            if preserve_business_context and key in {"business", "business_category", "city_or_area"}:
+                continue
+            clean[key] = [] if isinstance(clean[key], list) else ""
+    if question_only_intent and current_state != "scheduling":
+        clean["callback_time"] = ""
+        clean["early_callback_time"] = ""
+    if clean.get("monthly_lead_volume") and not has_lead_volume_context(transcript):
+        clean["monthly_lead_volume"] = ""
+    if current_state != "scheduling" and is_time_only_or_noise(transcript):
+        clean["callback_time"] = ""
+    if detect_decision_not_ready(transcript):
+        clean["decision_maker_status"] = ""
+        clean["include_other_person"] = ""
+    return clean
+
+
+def nlu_fields_have_value(fields: Dict[str, Any]) -> bool:
+    for value in fields.values():
+        if isinstance(value, list):
+            if value:
+                return True
+        elif value:
+            return True
+    return False
+
+
+def validate_nlu_result(raw: Any, transcript: str, current_state: str, provider: str, latency_ms: int, timeout_or_error: str = "") -> Dict[str, Any]:
+    if not isinstance(raw, dict):
+        return nlu_result_template(intent="unclear", confidence=0.0, needs_clarification=True, clarification_reason="invalid_nlu_payload", provider=provider, latency_ms=latency_ms, timeout_or_error=timeout_or_error or "invalid_nlu_payload")
+    if detect_decision_not_ready(transcript):
+        return nlu_result_template(
+            intent="decision_not_ready",
+            is_question=False,
+            is_answer=True,
+            fields=nlu_blank_fields(),
+            confidence=1.0,
+            should_advance=False,
+            needs_clarification=False,
+            clarification_reason="",
+            provider=provider,
+            latency_ms=latency_ms,
+            timeout_or_error=timeout_or_error,
+        )
+    intent = str(raw.get("intent") or "").strip()
+    if intent and intent not in ALLOWED_NLU_INTENTS:
+        return nlu_result_template(intent="unclear", confidence=0.0, needs_clarification=True, clarification_reason="unknown_intent", provider=provider, latency_ms=latency_ms, timeout_or_error=timeout_or_error or "unknown_intent")
+    fields = sanitize_nlu_fields(raw.get("fields") or {}, transcript, current_state)
+    try:
+        confidence = max(0.0, min(1.0, float(raw.get("confidence", 0.0))))
+    except (TypeError, ValueError):
+        confidence = 0.0
+    result = nlu_result_template(
+        intent=intent,
+        is_question=bool(raw.get("is_question")),
+        is_answer=bool(raw.get("is_answer")),
+        fields=fields,
+        confidence=confidence,
+        should_advance=bool(raw.get("should_advance")) and nlu_fields_have_value(fields),
+        needs_clarification=bool(raw.get("needs_clarification")),
+        clarification_reason=str(raw.get("clarification_reason") or ""),
+        provider=provider,
+        latency_ms=latency_ms,
+        timeout_or_error=timeout_or_error,
+    )
+    if confidence < nlu_min_confidence():
+        result["needs_clarification"] = True
+        result["clarification_reason"] = result["clarification_reason"] or "low_confidence"
+    return result
+
+
+def validate_external_nlu_result(
+    raw: Any,
+    transcript: str,
+    current_state: str,
+    latency_ms: int,
+    timeout_or_error: str = "",
+) -> Dict[str, Any]:
+    """Discard any API result that could influence deterministic flow control."""
+    raw_value = raw if isinstance(raw, dict) else {}
+    normalized_raw = {
+        **raw_value,
+        "is_question": bool(raw_value.get("is_user_question")),
+        "is_answer": False,
+        "fields": nlu_blank_fields(),
+        "should_advance": False,
+        "needs_clarification": False,
+        "clarification_reason": "",
+    }
+    result = validate_nlu_result(
+        normalized_raw,
+        transcript,
+        current_state,
+        "openai",
+        latency_ms,
+        timeout_or_error,
+    )
+    if result.get("intent") not in EXTERNAL_NLU_ALLOWED_INTENTS:
+        return nlu_result_template(
+            intent="unclear",
+            confidence=0.0,
+            needs_clarification=True,
+            clarification_reason="external_intent_not_allowed",
+            provider="openai",
+            latency_ms=latency_ms,
+            timeout_or_error=timeout_or_error or "external_intent_not_allowed",
+        )
+    result["fields"] = nlu_blank_fields()
+    result["should_advance"] = False
+    result["is_answer"] = False
+    result["transcript_interpretation"] = str(
+        raw_value.get("transcript_interpretation") or ""
+    )[:240]
+    result["is_correction"] = bool(raw_value.get("is_correction")) or result.get("intent") == "correction"
+    result["is_user_question"] = bool(raw_value.get("is_user_question"))
+    result["is_answer_to_pending_question"] = bool(
+        raw_value.get("is_answer_to_pending_question")
+    )
+    result["should_answer_now"] = bool(raw_value.get("should_answer_now"))
+    result["suggested_short_answer"] = safe_external_short_answer(
+        raw_value.get("suggested_short_answer")
+    )
+    result["should_resume_pending_question"] = bool(
+        raw_value.get("should_resume_pending_question", True)
+    )
+    result["local_router_should_not_faq_match"] = bool(
+        raw_value.get("local_router_should_not_faq_match")
+    )
+    result["suspicious_transcript_reason"] = str(
+        raw_value.get("suspicious_transcript_reason") or ""
+    )[:120]
+    return result
+
+
+def is_non_answer_noise(text: str) -> bool:
+    raw = sanitize_user_text(text)
+    value = compact_text(raw)
+    if not value:
+        return True
+    if value in CONFUSION_UTTERANCES or value in UNCLEAR_ACKS:
+        return True
+    if includes_any(
+        value,
+        [
+            "this call will be recorded",
+            "call will be recorded",
+            "recorded",
+            "can you hear me",
+            "are you there",
+            "kya bol rahe",
+            "kya bol raha",
+            "repeat karo",
+            "dobara bolo",
+        ],
+    ):
+        return True
+    if re.search(r"[\u092c]\u094b\u0932[\u094b\u093f\u092f\u0947]*", raw) and (
+        "haan" in value or "hello" in value or len(value) <= 18
+    ):
+        return True
+    if re.search(r"[\u0915]\u094d?[\u092f]\u093e\s+[\u092c]\u094b\u0932", raw):
+        return True
+    return False
+
+
+def has_unsupported_script(text: str) -> bool:
+    value = repair_devanagari_mojibake(text)
+    for char in value:
+        codepoint = ord(char)
+        if char.isalpha() and codepoint > 127 and not (0x0900 <= codepoint <= 0x097F):
+            return True
+    return False
+
+
+def is_invalid_volume_urgency_input(text: str) -> bool:
+    value = compact_text(text)
+    if not value or has_unsupported_script(text):
+        return True
+    if "street" in value:
+        return True
+    if "roughly" in value and not includes_token_or_phrase(
+        value, ["lead", "leads", "month", "monthly"]
+    ):
+        return True
+    has_numeric_range = bool(re.search(r"\b\d{1,3}\s*(?:to|se|-)\s*\d{1,3}\b", value))
+    timeline_terms = [
+        "day", "days", "din", "week", "weeks", "month", "months", "mahine",
+        "today", "tomorrow", "kal", "urgent", "jaldi", "start", "shuru", "later",
+    ]
+    return has_numeric_range and not includes_token_or_phrase(value, timeline_terms + ["lead", "leads"])
+
+
+def is_volume_partial_fragment(text: str) -> bool:
+    raw = sanitize_user_text(text)
+    value = compact_text(raw)
+    if not re.search(r"(?:\.\.\.|\u2026)\s*$", raw):
+        return False
+    return bool(
+        re.fullmatch(r"monthly(?:\s+around)?", value)
+        or re.fullmatch(r"\d{1,3}\s*(?:to|se|-)?", value)
+    )
+
+
+def volume_partial_with_context(existing: str, text: str) -> str:
+    value = compact_text(text).strip(" .")
+    numeric_range = re.search(r"\b(\d{1,3})\s*(?:to|se|-)\s*(\d{1,3})\b", value)
+    if numeric_range:
+        value = f"{numeric_range.group(1)} to {numeric_range.group(2)}"
+    if not value or has_unsupported_script(text):
+        return str(existing or "")
+    existing_value = compact_text(existing)
+    if value in existing_value:
+        return existing_value
+    combined = " ".join(part for part in [existing_value, value] if part).strip()
+    return combined[:80]
+
+
+def volume_partial_has_range(text: str) -> bool:
+    return bool(re.search(r"\b\d{1,3}\s*(?:to|se|-)\s*\d{1,3}\b", compact_text(text)))
+
+
+def is_live_fragment(text: str, current_state: str = "") -> bool:
+    """Reject short committed STT fragments before they can become lead data."""
+    raw = repair_devanagari_mojibake(text)
+    value = compact_text(raw)
+    raw_lower = raw.lower().strip()
+    if not value:
+        return False
+    if re.search(r"(?:\.\.\.|\u2026)\s*$", raw_lower):
+        return True
+    if value in {
+        "um", "uh", "hmm", "hm", "bhai", "and", "actually", "matlab",
+        "haan matlab", "to main", "to mein", "main issue", "mujhe",
+        "full marketing", "ads chah", "leads", "lead", "yeah that's it",
+        "yeah that is it", "that's it",
+    }:
+        return True
+    if re.fullmatch(
+        r"(?:um+\s+bhai|uh+\s+bhai|um+|uh+|h+m+|hmm+|bhai|haan|han|ha|actually|matlab|and|to main|to mein)"
+        r"\s+(?:lead|leads|ads|ad|marketing|issue)",
+        value,
+    ):
+        return True
+    if re.fullmatch(
+        r"(?:\u0905\u0902|\u0909\u092e|\u0939\u092e+)\s*(?:\u092d\u093e\u0908)?\s*(?:lead|leads)?",
+        raw_lower,
+    ):
+        return True
+    return False
+
+
+def is_low_signal_transcript(text: str) -> bool:
+    """Keep repeated STT noise out of intent and callback routing."""
+    raw = repair_devanagari_mojibake(text)
+    value = compact_text(raw)
+    ascii_tokens = re.findall(r"[a-z0-9]+", value)
+    if ascii_tokens and len(ascii_tokens) >= 3 and len(set(ascii_tokens)) == 1:
+        return True
+    native_tokens = [
+        re.sub(r"[^\u0900-\u097f]", "", token)
+        for token in re.split(r"[\s,]+", raw)
+    ]
+    native_tokens = [token for token in native_tokens if token]
+    if native_tokens and len(native_tokens) >= 3 and len(set(native_tokens)) == 1:
+        return True
+    if not ascii_tokens and not native_tokens:
+        return True
+    if value in {"kya", "what", "huh"}:
+        return True
+    return False
+
+
+def is_incomplete_speech_turn(text: str) -> bool:
+    """Identify committed STT segments that visibly end mid-thought."""
+    raw = repair_devanagari_mojibake(text).strip()
+    value = compact_text(raw)
+    if not raw:
+        return False
+    if re.search(r"(?:\.\.\.|\u2026)\s*$", raw):
+        return True
+    if re.search(r"\b([a-z]{3,})-\s*\1[a-z]*\b", raw, re.IGNORECASE):
+        return True
+    if re.search(r"(?:\b(?:to|aur|but|lekin|so|phir|is|us)\b|\u0915\u0947\s+\u0932\u093f\u090f)\s*$", value):
+        return True
+    if re.search(r"(?:\u0924\u094b\s+\u0906\u092a\s+\u0907\u0938|^\s*\u0915\u0947\s+\u0932\u093f\u090f)\b", raw):
+        return True
+    return False
+
+
+def is_acknowledgement_without_answer(text: str) -> bool:
+    return compact_text(text) in {
+        "hmm", "hm", "accha", "acha", "thik hai", "theek hai", "ji haan",
+        "yeah that's it", "yeah that is it", "that's it",
+    }
+
+
+def is_non_flow_chitchat(text: str) -> bool:
+    value = compact_text(text)
+    if value in {"hello", "hi", "hey", "good day"}:
+        return True
+    return bool(re.fullmatch(r"(?:good day|hello|hi|hey)[, ]+.+how are you", value))
+
+
+def meaningful_text(text: str) -> bool:
+    value = compact_text(text)
+    return len(value) >= 3 and not is_ack_only(value) and not is_non_answer_noise(text)
+
+
+def is_confusion_only(text: str, current_state: str) -> bool:
+    if current_state in {"opening_permission", "business_understanding", "confirm_enquiry"}:
+        return False
+    value = compact_text(text)
+    if current_state == "decision_readiness":
+        norm = normalize(text)
+        if includes_any(
+            norm,
+            [
+                "yes", "haan", "han", "ha", "ji", "right", "main", "mai", "owner",
+                "partner", "final", "decide", "tell", "nahi", "nahin", "no", "not me",
+                "ok", "okay", "theek hai", "thik hai", "correct"
+            ]
+        ):
+            return False
+    if re.search(r"[\u0915][\u094d]?[\u092f][\u093e]", str(text or "")):
+        return True
+    return value in CONFUSION_UTTERANCES or is_non_answer_noise(text)
+
+
+def detect_language(text: str) -> str:
+    if re.search(r"[\u0900-\u097f]", str(text or "")):
+        return "hindi"
+    value = normalize(text)
+    if includes_any(value, ["hai", "haan", "nahi", "chahiye", "kaise", "karna"]):
+        return "hinglish"
+    return "english"
+
+
+def requested_language(text: str) -> str:
+    value = normalize(text)
+    if includes_any(
+        value,
+        [
+            "can we speak in english",
+            "can you speak in english",
+            "could we speak in english",
+            "can we continue in english",
+            "please speak in english",
+            "speak in english",
+            "speak english",
+            "english please",
+            "english only",
+            "talk in english",
+            "talk to me in english",
+            "reply in english",
+            "continue in english",
+            "switch to english",
+            "i prefer english",
+            "english would be better",
+            "let us speak in english",
+            "lets speak in english",
+            "english mein baat",
+            "english me baat",
+            "english mein continue",
+            "english me continue",
+        ],
+    ):
+        return "english"
+    if includes_any(
+        value,
+        [
+            "can we speak in hindi",
+            "can you speak in hindi",
+            "can we continue in hindi",
+            "please speak in hindi",
+            "speak in hindi",
+            "speak hindi",
+            "hindi please",
+            "hindi only",
+            "talk in hindi",
+            "talk to me in hindi",
+            "reply in hindi",
+            "continue in hindi",
+            "switch to hindi",
+            "i prefer hindi",
+            "hindi would be better",
+            "let us speak in hindi",
+            "lets speak in hindi",
+            "hindi mein baat",
+            "hindi me baat",
+            "hindi mein bolo",
+            "hindi me bolo",
+            "hindi mein bol",
+            "hindi me bol",
+            "hindi mein continue",
+            "hindi me continue",
+        ],
+    ):
+        return "hinglish"
+    return ""
+
+
+def response_language(text: str, current_language: str) -> str:
+    requested = requested_language(text)
+    if requested:
+        return requested
+    raw = sanitize_user_text(text)
+    value = normalize(raw)
+    if not value:
+        return current_language or "hinglish"
+    if re.search(r"[\u0900-\u097f]", raw):
+        return "hinglish"
+    if includes_any(value, ["explain in english", "answer in english", "reply in english", "in english please"]):
+        return "english"
+    if includes_any(
+        value,
+        [
+            "kaun",
+            "kaunsi",
+            "kaunsa",
+            "konsi",
+            "konsa",
+            "kaun si",
+            "kaun sa",
+            "kis service",
+            "haan",
+            "han",
+            "nahi",
+            "nahin",
+            "ji",
+            "bolo",
+            "boliye",
+            "chahiye",
+            "karna",
+            "karenge",
+            "mera",
+            "meri",
+            "mujhe",
+            "hum",
+            "aap",
+            "kahan",
+            "kaise",
+            "kya",
+            "kyu",
+            "kyun",
+            "hota",
+            "hai",
+            "dono",
+            "abhi",
+            "kal",
+            "parso",
+            "baje",
+            "mein",
+            "main hi",
+            "mai hi",
+            "inke",
+            "iske",
+            "bare",
+            "baare",
+            "jana hai",
+            "jaanna hai",
+        ],
+    ):
+        return "hinglish"
+    if value in {"yes please", "sure please", "go ahead"}:
+        return "english"
+    english_markers = [
+        "i ",
+        "i'm ",
+        "i am ",
+        "my ",
+        "we ",
+        "our ",
+        "it is ",
+        "this is ",
+        "they are ",
+        "please ",
+        "currently ",
+        "based in ",
+        "coming from ",
+        "both are ",
+        "leads are ",
+        "we get ",
+        "want ",
+        "need ",
+        "would like ",
+        "final decision",
+        "i decide",
+        "i handle",
+        "call me",
+        "contact me",
+        "not interested",
+        "no requirement",
+        "do not call",
+        "don't call",
+        "dont call",
+        "why ",
+        "where ",
+        "what ",
+        "which ",
+        "who ",
+        "how ",
+        "how much",
+        "can you ",
+        "do you ",
+        "does ",
+        "will ",
+    ]
+    bare_wh_markers = ["what ", "which ", "where ", "who ", "how ", "why "]
+    strong_english_markers = [m for m in english_markers if m not in bare_wh_markers]
+    if includes_any(value, strong_english_markers) and word_count(value) >= 2:
+        return "english"
+    # A lone English WH-word should not flip an established Hinglish call on a
+    # short, ambiguous turn; only switch when the lead clearly stays in English.
+    if includes_any(value, bare_wh_markers) and word_count(value) >= 4:
+        return "english"
+    return current_language or "hinglish"
+
+
+HINGLISH_SAFE_ANSWER_BANK = {
+    "full_marketing_management": "Full marketing management me strategy, ads, content, lead tracking aur reporting cover hota hai. Exact plan business aur city ke hisaab se decide hota hai.",
+    "crm_followup_explanation": "Follow-up ke liye lead ka status, reminder aur next action track hota hai. Isse lead miss hone ke chances kam ho jaate hain.",
+    "conversion_explanation": "Conversion improve karne ke liye lead quality, offer, follow-up speed aur landing page sab check karte hain. Pehle current process samajhna zaroori hai.",
+    "pricing": "Pricing scope pe depend karti hai. Ads, website, automation aur lead volume ke hisaab se. Requirement clear hone ke baad team exact package suggest karegi.",
+    "lead_generation_explanation": "Lead generation me ads, landing page aur follow-up system milkar kaam karte hain. Goal better quality enquiries lana hota hai.",
+    "ads_management": "Ads se enquiries aa sakti hain, lekin result targeting, creative, offer, landing page aur follow-up speed par depend karta hai.",
+    "website_chatbot_explanation": "Website ya landing page lead capture ke liye important hota hai. Agar page clear ho, toh enquiry aur conversion dono improve ho sakte hain.",
+    "whatsapp_automation_explanation": "WhatsApp automation me lead ko timely message, reminder aur update milta hai. Isse follow-up consistent rehta hai.",
+    "ai_calling_explanation": "A I calling lead ko jaldi call karke basic qualification kar sakti hai. Serious leads ko team tak route kiya ja sakta hai.",
+    "services": "Hum ads, lead generation, website, C R M follow-up, WhatsApp automation aur A I calling setup me help karte hain.",
+}
+
+
+def hinglish_business_answer_intent(text: str, intent: str = "") -> str:
+    """Infer a safe local answer topic; never use API text as a language fallback."""
+    if intent in HINGLISH_SAFE_ANSWER_BANK:
+        return intent
+    value = compact_text(text)
+    checks = (
+        ("full_marketing_management", ["full marketing management", "marketing management", "complete marketing"]),
+        ("crm_followup_explanation", ["follow up", "follow-up", "crm"]),
+        ("conversion_explanation", ["conversion", "convert"]),
+        ("pricing", ["pricing", "price", "cost", "package", "charge", "budget"]),
+        ("lead_generation_explanation", ["lead generation", "generate leads", "leads kaise"]),
+        ("ads_management", ["ads", "ad campaign", "campaign"]),
+        ("website_chatbot_explanation", ["website", "landing page", "chatbot"]),
+        ("whatsapp_automation_explanation", ["whatsapp automation", "whatsapp"]),
+        ("ai_calling_explanation", ["ai calling", "a i calling", "ai call", "a i call"]),
+    )
+    for answer_intent, markers in checks:
+        if includes_any(value, markers):
+            return answer_intent
+    return ""
+
+
+def is_english_heavy_answer(answer: str) -> bool:
+    value = str(answer or "").strip()
+    lower = value.lower()
+    if lower.startswith(("we provide", "we handle", "we can", "our team", "it includes", "the process")):
+        return True
+    # Roman-script Hinglish is intentionally ASCII too, but it is not an
+    # English paragraph and must be allowed through unchanged.
+    if includes_any(
+        normalize(value),
+        [
+            "hai", "hain", "hoga", "hogi", "ka", "ki", "ke", "aur",
+            "aap", "apna", "aapka", "hume", "hum", "mein", "me", "se",
+            "karta", "karte", "hota", "hote", "karegi", "samajh", "zaroori",
+        ],
+    ):
+        return False
+    words = re.findall(r"[A-Za-z]+|[\u0900-\u097f]+", value)
+    if len(words) < 6:
+        return False
+    ascii_words = sum(bool(re.fullmatch(r"[A-Za-z]+", word)) for word in words)
+    return ascii_words / max(1, len(words)) >= 0.85
+
+
+def language_safe_short_answer(
+    answer: str,
+    intent: str,
+    transcript: str,
+    current_language: str,
+) -> str:
+    """Prevent English-heavy API suggestions from reaching Hindi/Hinglish calls."""
+    reply_language = response_language(transcript, current_language)
+    if reply_language == "english":
+        return answer
+    fallback_intent = hinglish_business_answer_intent(transcript, intent)
+    if is_english_heavy_answer(answer):
+        return HINGLISH_SAFE_ANSWER_BANK.get(
+            fallback_intent,
+            "Iska exact plan business aur requirement ke hisaab se decide hota hai. Pehle current process samajh lete hain.",
+        )
+    return answer
+
+
+def is_explicit_service_selection(text: str, answer_intent: str) -> bool:
+    """Return whether the caller is selecting a service, not merely naming it."""
+    value = compact_text(text)
+    raw = repair_devanagari_mojibake(text).lower()
+    has_service = bool(detect_service_interest(text, "need_discovery"))
+    wants_service = bool(
+        re.search(r"\b(?:chahiye|chaiye|need|want|karwana|looking for)\b", value)
+        or "\u091a\u093e\u0939\u093f\u090f" in raw
+        or "\u091a\u093e\u0939\u093f\u092f\u0947" in raw
+    )
+    return has_service and wants_service
+
+
+def is_explicit_service_explanation_request(text: str) -> bool:
+    """Require an actual question before explaining a selected service."""
+    value = compact_text(text)
+    return includes_any(
+        value,
+        [
+            "isme kya",
+            "isme kya milega",
+            "kya provide",
+            "kya karte ho",
+            "kaise kaam",
+            "kaise work",
+            "result kaise",
+            "explain",
+            "details batao",
+            "what is included",
+            "what do you provide",
+            "how does it work",
+            "how will it work",
+            "how do results",
+        ],
+    )
+
+
+def deterministic_hinglish_service_question(text: str, current_state: str) -> str:
+    """Recognize known Hindi/Hinglish service questions before field capture."""
+    answer_intent = hinglish_business_answer_intent(text)
+    if not answer_intent or not has_conversational_question_signal(text, current_state):
+        return ""
+    if current_state == "need_discovery" and is_explicit_service_selection(text, answer_intent):
+        return ""
+    return answer_intent
+
+
+def questions_for_language(language: str) -> Dict[str, str]:
+    return ENGLISH_QUESTIONS if language == "english" else QUESTIONS
+
+
+def repeat_questions_for_language(language: str) -> Dict[str, str]:
+    return ENGLISH_REPEAT_QUESTIONS if language == "english" else REPEAT_QUESTIONS
+
+
+def is_busy_lead(text: str) -> bool:
+    value = compact_text(text)
+    return includes_any(
+        value,
+        [
+            "busy",
+            "busy hoon",
+            "busy hu",
+            "busy hun",
+            "meeting mein hoon",
+            "meeting me hu",
+            "meeting me hoon",
+            "abhi baat nahi kar sakta",
+            "abhi baat nahi kar sakti",
+            "abhi baat nahi ho payegi",
+            "call later",
+            "later call",
+            "baad me call",
+            "baad mein call",
+            "baad me baat",
+            "baad mein baat",
+            "kal call",
+            "kal baat",
+        ],
+    )
+
+
+def is_hold_intent(text: str) -> bool:
+    value = compact_text(text)
+    return includes_any(
+        value,
+        [
+            "ek minute",
+            "one minute",
+            "ruko",
+            "ruk jao",
+            "hold on",
+            "wait",
+            "pehle suno",
+            "pahle suno",
+            "thoda ruko",
+        ],
+    )
+
+
+def is_unclear_speech(text: str, current_state: str = "") -> bool:
+    raw = sanitize_user_text(text)
+    value = compact_text(raw)
+    if not value:
+        return True
+    if is_resume_intent(raw) or detect_faq_intent(raw) or is_hold_intent(raw):
+        return False
+    if value in {
+        "hmm",
+        "hm",
+        "umm",
+        "um",
+        "uh",
+        "noise",
+        "garbled",
+        "unclear",
+        "audio unclear",
+    }:
+        return True
+    if is_confusion_only(raw, current_state):
+        return True
+    if not re.search(r"[a-zA-Z0-9\u0900-\u097f]", raw):
+        return True
+    return False
+
+
+def is_not_interested(text: str) -> bool:
+    value = compact_text(text)
+    return includes_any(
+        value,
+        [
+            "interest nahi hai",
+            "interested nahi hoon",
+            "not interested",
+            "requirement nahi hai",
+            "requirement nhi hai",
+            "no requirement",
+            "zarurat nahi hai",
+            "need nahi hai",
+        ],
+    )
+
+
+def is_do_not_contact(text: str) -> bool:
+    value = compact_text(text)
+    return includes_any(
+        value,
+        [
+            "do not call",
+            "don't call",
+            "dont call",
+            "do not call again",
+            "don't call again",
+            "dont call again",
+            "do not call me again",
+            "don't call me again",
+            "dont call me again",
+            "do not contact me",
+            "don't contact me",
+            "dont contact me",
+            "stop calling me",
+            "remove my number",
+            "number delete karo",
+            "dobara call mat karna",
+            "wapas call mat karna",
+            "mujhe contact mat karna",
+            "mujhe call mat karna",
+            "aage se call mat karna",
+        ],
+    )
+
+
+def is_budget_services_question(text: str) -> bool:
+    value = compact_text(text)
+    budget_terms = [
+        "budget kya hoga",
+        "budget kya hoga?",
+        "pricing batao",
+        "pricing kya hai",
+        "pricing kya h",
+        "price kya hoga",
+        "kitna charge",
+        "cost kya",
+    ]
+    service_terms = [
+        "kya services dete ho",
+        "services kya hai",
+        "kya service dete ho",
+        "what services",
+        "services batao",
+    ]
+    return includes_any(value, budget_terms + service_terms)
+
+
+def detect_faq_intent(text: str) -> str:
+    value = compact_text(text)
+    
+    # greeting check
+    # Check if first word or whole text is a greeting
+    words = value.split()
+    if words and words[0] in ["hello", "hi", "hey", "namaste", "pranam", "salaam"] and value not in ["hello kya bol rahe ho", "yeah hello"]:
+        return "greeting"
+    if value in ["namaste", "pranam", "salaam", "ram ram", "hey", "hi", "hello"]:
+        return "greeting"
+        
+    whatsapp_request = "whatsapp" in value and includes_any(
+        value,
+        [
+            "send",
+            "share",
+            "details",
+            "detail",
+            "message",
+            "bhej",
+            "bata do",
+            "information",
+        ],
+    )
+    if whatsapp_request:
+        return "whatsapp_details"
+    if includes_any(
+        value,
+        [
+            "why did you call",
+            "why are you calling",
+            "what is this call about",
+            "reason for calling",
+            "call kyu kiya",
+            "call kyun kiya",
+            "kyu call kiya",
+            "kyun call kiya",
+            "kis liye call",
+            "call kisliye",
+            "call ka reason",
+        ],
+    ):
+        return "why_call"
+    if includes_any(
+        value,
+        [
+            "which company",
+            "what company",
+            "company name",
+            "company ka naam",
+            "kaunsi company",
+            "kon si company",
+            "kaun si company",
+            "who are you",
+            "who is this",
+            "aap kaun bol rahe ho",
+            "kaun baat kar raha hai",
+            "kaun bol raha hai",
+            "kaun ho",
+            "kon bol raha hai",
+            "kaun bol raha",
+            "aap kaun ho",
+            "ap kaun ho",
+        ],
+    ):
+        return "who_are_you"
+    if includes_any(
+        value,
+        [
+            "where did you get my number",
+            "how did you get my number",
+            "number kahan se mila",
+            "number kaha se mila",
+            "number kisne diya",
+            "source kya hai",
+            "source kya h",
+        ],
+    ):
+        return "lead_source"
+    if includes_any(
+        value,
+        [
+            "where are you calling from",
+            "where calling from",
+            "where are you from",
+            "calling from where",
+            "kahan se call",
+            "kahaan se call",
+            "kaha se call",
+            "aap kahan se",
+            "aap kaha se",
+            "kaha se bol rahe ho",
+            "kahan se bol rahe ho",
+            "kaha se bol rahe",
+            "kahan se bol rahe",
+            "kaha se",
+            "kahan se",
+        ],
+    ):
+        return "where_from"
+    if includes_any(
+        value,
+        [
+            "what services",
+            "what service",
+            "which services",
+            "which service",
+            "services do you provide",
+            "what do you do",
+            "kya services dete ho",
+            "services kya hai",
+            "kya service dete ho",
+            "services batao",
+            "aap kya karte ho",
+            "aap log kya karte ho",
+            "aap log kya karte hain",
+            "kya karte ho",
+            "kya karte hain",
+            "kya karte h",
+        ],
+    ):
+        return "services"
+    if includes_any(
+        value,
+        [
+            "pricing batao",
+            "pricing kya hai",
+            "pricing kya h",
+            "price kya hoga",
+            "budget kya hoga",
+            "kitna charge",
+            "cost kya",
+            "what is the price",
+            "what is the pricing",
+            "how much does it cost",
+            "how much do you charge",
+        ],
+    ):
+        return "pricing"
+    if includes_any(
+        value,
+        [
+            "process kya",
+            "kaise kaam",
+            "kaise work",
+            "how does it work",
+            "how do you work",
+            "what is the process",
+            "process batao",
+            "apna process",
+            "working process",
+            "work process",
+        ],
+    ):
+        service_terms = ["ads", "ad", "meta", "google", "leads", "lead", "seo", "website", "landing page", "whatsapp", "automation", "chatbot", "crm"]
+        if not includes_any(value, service_terms):
+            return "process_question"
+    if includes_any(
+        value,
+        [
+            "demo dikhao",
+            "demo call",
+            "can i see a demo",
+            "show me a demo",
+            "sample dikhao",
+            "consultation",
+            "free consultation",
+            "demo",
+        ],
+    ):
+        return "demo_question"
+    if includes_any(
+        value,
+        [
+            "kitna time",
+            "kitne din",
+            "how long",
+            "how much time",
+            "kab tak",
+            "timeline kya",
+            "timeline",
+            "expected timeline",
+            "setup time",
+            "kab tak start",
+            "kitne din me start",
+        ],
+    ):
+        return "timeline_setup_question"
+    if includes_any(
+        value,
+        [
+            "human se",
+            "person se",
+            "team se",
+            "manager se",
+            "expert se",
+            "speak to someone",
+            "talk to someone",
+            "talk to your team",
+            "kaun call karega",
+            "who will call",
+            "kiski call",
+        ],
+    ):
+        return "human_callback_faq"
+    if includes_any(
+        value,
+        [
+            "data privacy",
+            "privacy",
+            "secure",
+            "data leak",
+            "data share",
+            "data safe",
+            "data safety",
+            "number leak",
+            "privacy policy",
+            "leak",
+        ],
+    ):
+        return "data_privacy"
+    if includes_any(
+        value,
+        [
+            "experience kya",
+            "kitna experience",
+            "agency experience",
+            "past work",
+            "portfolio",
+            "case studies",
+            "experience detail",
+            "your experience",
+            "client experience",
+        ],
+    ):
+        return "agency_experience"
+    if includes_any(
+        value,
+        [
+            "local market",
+            "pune market",
+            "local ads",
+            "near me",
+            "local area",
+            "particular city",
+            "specific city",
+            "market check",
+        ],
+    ):
+        return "local_market"
+    return ""
+
+
+def is_lead_question(text: str, current_state: str = "") -> bool:
+    return is_real_question_or_interruption(text, current_state)
+
+
+def detect_off_flow_question_intent(text: str, current_state: str = "") -> str:
+    value = compact_text(text)
+    
+    # 1. Hard Stops & Objections (matched always, no question check needed)
+    if is_wrong_number(text):
+        return "wrong_number"
+        
+    if includes_any(value, ["irritate", "badtameez", "abuse", "time waste", "dont waste time", "gussa", "angry", "chutiya", "bakwas", "bakwaas"]):
+        return "angry_lead"
+        
+    if includes_any(value, ["already have an agency", "already agency", "already working with", "existing agency", "meri agency hai", "dusri agency", "agency kaam kar rahi", "agency hai"]):
+        return "existing_agency"
+        
+    if includes_any(value, ["talk to owner", "talk to manager", "owner se baat", "manager se baat", "boss se baat", "senior se baat", "director se baat"]):
+        return "talk_to_manager"
+        
+    if includes_any(value, ["already doing marketing", "already running ads", "ads chal rahe", "already using", "already run", "khud karte hain", "hum khud", "khud hi karte"]):
+        return "already_using"
+        
+    if current_state != "volume_urgency" and includes_any(value, ["no budget", "costly", "expensive", "budget nahi", "budget nhi", "paisa nahi", "paise nahi", "mehenga", "bohot mehenga", "budget issue", "charges jyada", "budget kam", "budget thoda", "kam budget", "low budget", "limited budget", "budget low", "paisa kam"]):
+        return "budget_issue"
+        
+    if includes_any(value, ["scam", "fake", "fraud", "fake call", "spam"]):
+        return "trust_scam"
+
+    if includes_any(value, ["competitor", "competitors", "how are you different", "baaki agency", "dusri agency se alag", "different from others", "why choose you", "why you", "dusri company"]):
+        return "competitor_comparison"
+
+    if includes_any(value, ["proposal", "custom proposal", "quotation", "quote bana", "proposal bana"]):
+        return "proposal_question"
+
+    if includes_any(value, ["contract", "commercial", "commercial terms", "agreement", "terms and conditions", "payment terms"]):
+        return "commercial_terms"
+
+    if includes_any(value, ["robotic", "robot jaisa", "ai voice", "voice robotic", "human jaisa", "human like"]):
+        return "ai_voice_concern"
+
+    if includes_any(value, ["weather", "cricket", "match score", "score kya", "joke sunao", "joke batao"]):
+        return "unrelated_redirect"
+
+    # 2. Service Explanations (require question context to avoid false matches during qualification responses)
+    is_q = is_lead_question(text, current_state) or "?" in text or includes_any(value, ["kya", "kaise", "help", "work", "what", "how", "explain", "details", "batao", "bataiye"])
+    
+    if is_q:
+        if includes_any(value, ["guarantee", "guaranteed", "result milega", "results milenge", "kitni leads", "how many leads", "sales guarantee"]):
+            return "results_expectation"
+        if includes_any(value, ["content marketing", "content support", "posts aur reels", "post aur reels", "reels ideas", "captions", "content kaise"]):
+            return "content_support"
+        if includes_any(value, ["full marketing management", "full marketing manage", "complete marketing", "marketing management", "complete marketing handle"]):
+            return "full_marketing_management"
+        if includes_any(value, ["strategy kaise", "marketing strategy", "strategy bana", "strategy create"]):
+            return "marketing_strategy_explanation"
+        if includes_any(value, ["reporting", "report kaise", "reports", "report mile", "reporting mile"]):
+            return "reporting_explanation"
+        if includes_any(value, ["results track", "result track", "performance track", "track results", "track result"]):
+            return "results_tracking_explanation"
+        if includes_any(value, ["creative", "creatives", "content kaun", "content create", "content ban"]):
+            return "creative_content_explanation"
+        if includes_any(value, ["google ads", "google ad", "google adwords", "adwords"]):
+            return "google_ads_explanation"
+        if includes_any(value, ["meta ads", "facebook ads", "instagram ads", "fb ads", "insta ads", "meta ad", "facebook ad", "instagram ad"]):
+            return "meta_ads_explanation"
+        if includes_any(value, ["paid ads", "ads", "advertising"]):
+            return "ads_explanation"
+        if "seo" in value:
+            return "seo_explanation"
+        if includes_any(value, ["lead generation", "leads", "generate leads", "leads kaise", "lead kaise"]):
+            return "lead_generation_explanation"
+        if "chatbot" in value:
+            return "website_chatbot_explanation"
+        if "website" in value or "landing page" in value:
+            return "website_explanation"
+        if "whatsapp" in value:
+            return "whatsapp_automation_explanation"
+        if "automation" in value:
+            return "automation_explanation"
+        if "crm" in value or "follow up" in value or "follow-up" in value:
+            return "crm_followup_explanation"
+        if "ai calling" in value or "calling bot" in value or "voice bot" in value or "ai call" in value:
+            return "ai_calling_explanation"
+        if includes_any(value, ["social media", "content", "instagram", "branding", "brand"]):
+            return "social_media_explanation"
+        if includes_any(value, ["reviews", "google reviews", "reputation"]):
+            return "reputation_explanation"
+        if includes_any(value, ["analytics", "tracking", "pixel"]):
+            return "analytics_explanation"
+        if includes_any(value, ["retargeting", "remarketing"]):
+            return "retargeting_explanation"
+        if includes_any(value, ["conversion", "convert"]):
+            return "conversion_explanation"
+        if includes_any(value, ["process kya", "kaise kaam", "kaise work", "how does it work", "how do you work", "what is the process"]):
+            return "service_process"
+        if includes_any(value, ["kitna time", "kitne din", "how long", "how much time", "kab tak"]):
+            return "delivery_timeline"
+        if includes_any(value, ["human se", "person se", "team se", "manager se", "expert se", "speak to someone", "talk to someone", "talk to your team"]):
+            return "human_callback"
+
+    # 3. Fallbacks
+    if is_lead_question(text, current_state):
+        marketing_terms = [
+            "marketing",
+            "lead",
+            "leads",
+            "ads",
+            "campaign",
+            "website",
+            "automation",
+            "whatsapp",
+            "crm",
+            "calling",
+            "social media",
+            "content",
+            "seo",
+            "local seo",
+            "google business profile",
+            "performance marketing",
+            "retargeting",
+            "remarketing",
+            "creative",
+            "creatives",
+            "analytics",
+            "tracking",
+            "funnel",
+            "conversion",
+            "branding",
+            "email",
+            "sms",
+            "service",
+            "business",
+            "price",
+            "pricing",
+            "cost",
+            "team",
+        ]
+        return "related_unknown" if includes_any(value, marketing_terms) else "unrelated_redirect"
+
+    return ""
+
+
+def _deep_merge_dict(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
+    merged = deepcopy(base)
+    for key, value in (override or {}).items():
+        if (
+            isinstance(value, dict)
+            and isinstance(merged.get(key), dict)
+        ):
+            merged[key] = _deep_merge_dict(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def bot1_repo_root() -> str:
+    dirname = os.path.dirname(os.path.abspath(__file__))
+    if os.path.isdir(os.path.join(dirname, "..", "clients")):
+        return os.path.abspath(os.path.join(dirname, ".."))
+    return os.path.abspath(os.path.join(dirname, "..", ".."))
+
+
+def bot1_brain_candidate_paths(client_id: str = "") -> List[str]:
+    root = bot1_repo_root()
+    candidates: List[str] = []
+    configured = os.getenv("BOT1_BRAIN_CONFIG_PATH", "").strip()
+    if configured:
+        if os.path.isabs(configured):
+            candidates.append(configured)
+        else:
+            candidates.append(os.path.join(root, configured))
+        return candidates
+    if client_id:
+        candidates.append(os.path.join(root, "clients", client_id, "bot1_brain.json"))
+    
+    # Avoid fallback to client-specific config during general unit tests unless requested
+    import sys
+    is_unittest = "unittest" in sys.modules or "pytest" in sys.modules
+    if not is_unittest:
+        candidates.extend(
+            [
+                os.path.join(
+                    root,
+                    "clients",
+                    "ranchi-digital-marketing-agency",
+                    "bot1_brain.json",
+                ),
+                os.path.join(root, "config", "bot1_brain.json"),
+            ]
+        )
+    return candidates
+
+
+def load_bot1_brain(client_id: str = "") -> Dict[str, Any]:
+    cache_key = f"{client_id}|{os.getenv('BOT1_BRAIN_CONFIG_PATH', '').strip()}"
+    if cache_key in _BOT1_BRAIN_CACHE:
+        return deepcopy(_BOT1_BRAIN_CACHE[cache_key])
+    brain = deepcopy(BOT1_BRAIN_DEFAULT_CONFIG)
+    for path in bot1_brain_candidate_paths(client_id):
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                loaded = json.load(handle)
+            if isinstance(loaded, dict):
+                brain = _deep_merge_dict(brain, loaded)
+            break
+        except Exception:
+            continue
+    brain = enforce_strict_bot1_brain_config(brain)
+    _BOT1_BRAIN_CACHE[cache_key] = deepcopy(brain)
+    return brain
+
+
+def _brain_text(brain: Dict[str, Any], key: str) -> str:
+    value = brain.get(key, BOT1_BRAIN_DEFAULT_CONFIG.get(key, ""))
+    if not isinstance(value, str):
+        value = str(value or "")
+    brand = str(brain.get("brand_name") or BOT1_BRAIN_DEFAULT_CONFIG["brand_name"])
+    return value.replace("{brand_name}", brand).strip()
+
+
+def _brain_service_categories(brain: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    categories = brain.get("service_categories", {})
+    return categories if isinstance(categories, dict) else {}
+
+
+def detect_bot1_brain_service_key(
+    text: str,
+    brain: Dict[str, Any],
+    off_flow_intent: str = "",
+) -> str:
+    categories = _brain_service_categories(brain)
+    mapped = BOT1_BRAIN_INTENT_SERVICE_MAP.get(off_flow_intent, "")
+    if mapped and mapped in categories:
+        return mapped
+    value = compact_text(text)
+    for key, config in categories.items():
+        aliases = []
+        if isinstance(config, dict):
+            aliases = config.get("aliases", [])
+        if isinstance(aliases, str):
+            aliases = [aliases]
+        if aliases and includes_any(value, [str(alias) for alias in aliases]):
+            return key
+    return ""
+
+
+def bot1_brain_service_answer(
+    brain: Dict[str, Any],
+    service_key: str,
+) -> str:
+    config = _brain_service_categories(brain).get(service_key, {})
+    if isinstance(config, dict):
+        answer = str(config.get("answer") or "").strip()
+        if answer:
+            return answer.replace(
+                "{brand_name}",
+                str(brain.get("brand_name") or BOT1_BRAIN_DEFAULT_CONFIG["brand_name"]),
+            )
+    return ""
+
+
+def bot1_brain_reply(
+    *,
+    faq_intent: str = "",
+    off_flow_intent: str = "",
+    text: str = "",
+    brain: Dict[str, Any],
+) -> str:
+    brand = _brain_text(brain, "brand_name")
+    if faq_intent == "why_call":
+        return _brain_text(brain, "call_purpose")
+    if faq_intent == "where_from":
+        return _brain_text(brain, "location_or_identity_answer")
+    if faq_intent in {"company", "who_are_you"}:
+        who_are_you = _brain_text(brain, "who_are_you_answer")
+        if who_are_you:
+            return who_are_you
+        intro = _brain_text(brain, "company_intro")
+        return intro if brand in intro else f"This is {brand}. {intro}".strip()
+    if faq_intent == "services":
+        return _brain_text(brain, "services_summary")
+    if faq_intent == "pricing":
+        return _brain_text(brain, "pricing_policy")
+    if faq_intent == "whatsapp_details":
+        return _brain_text(brain, "whatsapp_policy")
+    if faq_intent == "greeting":
+        return _brain_text(brain, "greeting_policy")
+    if faq_intent == "lead_source":
+        return _brain_text(brain, "lead_source_policy")
+    if faq_intent == "process_question":
+        return _brain_text(brain, "process_question")
+    if faq_intent == "demo_question":
+        return _brain_text(brain, "demo_question")
+    if faq_intent == "timeline_setup_question":
+        return _brain_text(brain, "timeline_setup_question")
+    if faq_intent == "human_callback_faq":
+        return _brain_text(brain, "human_callback_faq")
+    if faq_intent == "data_privacy":
+        return _brain_text(brain, "data_privacy")
+    if faq_intent == "agency_experience":
+        return _brain_text(brain, "agency_experience")
+    if faq_intent == "local_market":
+        return _brain_text(brain, "local_market")
+    if faq_intent == "do_not_call_policy":
+        return _brain_text(brain, "do_not_call_policy")
+
+    if off_flow_intent == "results_expectation":
+        return _brain_text(brain, "guarantee_policy")
+    if off_flow_intent in {"human_callback", "delivery_timeline"}:
+        return _brain_text(brain, "callback_policy")
+    if off_flow_intent in {"out_of_scope", "unrelated_redirect"}:
+        return _brain_text(brain, "unrelated_redirect")
+    if off_flow_intent == "competitor_comparison":
+        return _brain_text(brain, "competitor_policy")
+    if off_flow_intent == "existing_agency":
+        return _brain_text(brain, "existing_agency_policy")
+    if off_flow_intent == "talk_to_manager":
+        return _brain_text(brain, "talk_to_manager_policy")
+    if off_flow_intent == "wrong_number":
+        return _brain_text(brain, "wrong_number_policy")
+    if off_flow_intent == "already_using":
+        return _brain_text(brain, "already_using_policy")
+    if off_flow_intent == "budget_issue":
+        return _brain_text(brain, "budget_issue_policy")
+    if off_flow_intent == "trust_scam":
+        return _brain_text(brain, "trust_scam_policy")
+    if off_flow_intent == "angry_lead":
+        return _brain_text(brain, "angry_lead_policy")
+    if off_flow_intent == "proposal_question":
+        return "Custom proposal team requirement samajhne ke baad share kar degi. Pehle basic requirement confirm kar lete hain."
+    if off_flow_intent == "commercial_terms":
+        return "Commercial terms scope par depend karte hain. Team short consultation me clear details share kar degi."
+    if off_flow_intent == "ai_voice_concern":
+        return "AI voice natural conversation ke liye tune hoti hai. Final setup team demo me dikha degi."
+
+    service_key = detect_bot1_brain_service_key(text, brain, off_flow_intent)
+    if service_key:
+        answer = bot1_brain_service_answer(brain, service_key)
+        if answer:
+            return answer
+    if off_flow_intent:
+        return _brain_text(brain, "unknown_business_fallback")
+    return ""
+
+
+def faq_reply(intent: str, language: str = "hinglish") -> str:
+    english_replies = {
+        "why_call": (
+            "You had enquired for marketing services, so this is a quick follow-up call. "
+            "I'll keep it short and just confirm a few details so the team can guide you properly."
+        ),
+        "where_from": (
+            "I'm calling from the Your Local Online team. "
+            "We help businesses with leads, ads, automation and follow-up systems."
+        ),
+        "company": (
+            "This is Your Local Online. "
+            "You had shown interest in marketing or lead generation services."
+        ),
+        "services": (
+            "We help businesses with digital ads, lead generation, CRM follow-up, AI calling, "
+            "WhatsApp automation and websites. The right service depends on your business requirement."
+        ),
+        "whatsapp_details": (
+            "Yes, the team can share the relevant details on WhatsApp. "
+            "I'll just confirm your requirement first so they can send the right information."
+        ),
+        "pricing": (
+            "Pricing depends on your business requirement, services needed and setup. "
+            "The team can explain the right scope in a short consultation."
+        ),
+    }
+    hinglish_replies = {
+        "why_call": (
+            "Aapne marketing services ke liye enquiry ki thi, isliye yeh quick follow-up call hai. "
+            "Main short rakhunga aur bas kuch details confirm karunga, taaki team aapko properly guide kar sake."
+        ),
+        "where_from": (
+            "Main Your Local Online team se call kar raha hoon. "
+            "Hum leads, ads, automation aur follow-up systems mein help karte hain."
+        ),
+        "company": (
+            "Yeh Your Local Online hai. "
+            "Aapne marketing ya lead generation services mein interest dikhaya tha."
+        ),
+        "services": (
+            "Hum digital ads, lead generation, CRM follow-up, AI calling, WhatsApp automation "
+            "aur websites mein help karte hain. Sahi service aapki business requirement par depend karti hai."
+        ),
+        "whatsapp_details": (
+            "Haan, team relevant details WhatsApp par share kar sakti hai. "
+            "Main pehle aapki requirement confirm kar leta hoon, taaki sahi information bheji ja sake."
+        ),
+        "pricing": (
+            "Pricing aapki business requirement, required services aur setup par depend karti hai. "
+            "Team short consultation mein sahi scope explain kar degi."
+        ),
+    }
+    replies = english_replies if language == "english" else hinglish_replies
+    return replies.get(intent, "")
+
+
+def off_flow_question_reply(intent: str, language: str = "hinglish") -> str:
+    english_replies = {
+        "lead_generation_explanation": (
+            "Lead generation helps attract relevant prospects and turn their interest into enquiries "
+            "for your business."
+        ),
+        "ads_explanation": (
+            "Ads help generate relevant enquiries for your business by reaching the right audience."
+        ),
+        "website_explanation": (
+            "A website gives customers a clear place to understand your business and submit enquiries."
+        ),
+        "crm_followup_explanation": (
+            "CRM helps organize leads, track their status, maintain follow-up reminders and call "
+            "summaries, so serious leads are not missed."
+        ),
+        "whatsapp_automation_explanation": (
+            "WhatsApp automation is used for missed-call follow-up, sharing details, demo confirmation "
+            "and reminders, so leads receive timely updates."
+        ),
+        "automation_explanation": (
+            "Automation helps respond to leads quickly, organize follow-ups and reduce missed enquiries."
+        ),
+        "ai_calling_explanation": (
+            "AI calling can contact, qualify and follow up with leads while keeping the team updated."
+        ),
+        "website_chatbot_explanation": (
+            "A website chatbot can answer common questions, capture enquiry details and help visitors "
+            "take the next step."
+        ),
+        "social_media_explanation": (
+            "Social media and content help improve online visibility, engagement and customer trust."
+        ),
+        "reputation_explanation": (
+            "Online reviews and reputation management help build trust and improve how customers "
+            "see your business."
+        ),
+        "results_expectation": (
+            "Results depend on the business, market and campaign, so we do not promise a fixed guarantee. "
+            "The team can explain a realistic scope."
+        ),
+        "service_process": (
+            "The team first understands your requirement, then recommends a suitable marketing and "
+            "follow-up setup."
+        ),
+        "delivery_timeline": (
+            "The timeline depends on the services and setup required. "
+            "The team can confirm the exact estimate during the callback."
+        ),
+        "human_callback": (
+            "Certainly. A team member will connect with you. "
+            "I will first confirm the basic requirement for them."
+        ),
+        "related_unknown": (
+            "Iski exact information hamari team aapko callback par confirm karegi."
+        ),
+        "out_of_scope": (
+            "I can help with your marketing enquiry and the related services."
+        ),
+    }
+    hinglish_replies = {
+        "lead_generation_explanation": (
+            "Lead generation relevant prospects ko attract karke unke interest ko business enquiries "
+            "mein convert karne mein help karta hai."
+        ),
+        "ads_explanation": (
+            "Ads sahi audience tak pahunch kar aapke business ke liye relevant enquiries generate "
+            "karne mein help karte hain."
+        ),
+        "website_explanation": (
+            "Website par customers aapke business ko clearly samajh sakte hain aur enquiry submit "
+            "kar sakte hain."
+        ),
+        "crm_followup_explanation": (
+            "CRM leads ko organize karne, status track karne, follow-up reminders aur call summaries "
+            "maintain karne mein help karta hai, taaki serious leads miss na ho."
+        ),
+        "whatsapp_automation_explanation": (
+            "WhatsApp automation missed call follow-up, details sharing, demo confirmation aur reminders "
+            "ke liye use hota hai, so lead ko timely update mil sake."
+        ),
+        "automation_explanation": (
+            "Automation leads ko jaldi response dene, follow-up organize karne aur missed enquiries "
+            "kam karne mein help karta hai."
+        ),
+        "ai_calling_explanation": (
+            "AI calling leads ko contact, qualify aur follow-up kar sakti hai, aur team ko update "
+            "rakhti hai."
+        ),
+        "website_chatbot_explanation": (
+            "Website chatbot common questions ka answer de sakta hai, enquiry details capture kar "
+            "sakta hai aur visitor ko next step lene mein help karta hai."
+        ),
+        "social_media_explanation": (
+            "Social media aur content online visibility, engagement aur customer trust improve "
+            "karne mein help karte hain."
+        ),
+        "reputation_explanation": (
+            "Online reviews aur reputation management customer trust build karne aur business ki "
+            "online image improve karne mein help karte hain."
+        ),
+        "results_expectation": (
+            "Results business, market aur campaign par depend karte hain, isliye fixed guarantee "
+            "commit nahi ki ja sakti. Team realistic scope explain kar degi."
+        ),
+        "service_process": (
+            "Team pehle aapki requirement samajhti hai, phir suitable marketing aur follow-up setup "
+            "suggest karti hai."
+        ),
+        "delivery_timeline": (
+            "Timeline required services aur setup par depend karti hai. "
+            "Team callback par exact estimate confirm kar degi."
+        ),
+        "human_callback": (
+            "Bilkul, team member aapse connect karega. "
+            "Main pehle unke liye basic requirement confirm kar leta hoon."
+        ),
+        "related_unknown": (
+            "Iski exact information hamari team aapko callback par confirm karegi."
+        ),
+        "out_of_scope": (
+            "Main aapki marketing enquiry aur related services mein help kar sakta hoon."
+        ),
+    }
+    replies = english_replies if language == "english" else hinglish_replies
+    return replies.get(intent, "")
+
+
+def resume_question_after_faq(
+    state: str,
+    fields: Dict[str, Any],
+    history: List[Dict[str, Any]],
+) -> str:
+    language = str(fields.get("lead_language") or "hinglish")
+    if state in {"opening_permission", "confirm_enquiry"}:
+        if language == "english":
+            return "Is this a good time to talk?"
+        return "Kya abhi baat kar sakte hain?"
+    return question_for(state, fields, history)
+
+
+def should_block_fallback_capture(text: str) -> bool:
+    return (
+        has_garbled_text(text)
+        or is_busy_lead(text)
+        or is_resume_intent(text)
+        or is_hold_intent(text)
+        or is_not_interested(text)
+        or is_do_not_contact(text)
+        or is_time_only_or_noise(text)
+        or bool(detect_question_only_intent(text))
+        or bool(detect_faq_intent(text))
+        or bool(detect_off_flow_question_intent(text))
+    )
+
+
+def detect_business_category(text: str) -> str:
+    value = normalize(text)
+    category_aliases = [
+        (
+            "interior designing",
+            [
+                r"\binteri(?:or|er|ar)\b",
+                r"\binterior\s+design(?:ing|er)?\b",
+                r"\binter(?:ior)?\s*design(?:ing|er)?\b",
+                r"\binteriors?\b",
+                r"\bhome\s+interior\b",
+                r"\bmodular\s+kitchen\b",
+                r"\barchitecture\s+interior\b",
+                r"\bin\s+terior\b",
+            ],
+        ),
+        (
+            "marketing agency",
+            [
+                r"\bdigital\s+marketing\s+agency\b",
+                r"\bmarketing\s+agency\b",
+                r"\badvertising\s+agency\b",
+                r"\bdigital\s+market(?:ing|er)?\b",
+                r"\bonline\s+marketing\b",
+                r"\bsocial\s+media\s+marketing\b",
+                r"\bperformance\s+marketing\b",
+            ],
+        ),
+        (
+            "restaurant",
+            [
+                r"\brestaurant\b",
+                r"\bcafe\b",
+                r"\bfood\s+business\b",
+                r"\bhotel\b",
+                r"\bcloud\s+kitchen\b",
+            ],
+        ),
+        (
+            "salon",
+            [
+                r"\bsal(?:o|oo)n\b",
+                r"\bbeauty\s+parlou?r\b",
+                r"\bbeauty\s+salon\b",
+                r"\bhair\s+salon\b",
+            ],
+        ),
+        (
+            "clinic",
+            [
+                r"\bclinic\b",
+                r"\bdental\s+clinic\b",
+                r"\bdoctor\s+clinic\b",
+                r"\bhealthcare\s+clinic\b",
+                r"\bhospital\b",
+                r"\bdentist\b",
+            ],
+        ),
+        (
+            "real estate",
+            [
+                r"\breal\s+estate\b",
+                r"\bproperty\s+business\b",
+                r"\bbuilder\b",
+                r"\bdeveloper\b",
+            ],
+        ),
+        (
+            "education",
+            [
+                r"\bcoaching\s+class(?:es)?\b",
+                r"\btuition\s+class(?:es)?\b",
+                r"\bschool\b",
+                r"\binstitute\b",
+                r"\bacademy\b",
+                r"\btraining\s+cent(?:er|re)\b",
+            ],
+        ),
+        (
+            "gym",
+            [
+                r"\bgym\b",
+                r"\bfitness\s+cent(?:er|re)\b",
+                r"\byoga\s+studio\b",
+            ],
+        ),
+        (
+            "ecommerce",
+            [
+                r"\be[\s-]?commerce\b",
+                r"\bonline\s+store\b",
+                r"\bclothing\s+brand\b",
+                r"\bboutique\b",
+                r"\bfashion\s+brand\b",
+            ],
+        ),
+        (
+            "event decor",
+            [
+                r"\bevent\s+planner\b",
+                r"\bdecor\s+business\b",
+                r"\bdecoration\s+business\b",
+                r"\bgifting\s+business\b",
+            ],
+        ),
+    ]
+    for category, patterns in category_aliases:
+        if any(re.search(pattern, value) for pattern in patterns):
+            return category
+    return ""
+
+
+def word_count(text: str) -> int:
+    return len([word for word in compact_text(text).split() if word])
+
+
+def is_weak_business_fallback(text: str) -> bool:
+    value = compact_text(text)
+    if not value:
+        return True
+    if is_non_answer_noise(text):
+        return True
+    if len(value) < 4:
+        return True
+    if "business" in value and word_count(value) <= 3:
+        return True
+    if includes_any(value, ["mera business", "my business", "business hai"]):
+        return True
+    if includes_any(
+        value,
+        [
+            "inke bare",
+            "inke baare",
+            "iske bare",
+            "iske baare",
+            "jana hai",
+            "jaanna hai",
+            "pata nahi",
+            "samajh nahi",
+            "kuch aur",
+            "kya keh rahe",
+            "kya bol rahe",
+            "aap batao",
+            "aap boliye",
+            "hello",
+        ],
+    ):
+        return True
+    if includes_any(value, ["uh", "umm", "à¤…", "à¤†"]) and word_count(value) <= 4:
+        return True
+    return False
+
+
+def is_city_name(text: str) -> bool:
+    return bool(detect_city(text)) and word_count(text) <= 3
+
+
+def has_garbled_text(text: str) -> bool:
+    raw = sanitize_user_text(text)
+    value = compact_text(raw)
+    mojibake_markers = ("\u00e0", "\u00c3", "\u00c2", "\u00a4", "\u00a5", "\ufffd")
+    if sum(raw.count(marker) for marker in mojibake_markers) >= 2:
+        return True
+    if re.search(r"[\u0900-\u097f]", raw) and not detect_business_category(raw):
+        return True
+    # A single replacement character can occur inside an otherwise useful
+    # real-time transcript. Preserve visible language/intent for local routing.
+    if "\ufffd" in raw:
+        visible = raw.replace("\ufffd", " ")
+        if len(compact_text(visible).split()) < 3:
+            return True
+    if sum(1 for ch in raw if ch in {"à", "¤", "¥", "�"}) >= 2:
+        return True
+    if includes_any(value, ["garbled", "unclear transcript"]):
+        return True
+    return False
+
+
+def is_clean_business_category_value(text: str) -> bool:
+    raw = sanitize_user_text(text).strip(" .,!?:;-")
+    value = compact_text(raw)
+    if not value:
+        return False
+    if detect_business_category(raw):
+        return True
+    if has_garbled_text(raw):
+        return False
+    if re.search(r"[\u0900-\u097f]", raw):
+        return False
+    if "?" in raw or is_lead_question(raw, "business_understanding"):
+        return False
+    if is_city_name(raw):
+        return False
+    if word_count(raw) > 4:
+        return False
+    if len(value) > 35:
+        return False
+    forbidden_fragments = [
+        "main",
+        "mera",
+        "meri",
+        "business",
+        "baat",
+        "kar raha",
+        "kar rahi",
+        "kya",
+        "kaise",
+        "aap",
+        "call",
+        "help",
+        "chahiye",
+        "budget",
+        "paisa",
+        "kam hai",
+        "mehnga",
+        "mehenga",
+        "expensive",
+        "costly",
+    ]
+    if includes_any(value, forbidden_fragments):
+        return False
+    if not re.fullmatch(r"[a-zA-Z][a-zA-Z &/-]{2,34}", raw):
+        return False
+    return True
+
+
+def is_noisy_business_category_value(text: str) -> bool:
+    raw = sanitize_user_text(text)
+    value = compact_text(raw)
+    if not raw:
+        return True
+    if has_garbled_text(raw):
+        return True
+    if word_count(raw) > 4:
+        return True
+    if len(value) > 35 and not detect_business_category(raw):
+        return True
+    if re.search(r"[\u0900-\u097f]", raw) and not detect_business_category(raw):
+        return True
+    if includes_any(
+        value,
+        ["main", "mera", "business", "baat", "kar raha", "kya", "kaise", "aap"],
+    ) and not detect_business_category(raw):
+        return True
+    return False
+
+
+def clean_business_category_answer(text: str) -> str:
+    value = sanitize_user_text(text).strip(" .,!?:;-")
+    prefix_patterns = [
+        r"^(?:my|our)\s+business\s+(?:is|is\s+in|is\s+an?|is\s+into)\s+",
+        r"^(?:i|we)\s+(?:run|own|have|operate|do)\s+(?:an?\s+)?",
+        r"^(?:mera|meri|hamara|hamari|humara|humari)\s+business\s+",
+        r"^(?:\u092e\u0947\u0930\u093e|\u092e\u0947\u0930\u0940|\u0939\u092e\u093e\u0930\u093e|\u0939\u092e\u093e\u0930\u0940)\s+business\s+",
+    ]
+    suffix_patterns = [
+        r"\s+(?:ka|ki)\s+business\s+(?:hai|hain|h)$",
+        r"\s+business\s+(?:hai|hain|h)$",
+        r"\s+(?:ka|ki)\s+kaam\s+(?:hai|hain|karte hain|karta hoon|karti hoon)$",
+        r"\s+(?:me|mein|\u092e\u0947\u0902|\u092e\u0947)\s+(?:hai|hain|h|\u0939\u0948|\u0939\u0948\u0902)$",
+    ]
+    for pattern in prefix_patterns:
+        value = re.sub(pattern, "", value, flags=re.IGNORECASE).strip()
+    for pattern in suffix_patterns:
+        value = re.sub(pattern, "", value, flags=re.IGNORECASE).strip()
+    return value or sanitize_user_text(text).strip()
+
+
+def clean_city_answer(text: str) -> str:
+    original = sanitize_user_text(text).strip(" .,!?:;-")
+    value = original
+    prefix_patterns = [
+        r"^(?:my|our)\s+business\s+(?:is\s+)?(?:based|located)\s+(?:in|at)\s+",
+        r"^(?:my|our)\s+business\s+(?:is\s+)?(?:in|at)\s+",
+        r"^(?:i\s+am|i'm|we\s+are)\s+(?:based|located)\s+(?:in|at)\s+",
+        r"^(?:i\s+am|i'm|we\s+are)\s+(?:in|at)\s+",
+        r"^(?:it\s+is|this\s+is)\s+(?:based|located)\s+(?:in|at)\s+",
+        r"^(?:mera|meri|hamara|hamari|humara|humari)\s+business\s+",
+        r"^(?:\u092e\u0947\u0930\u093e|\u092e\u0947\u0930\u0940|\u0939\u092e\u093e\u0930\u093e|\u0939\u092e\u093e\u0930\u0940)\s+business\s+",
+        r"^(?:my|our)\s+(?:office|shop|store)\s+(?:is\s+)?(?:based|located)?\s*(?:in|at)\s+",
+        r"^(?:business|office|shop|store)\s+(?:is\s+)?(?:based|located)?\s*(?:in|at)\s+",
+        r"^(?:business|office|shop|store)\s+",
+    ]
+    suffix_patterns = [
+        r"\s+(?:mein|me|main)\s+(?:based|located)\s+(?:hai|hain|h)$",
+        r"\s+(?:city|sheher|shahar)\s+(?:mein|me|main)\s+(?:hai|hain|h)$",
+        r"\s+(?:mein|me|main|se)\s+(?:hai|hain|h)$",
+        r"\s+(?:\u092e\u0947\u0902|\u092e\u0947)\s+(?:\u0939\u0948|\u0939\u0948\u0902)$",
+        r"\s+(?:is\s+where\s+we\s+are\s+based|is\s+our\s+location)$",
+    ]
+    for pattern in prefix_patterns:
+        value = re.sub(pattern, "", value, flags=re.IGNORECASE).strip()
+    for pattern in suffix_patterns:
+        value = re.sub(pattern, "", value, flags=re.IGNORECASE).strip()
+    value = value.strip(" .,!?:;-")
+    if not value:
+        return original
+    if re.fullmatch(r"[A-Za-z][A-Za-z0-9 .'-]*", value):
+        return value.title()
+    return value
+
+
+def is_plausible_city_fallback(text: str) -> bool:
+    value = compact_text(text)
+    if not meaningful_text(text):
+        return False
+    if includes_any(
+        value,
+        ["not sure", "don't know", "do not know", "pata nahi", "malum nahi"],
+    ):
+        return False
+    if word_count(value) > 8:
+        return False
+    if includes_any(
+        value,
+        [
+            "business",
+            "interior",
+            "design",
+            "designing",
+            "designer",
+            "salon",
+            "clinic",
+            "restaurant",
+            "ads",
+            "lead",
+            "leads",
+            "follow-up",
+            "automation",
+            "problem",
+            "issue",
+            "chahiye",
+            "decision",
+            "ma'am",
+            "mam",
+            "manufacturing",
+            "manufacturer",
+            "agency",
+            "consulting",
+            "marketing",
+            "developer",
+            "services",
+            "service",
+            "google",
+            "facebook",
+            "instagram",
+            "youtube",
+            "digital",
+            "shop",
+            "store",
+        ],
+    ):
+        return False
+    return True
+
+
+def clean_timeline_answer(text: str) -> str:
+    original = sanitize_user_text(text).strip(" .,!?:;-")
+    value = original
+    prefix_patterns = [
+        r"^(?:i|we)\s+(?:want|would like|plan)\s+to\s+(?:start|begin)\s+",
+        r"^(?:i|we)\s+can\s+(?:start|begin)\s+",
+    ]
+    suffix_patterns = [
+        r"\s+(?:se|mein|me)\s+(?:start|shuru)\s+(?:karna|karenge|karna chahte|karna chahta|karna chahti)\s*(?:hai|hain|hoon)?$",
+        r"\s+(?:we\s+can\s+start|i\s+can\s+start|to\s+start)$",
+    ]
+    for pattern in prefix_patterns:
+        value = re.sub(pattern, "", value, flags=re.IGNORECASE).strip()
+    for pattern in suffix_patterns:
+        value = re.sub(pattern, "", value, flags=re.IGNORECASE).strip()
+    return value.strip(" .,!?:;-") or original
+
+
+def is_plausible_timeline_fallback(text: str) -> bool:
+    candidate = clean_timeline_answer(text)
+    value = compact_text(candidate)
+    if not meaningful_text(candidate):
+        return False
+    if includes_any(
+        value,
+        [
+            "ads",
+            "automation",
+            "follow-up",
+            "lead",
+            "leads",
+            "chahiye",
+            "problem",
+            "issue",
+            "decision",
+            "team",
+        ],
+    ):
+        return False
+    if is_confusion_only(candidate, "urgency_timeline"):
+        return False
+    if includes_any(
+        value,
+        [
+            "today",
+            "kal",
+            "tomorrow",
+            "week",
+            "din",
+            "month",
+            "mahine",
+            "jaldi",
+            "urgent",
+            "abhi",
+            "baad",
+            "start",
+            "shuru",
+            "planning",
+            "sochna",
+            "soch",
+            "thoda",
+            "time",
+            "baad mein",
+            "quarter",
+            "budget",
+            "approval",
+            "approve",
+            "festival",
+            "diwali",
+            "season",
+        ],
+    ):
+        return True
+    return word_count(value) >= 2
+
+
+def clean_callback_time_answer(text: str) -> str:
+    original = sanitize_user_text(text).strip(" .,!?:;-")
+    value = original
+    prefix_patterns = [
+        r"^(?:please\s+)?(?:call|contact)\s+me\s+(?:at\s+|on\s+|ko\s+|par\s+)?",
+        r"^(?:you|your team|the team)\s+can\s+(?:call|contact|connect)\s+(?:me\s+)?(?:at\s+|on\s+|ko\s+|par\s+)?",
+        r"^(?:aap|team|aapki team|apki team)\s+(?:mujhe\s+)?(?:call|contact|connect)\s+(?:kar lena|kar sakti hai|kar sakte hain|kare)\s+(?:at\s+|on\s+|ko\s+|par\s+)?",
+    ]
+    suffix_patterns = [
+        r"\s+(?:ko|mein|me)\s+(?:call|contact|connect)\s+(?:kar lena|kar sakte hain|kar sakti hai|kare)$",
+    ]
+    for pattern in prefix_patterns:
+        value = re.sub(pattern, "", value, flags=re.IGNORECASE).strip()
+    for pattern in suffix_patterns:
+        value = re.sub(pattern, "", value, flags=re.IGNORECASE).strip()
+    return value.strip(" .,!?:;-") or original
+
+
+def is_plausible_callback_time_fallback(text: str) -> bool:
+    candidate = clean_callback_time_answer(text)
+    value = compact_text(candidate)
+    if not meaningful_text(candidate) or is_confusion_only(candidate, "callback_or_demo"):
+        return False
+    if value in {
+        "yes",
+        "haan",
+        "han",
+        "ji",
+        "ok",
+        "okay",
+        "theek hai",
+        "thik hai",
+        "thank you",
+        "thanks",
+        "hello",
+        "not sure",
+        "pata nahi",
+        "malum nahi",
+    }:
+        return False
+    scheduling_terms = [
+        "today",
+        "tomorrow",
+        "kal",
+        "parso",
+        "morning",
+        "afternoon",
+        "evening",
+        "shaam",
+        "dopahar",
+        "raat",
+        "week",
+        "weekend",
+        "month",
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+        "somvar",
+        "mangalvar",
+        "budhvar",
+        "guruwar",
+        "shukrawar",
+        "shanivar",
+        "ravivar",
+        "after",
+        "baad",
+        "pehle",
+        "lunch",
+        "office",
+        "meeting",
+        "free",
+        "available",
+        "convenient",
+        "whenever",
+        "any time",
+        "anytime",
+        "baje",
+        "am",
+        "pm",
+    ]
+    if includes_any(value, scheduling_terms):
+        return True
+    if re.search(r"\b\d{1,2}(?::[0-5]\d)?\b", value):
+        return True
+    return word_count(value) >= 2
+
+
+def detect_city(text: str) -> str:
+    value = normalize(text)
+    cities = {
+        "ranchi": "Ranchi",
+        "pune": "Pune",
+        "navi mumbai": "Navi Mumbai",
+        "mumbai": "Mumbai",
+        "delhi": "Delhi",
+        "bangalore": "Bangalore",
+        "bengaluru": "Bengaluru",
+        "hyderabad": "Hyderabad",
+        "patna": "Patna",
+        "kolkata": "Kolkata",
+        "jaipur": "Jaipur",
+        "lucknow": "Lucknow",
+        "nagpur": "Nagpur",
+        "nasik": "Nasik",
+        "nashik": "Nasik",
+        "jamshedpur": "Jamshedpur",
+    }
+    for city, normalized_city in cities.items():
+        if city in value:
+            return normalized_city
+    return ""
+
+
+def detect_lead_process(text: str, current_state: str) -> str:
+    if is_real_question_or_interruption(text, current_state):
+        return ""
+    value = normalize(text)
+    if "whatsapp" in value or "website" in value:
+        if includes_any(value, ["send", "share", "bhej", "detail", "details", "message", "bata do", "par bhej", "kardo", "kar do"]):
+            return ""
+    if current_state in {"current_lead_process", "current_process"} and includes_any(
+        value, ["nahi", "none", "kuch nahi", "abhi nahi"]
+    ):
+        return "no_current_marketing"
+    if includes_any(
+        value,
+        [
+            "instagram",
+            "facebook",
+            "meta",
+            "google",
+            "referral",
+            "walk",
+            "organic",
+            "telecaller",
+            "sales team",
+            "manual",
+            "manually",
+            "khud",
+            "follow-up",
+            "crm",
+        ],
+    ):
+        if includes_any(value, ["manual", "manually", "khud"]):
+            return "manual"
+        return sanitize_user_text(text)
+    # Only capture "ads" or "website" as lead process when explicitly in current_process state
+    if current_state in {"current_lead_process", "current_process"}:
+        if includes_any(value, ["ads", "website", "whatsapp"]):
+            if includes_any(value, ["manual", "manually", "khud"]):
+                return "manual"
+            return sanitize_user_text(text)
+    return ""
+
+
+def detect_pain_points(text: str, current_state: str) -> List[str]:
+    value = normalize(text)
+    points: List[str] = []
+    explicit_pain = current_state == "pain_points" or includes_any(
+        value,
+        [
+            "problem",
+            "issue",
+            "main issue",
+            "dikkat",
+            "slow",
+            "kam",
+            "cold",
+            "quality",
+            "fake",
+            "convert",
+        ],
+    )
+    if not explicit_pain:
+        return points
+
+    lead_terms = ["lead", "leads", "enquiry", "enquiries", "inquiry"]
+    follow_terms = ["follow-up", "callback", "call back", "convert"]
+    both_terms = [
+        "both",
+        "dono",
+        "dono hi",
+        "dono mein",
+        "leads aur follow-up",
+        "leads and follow-up",
+    ]
+    has_lead = includes_any(value, lead_terms)
+    has_follow = includes_any(value, follow_terms)
+
+    if (has_lead and has_follow) or includes_any(value, ["leads and follow-up", "lead and follow up"]):
+        points.extend(["leads", "follow_up"])
+    elif current_state == "pain_points" and includes_any(value, both_terms):
+        points.extend(["leads", "follow_up"])
+    else:
+        if has_lead:
+            points.append("leads")
+        if has_follow:
+            points.append("follow_up")
+    if includes_any(value, ["slow", "late", "cold"]):
+        points.append("follow_up")
+    if includes_any(value, ["conversion", "convert"]):
+        points.append("conversion")
+    if includes_any(value, ["quality", "fake", "bad"]):
+        points.append("leads")
+    if includes_any(value, both_terms) and has_lead:
+        points.extend(["leads", "follow_up"])
+    return sorted(set(points))
+
+
+def detect_service_interest(text: str, current_state: str) -> List[str]:
+    value = normalize(text)
+    services: List[str] = []
+    explicit_need = current_state in {"service_interest", "need_discovery"} or includes_any(
+        value, ["chahiye", "need", "help", "karwana", "start", "looking for"]
+    )
+    if explicit_need and includes_any(
+        value,
+        ["full marketing management", "full marketing", "complete marketing"],
+    ):
+        services.append("full marketing management")
+    if explicit_need and includes_any(
+        value,
+        ["appointment booking", "appointments", "booking chahiye"],
+    ):
+        services.append("appointment booking")
+    if explicit_need and includes_token_or_phrase(
+        value, ["ads", "advertising", "meta", "google"]
+    ):
+        services.append("ads")
+    # "dono" = both ads + automation, but only when NOT used in a problem/issue context
+    if explicit_need and includes_any(value, ["dono", "dono mein", "both"]) and not includes_any(value, ["issue", "problem", "dikkat", "pareshani"]):
+        services.extend(["ads", "automation"])
+    if explicit_need and includes_token_or_phrase(
+        value, ["lead generation", "more leads", "zyada leads", "leads"]
+    ):
+        services.append("lead_generation")
+    if (
+        explicit_need
+        and includes_token_or_phrase(
+            value, ["follow-up", "follow up", "calling", "telecaller"]
+        )
+        and not includes_any(value, ["ai calling", "ai call"])
+    ):
+        services.append("follow_up")
+    if "website" in value:
+        services.append("website")
+    if includes_any(value, ["social", "content", "reels", "post"]):
+        services.append("social_media_content")
+    is_wa_details_request = "whatsapp" in value and includes_any(value, ["send", "share", "details", "detail", "message", "bhej", "bata do", "information"])
+    if not is_wa_details_request:
+        if includes_any(value, ["automation", "crm", "ai calling", "whatsapp", "whatsapp automation", "whatsapp follow-up"]):
+            services.append("automation")
+    return sorted(set(services))
+
+
+def is_incomplete_pending_answer(text: str, current_state: str) -> bool:
+    value = compact_text(text)
+    if not value or is_live_fragment(text, current_state):
+        return True
+    if current_state not in {
+        "business_understanding",
+        "need_discovery",
+        "current_process",
+        "pain_points",
+        "volume_urgency",
+    }:
+        return False
+    if value in {
+        "mujhe", "hume", "hum", "yes", "haan", "han", "ha", "wo", "actually",
+        "full marketing", "content", "ads", "whatsapp", "ai calling",
+        "lead generation",
+    }:
+        return True
+    return len(value.split()) == 1 and not has_lead_volume_context(text)
+
+
+def leading_answer_segment(text: str, current_state: str) -> Tuple[str, bool]:
+    """Return the answer portion before a caller switches into a question."""
+    answer_parts: List[str] = []
+    for part in re.split(r"[,;.!?]+", sanitize_user_text(text)):
+        candidate = part.strip()
+        if not candidate:
+            continue
+        if is_real_question_or_interruption(candidate, current_state):
+            return " ".join(answer_parts).strip(), True
+        answer_parts.append(candidate)
+    return " ".join(answer_parts).strip(), False
+
+
+def is_answer_to_pending_question(text: str, current_state: str) -> bool:
+    answer_text, has_real_question = leading_answer_segment(text, current_state)
+    value = normalize(answer_text)
+    if current_state == "business_understanding":
+        return bool(detect_business_category(answer_text) or detect_city(answer_text))
+    if is_incomplete_pending_answer(answer_text, current_state):
+        return False
+
+    answer_markers = [
+        "chahiye", "chaiye", "need", "requirement", "interested in", "want",
+        "looking for", "wahi", "yes", "haan", "han", "ha", "correct",
+    ]
+    has_answer_marker = any(
+        term in value if " " in term else bool(re.search(r"\b" + re.escape(term) + r"\b", value))
+        for term in answer_markers
+    )
+    if current_state == "need_discovery":
+        services = detect_service_interest(answer_text, current_state)
+        return bool(services) and (has_answer_marker or not has_real_question)
+    if current_state in {"current_process", "current_lead_process"}:
+        process_fields = detect_current_process_fields(answer_text)
+        lead_process = detect_lead_process(answer_text, current_state)
+        return bool(process_fields or lead_process) and (
+            has_answer_marker or not has_real_question or answer_text != sanitize_user_text(text)
+        )
+    if current_state == "volume_urgency":
+        return bool(
+            detect_monthly_lead_volume(answer_text)
+            or detect_urgency(answer_text, current_state)
+        ) and (not has_real_question or answer_text != sanitize_user_text(text))
+    if current_state == "pain_points":
+        return bool(detect_pain_points(answer_text, current_state)) and (
+            not has_real_question or answer_text != sanitize_user_text(text)
+        )
+    if current_state == "decision_readiness":
+        decision_terms = [
+            "yes", "haan", "han", "ha", "owner", "myself", "main", "mai",
+            "i decide", "decision maker", "partner", "manager", "nahi", "not me",
+        ]
+        return bool(detect_decision_readiness_fields(answer_text)) and includes_token_or_phrase(
+            value, decision_terms
+        ) and (
+            not has_real_question or answer_text != sanitize_user_text(text)
+        )
+    if current_state == "scheduling":
+        return bool(detect_callback_time(answer_text, current_state)) and (
+            not has_real_question or answer_text != sanitize_user_text(text)
+        )
+    return False
+
+
+def pending_answer_segment(text: str, current_state: str) -> str:
+    if not is_answer_to_pending_question(text, current_state):
+        return text
+    answer_text, _ = leading_answer_segment(text, current_state)
+    return answer_text or text
+
+
+def detect_urgency(text: str, current_state: str) -> str:
+    value = normalize(text)
+    raw = repair_devanagari_mojibake(text).lower()
+    explicit_start = current_state == "volume_urgency" or includes_any(
+        value,
+        [
+            "start",
+            "shuru",
+            "karna hai",
+            "urgent",
+            "jaldi",
+            "week",
+            "month",
+            "mahine",
+            "days",
+            "din",
+            "as soon as possible",
+        ],
+    )
+    if not explicit_start:
+        return ""
+    duration_range_match = re.search(
+        r"\b(\d{1,3})\s*(?:to|se|-)\s*(\d{1,3})\s*(din|day|days)\b",
+        value,
+    )
+    if duration_range_match:
+        return f"{duration_range_match.group(1)}-{duration_range_match.group(2)} days"
+    duration_match = re.search(
+        r"\b(\d{1,3})\s*(din|day|days|week|weeks|mahine|month|months)\b",
+        value,
+    )
+    if duration_match:
+        amount = int(duration_match.group(1))
+        unit = duration_match.group(2)
+        if unit in {"din", "day", "days"}:
+            if amount <= 7:
+                return "this_week"
+            if amount <= 15:
+                return "within_15_days"
+            if amount <= 31:
+                return "this_month"
+            return "later"
+        if unit in {"week", "weeks"}:
+            if amount <= 1:
+                return "this_week"
+            if amount <= 2:
+                return "within_15_days"
+            if amount <= 4:
+                return "this_month"
+            return "later"
+        if unit in {"mahine", "month", "months"}:
+            return "this_month" if amount <= 1 else "later"
+    if includes_any(
+        value,
+        [
+            "15 din",
+            "15 days",
+            "15 day",
+            "next 15 days",
+            "within 15 days",
+            "agle 15 din",
+            "aane wale 15 din",
+            "2 week",
+            "2 weeks",
+            "two weeks",
+        ],
+    ):
+        return "within_15_days"
+    if includes_any(
+        value,
+        [
+            "today",
+            "abhi",
+            "jaldi",
+            "urgent",
+            "this week",
+            "next week",
+            "agle week",
+            "week",
+            "kal",
+            "parso",
+            "tomorrow",
+            "day after tomorrow",
+            "as soon as possible",
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+            "sunday",
+        ],
+    ):
+        return "this_week"
+    if includes_any(value, ["next month", "agle mahine", "agle month"]) or re.search(
+        r"\u0905\u0917\u0932[\u0947\u0947]\s+\u092e\u093e\u0939(?:\s*\u0938\u0947)?",
+        raw,
+    ):
+        return "later"
+    if includes_any(value, ["month", "mahine"]):
+        return "this_month"
+    if includes_any(value, ["later", "baad"]):
+        return "later"
+    if includes_any(value, ["quarter", "diwali", "festival"]):
+        return "later"
+    if includes_any(value, ["budget approved", "budget approval", "when budget", "planning", "soch", "decide"]):
+        return "planning_stage"
+    return ""
+
+
+def detect_decision_maker(text: str, current_state: str) -> str:
+    value = normalize(text)
+    explicit_decision = current_state == "decision_readiness" or includes_any(
+        value,
+        [
+            "decision",
+            "owner",
+            "partner",
+            "final",
+            "main leta",
+            "main hi",
+            "main bataunga",
+            "main hi bataunga",
+            "main decide",
+            "mai leta",
+            "mai hi",
+            "mai bataunga",
+            "mai hi bataunga",
+            "owner hoon",
+            "final main",
+            "i decide",
+            "i will tell",
+        ],
+    )
+    if not explicit_decision:
+        return ""
+    if includes_any(
+        value,
+        [
+            "nahi",
+            "nahin",
+            "no",
+            "not me",
+            "decision nahi",
+            "nahi leta",
+            "main nahi",
+            "mai nahi",
+            "boss",
+            "manager",
+            "partner se",
+            "owner se",
+        ],
+    ):
+        return "decision_maker_unavailable"
+    if includes_any(
+        value,
+        [
+            "yes",
+            "haan",
+            "han",
+            "ha",
+            "ji",
+            "ji haan",
+            "ji han",
+            "right",
+            "ok",
+            "okay",
+            "theek hai",
+            "thik hai",
+            "main",
+            "i am",
+            "i decide",
+            "owner",
+            "owner hoon",
+            "partner",
+            "final",
+            "leta hoon",
+            "main hi leta hoon",
+            "main leta hoon",
+            "main bataunga",
+            "main hi bataunga",
+            "mai hi",
+            "mai bataunga",
+            "mai hi bataunga",
+            "i will tell",
+        ],
+    ):
+        return "decision_maker"
+    return ""
+
+
+def decision_response_is_ambiguous(text: str) -> bool:
+    value = normalize(text)
+    self_decides = includes_any(
+        value,
+        [
+            "main hi decision", "main hi final", "main decision leta", "main final", "main decide",
+            "mai hi decision", "mai decision leta", "i decide", "i make the decision",
+            "i am the decision maker", "i take the final call",
+        ],
+    )
+    someone_else_decides = includes_any(
+        value,
+        [
+            "partner decide", "partner handle", "partner se", "manager decide",
+            "manager handle", "boss decide", "boss handle", "owner decide",
+            "not me", "main nahi", "mai nahi",
+        ],
+    )
+    return self_decides and someone_else_decides
+
+
+def decision_status_from_response(text: str) -> str:
+    if decision_response_is_ambiguous(text):
+        return ""
+    value = normalize(text)
+    if includes_any(
+        value,
+        [
+            "partner decide", "partner handles", "partner handle", "manager decide",
+            "manager handles", "manager handle", "boss decides", "boss decide",
+            "not me", "main nahi", "mai nahi", "i do not decide", "i dont decide",
+        ],
+    ):
+        return "decision_maker_unavailable"
+    if includes_any(
+        value,
+        [
+            "main hi decision", "main hi final", "main decision leta", "main final", "main decide",
+            "mai hi decision", "mai decision leta", "i decide", "i make the decision",
+            "i am the decision maker", "i take the final call", "main owner hu",
+            "main owner hoon", "owner hu", "owner hoon",
+        ],
+    ):
+        return "decision_maker"
+    return ""
+
+
+def suspicious_monthly_lead_volume(text: str) -> str:
+    """Return a comma-form number that needs confirmation before handoff capture."""
+    if not has_lead_volume_context(text):
+        return ""
+    value = normalize_transcript_for_intent(text)
+    if includes_any(value, ["k leads", "thousand", "hazar", "hazaar", "lakh", "lac"]):
+        return ""
+    match = re.search(r"\b\d{1,3}(?:,\d{3})+\b", sanitize_user_text(text))
+    return match.group(0) if match else ""
+
+
+def volume_scale_confirmation_reply(volume: str) -> str:
+    return (
+        f"Aap around {volume} leads bol rahe hain, ya 50-60 leads ke around?"
+    )
+
+
+def detect_monthly_lead_volume(text: str) -> str:
+    value = normalize(text)
+    if is_time_only_or_noise(text) or not has_lead_volume_context(text):
+        return ""
+    if suspicious_monthly_lead_volume(text):
+        return ""
+    scaled_match = re.search(
+        r"\b(\d+(?:\.\d+)?)\s*(k|thousand|hazar|hazaar|lakh|lac)\s*(?:leads?|enquir(?:y|ies))?\b",
+        value,
+    )
+    if scaled_match:
+        scale = scaled_match.group(2)
+        scale = {"thousand": "k", "hazar": "k", "hazaar": "k", "lac": "lakh"}.get(scale, scale)
+        return f"{scaled_match.group(1)}{scale} leads"
+    range_match = re.search(r"\b(\d+)\s*(?:se|to|-)\s*(\d+)\b", value)
+    if range_match:
+        return f"{range_match.group(1)}-{range_match.group(2)} leads"
+    match = re.search(r"\b(\d+)\b", value)
+    if match:
+        return f"{match.group(1)} leads"
+    if includes_any(value, ["hundred", "thousand", "no leads", "zero", "zero leads", "none", "very few", "no lead", "nahi aati"]):
+        return value
+    return ""
+
+
+def detect_current_process_fields(text: str) -> Dict[str, str]:
+    value = normalize(text)
+    res = {}
+    
+    ads_yes = ["run ads", "ads run", "ads chalate", "ads chalata", "ads chalta", "ads chal", "running ads", "campaign active", "yes running", "chal raha hai", "chalate hain", "chalate hai"]
+    ads_no = ["don't run", "don't have", "no ads", "never run", "ads nahi", "nahi chalate", "ads closed"]
+    
+    tele_yes = ["telecaller", "salesperson", "caller", "sales team", "calling team", "tele callers", "employ", "hai telecaller", "telecaller hai", "caller hai", "salesman"]
+    tele_no = ["no telecaller", "telecaller nahi", "no salesperson", "no caller", "telecaller nahi hai", "khud", "hud", "self"]
+    
+    if includes_any(value, ads_yes):
+        res["already_running_ads"] = "yes"
+    elif includes_any(value, ads_no):
+        res["already_running_ads"] = "no"
+        
+    if includes_any(value, tele_yes):
+        res["salesperson_present"] = "yes"
+    elif includes_any(value, tele_no):
+        res["salesperson_present"] = "no"
+        
+    return res
+
+
+def detect_decision_readiness_fields(text: str) -> Dict[str, str]:
+    value = normalize(text)
+    res = {}
+
+    explicit_status = decision_status_from_response(text)
+    if explicit_status:
+        res["decision_maker_status"] = explicit_status
+        res["include_other_person"] = "yes" if explicit_status == "decision_maker_unavailable" else "no"
+        return res
+    if decision_response_is_ambiguous(text):
+        return res
+    
+    dm_yes = ["yes", "haan", "han", "ha", "ji", "owner", "boss", "myself", "i make", "me only", "decide", "decision maker", "owner hoon"]
+    dm_no = ["no", "nahi", "nahin", "partner", "manager", "director", "boss decides", "not me", "partner decides"]
+    
+    is_negated = includes_any(value, ["nahi", "nahin", "nhi", "not ", "nope"])
+    if not is_negated and includes_token_or_phrase(value, dm_yes):
+        res["decision_maker_status"] = "decision_maker"
+    elif includes_token_or_phrase(value, dm_no):
+        res["decision_maker_status"] = "decision_maker_unavailable"
+        
+    inc_yes = ["include", "partner", "wife", "husband", "manager", "boss", "other person", "someone else", "co-owner", "director", "unko bhi", "unhe bhi", "unko", "unhe"]
+    inc_no = ["no", "only me", "no one", "single", "kisi aur ko nahi", "nahi chahiye", "kisi aur"]
+    
+    if includes_token_or_phrase(value, inc_yes):
+        res["include_other_person"] = "yes"
+    elif includes_token_or_phrase(value, inc_no):
+        res["include_other_person"] = "no"
+        
+    if res.get("decision_maker_status") == "decision_maker" and "include_other_person" not in res:
+        if not includes_any(value, ["partner", "wife", "husband", "boss", "director"]):
+            res["include_other_person"] = "no"
+            
+    return res
+
+
+def detect_demo_consultation_interest(text: str) -> str:
+    value = normalize(text)
+    if "not sure" in value:
+        return ""
+    if includes_any(value, ["not interested", "no demo", "no consultation", "no", "nahi"]):
+        return "no"
+    if includes_any(value, ["yes", "haan", "ji", "sure", "interested", "demo", "consultation", "quick demo", "milna hai", "connect"]):
+        return "yes"
+    return ""
+
+
+def is_repeat_intent(text: str) -> bool:
+    raw = repair_devanagari_mojibake(text).lower()
+    norm = normalize(text)
+    repeat_terms = [
+        "repeat", "didn't hear", "please repeat", "kya bola", "dobara bolo",
+        "kya bol rahe", "kya bol raha", "question repeat", "question dobara",
+        "samajh nahi aaya", "samajh nahi aya", "samajh nahi aa raha",
+        "pichla question", "previous question", "pichla sawal", "pucha hi nahi",
+        "ask again", "dobara", "ek baar fir", "ek baar phir", "say again", "pardon",
+        "aapne abhi kya pucha", "aapne kya pucha", "mujhe samjha nahi",
+    ]
+    if includes_any(norm, repeat_terms):
+        return True
+    if compact_text(text) in {"clear nahi hai", "clear nahi", "not clear"}:
+        return True
+    return bool(
+        re.search(
+            r"(?:\u0926\u094b\u092c\u093e\u0930\u093e|\u092b\u093f\u0930\s+\u0938\u0947).*(?:\u092c\u094b\u0932|\u092c\u0924|\u092a\u094d\u0930\u0936\u094d\u0928)"
+            r"|\u0915\u094d\u092f\u093e\s+\u092c\u094b\u0932"
+            r"|\u0938\u092e\u091d.*\u0928\u0939\u0940.*(?:\u0906|\u0939\u094b)",
+            raw,
+        )
+    )
+
+
+def scrub_fragment_fields(fields: Dict[str, Any]) -> None:
+    """Remove legacy fragment values before routing the next committed transcript."""
+    process_value = str(fields.get("current_lead_process") or "")
+    if is_live_fragment(process_value, "current_process"):
+        fields["current_lead_process"] = ""
+        if str(fields.get("already_running_ads") or "") == "unknown":
+            fields["already_running_ads"] = ""
+        if str(fields.get("salesperson_present") or "") == "unknown":
+            fields["salesperson_present"] = ""
+    elif not process_value:
+        if str(fields.get("already_running_ads") or "") == "unknown":
+            fields["already_running_ads"] = ""
+        if str(fields.get("salesperson_present") or "") == "unknown":
+            fields["salesperson_present"] = ""
+
+    pain_values = fields.get("pain_points") or []
+    if isinstance(pain_values, str):
+        pain_values = [pain_values]
+    if all(str(item).strip().lower() == "other stated pain" for item in pain_values):
+        fields["pain_points"] = []
+
+    timeline_value = str(fields.get("urgency_timeline") or "")
+    if is_live_fragment(timeline_value, "volume_urgency") or is_invalid_volume_urgency_input(timeline_value):
+        fields["urgency_timeline"] = ""
+
+    for key in [
+        "business_category", "business", "city_or_area", "current_lead_process",
+        "monthly_lead_volume", "urgency_timeline", "decision_maker_status", "callback_time",
+    ]:
+        if has_unsupported_script(str(fields.get(key) or "")):
+            fields[key] = ""
+    for key in ["pain_points", "service_interest"]:
+        values = fields.get(key) or []
+        if isinstance(values, str):
+            values = [values]
+        fields[key] = [str(value) for value in values if not has_unsupported_script(str(value))]
+
+
+def detect_callback_time(text: str, current_state: str) -> str:
+    value = normalize(text)
+    if current_state in {"callback_time", "scheduling"}:
+        current_state = "callback_or_demo"
+    if includes_any(value, ["start", "shuru"]) and not includes_any(
+        value, ["call", "callback", "call back"]
+    ):
+        return ""
+    if (
+        current_state != "callback_or_demo"
+        and not includes_any(value, ["call", "callback", "call back", "baje"])
+        and not re.search(r"\b([1-9]|1[0-2])(:[0-5][0-9])?\s*(am|pm)\b", value)
+    ):
+        return ""
+    if current_state == "callback_or_demo" and (
+        includes_any(
+            value,
+            [
+                "today",
+                "tomorrow",
+                "kal",
+                "morning",
+                "afternoon",
+                "evening",
+                "shaam",
+                "dopahar",
+                "raat",
+                "next week",
+                "this week",
+                "next month",
+                "monday",
+                "tuesday",
+                "wednesday",
+                "thursday",
+                "friday",
+                "saturday",
+                "sunday",
+                "somvar",
+                "mangalvar",
+                "budhvar",
+                "guruwar",
+                "shukrawar",
+                "shanivar",
+                "ravivar",
+                "after",
+                "baad",
+                "any time",
+                "anytime",
+            ],
+        )
+        or re.search(r"\b([1-9]|1[0-2])(:[0-5][0-9])?\s*(am|pm|baje)?\b", value)
+        or re.search(r"\b([1-9]|1[0-2])\s*(to|-)\s*([1-9]|1[0-2])\b", value)
+    ):
+        return clean_callback_time_answer(text)
+    if re.search(r"\b([1-9]|1[0-2])(:[0-5][0-9])?\s*(am|pm)?\b", value) and includes_any(
+        value,
+        ["kal", "tomorrow", "baje", "shaam", "morning", "afternoon", "evening", "dopahar"],
+    ):
+        return clean_callback_time_answer(text)
+    if includes_any(
+        value,
+        [
+            "call me",
+            "callback",
+            "call back",
+            "kal",
+            "shaam",
+            "evening",
+            "morning",
+            "tomorrow",
+            "afternoon",
+            "baje",
+            "dopahar",
+            "5",
+            "6",
+            "7",
+        ],
+    ):
+        return clean_callback_time_answer(text)
+    return ""
+
+
+def merge_fields(existing: Dict[str, Any], extracted: Dict[str, Any]) -> Dict[str, Any]:
+    merged = deepcopy(existing)
+    for key, value in extracted.items():
+        if isinstance(value, list):
+            merged[key] = sorted(set((merged.get(key) or []) + value))
+        elif key in {"business_category", "business"} and value:
+            cleaned_category = clean_business_category_answer(str(value))
+            normalized_category = detect_business_category(cleaned_category) or detect_business_category(str(value))
+            clean_value = normalized_category or cleaned_category
+            if not is_clean_business_category_value(clean_value):
+                continue
+            existing_value = str(merged.get("business_category") or merged.get("business") or "")
+            can_overwrite = (
+                not existing_value
+                or is_noisy_business_category_value(existing_value)
+                or word_count(existing_value) > 4
+                or bool(normalized_category and includes_any(compact_text(str(value)), ["actually", "correction", "correct", "galat", "nahi", "instead"]))
+            )
+            if can_overwrite:
+                merged["business_category"] = clean_value
+                merged["business"] = clean_value
+        elif value and not merged.get(key):
+            merged[key] = value
+            
+    # Bidirectional field mappings to keep old integration fields working
+    if "business_category" in merged:
+        if not merged.get("business"):
+            merged["business"] = merged["business_category"]
+    elif "business" in merged:
+        merged["business_category"] = merged["business"]
+
+    if "city_or_area" in merged:
+        merged["city"] = merged["city_or_area"]
+    elif "city" in merged:
+        merged["city_or_area"] = merged["city"]
+
+    if "pain_points" in merged:
+        merged["pain"] = merged["pain_points"]
+    elif "pain" in merged:
+        merged["pain_points"] = merged["pain"]
+
+    if "urgency_timeline" in merged:
+        merged["timeline"] = merged["urgency_timeline"]
+    elif "timeline" in merged:
+        merged["urgency_timeline"] = merged["timeline"]
+
+    if "decision_maker_status" in merged:
+        merged["decision_maker"] = merged["decision_maker_status"]
+    elif "decision_maker" in merged:
+        merged["decision_maker_status"] = merged["decision_maker"]
+
+    return merged
+
+
+def qualification_gate_complete(fields: Dict[str, Any]) -> bool:
+    for field in REQUIRED_BEFORE_CALLBACK:
+        value = fields.get(field)
+        if isinstance(value, list):
+            if not value:
+                return False
+        elif not value:
+            return False
+    return True
+
+
+def closeout_gate_complete(fields: Dict[str, Any]) -> bool:
+    """Only a fully qualified, decision-maker-confirmed callback may close the call."""
+    return bool(
+        fields.get("business_category")
+        and fields.get("city_or_area")
+        and fields.get("service_interest")
+        and fields.get("current_lead_process")
+        and fields.get("pain_points")
+        and fields.get("monthly_lead_volume")
+        and fields.get("urgency_timeline")
+        and fields.get("decision_maker_status") == "decision_maker"
+        and fields.get("callback_time")
+    )
+
+
+def _as_list(value: Any) -> List[str]:
+    if isinstance(value, list):
+        return [str(item) for item in value if item]
+    if value:
+        return [str(value)]
+    return []
+
+
+def build_bot1_handoff(fields: Dict[str, Any], current_state: str = "") -> Dict[str, Any]:
+    cleaned_fields = deepcopy(fields)
+    scrub_fragment_fields(cleaned_fields)
+    gate_complete = qualification_gate_complete(cleaned_fields)
+    callback_time = str(cleaned_fields.get("callback_time") or "")
+    completed = current_state in {"call_summary", "completed"} or bool(
+        cleaned_fields.get("conversation_completed")
+    )
+    call_outcome = ""
+    lead_temperature = ""
+    next_action = ""
+
+    if cleaned_fields.get("disposition") == "do_not_contact":
+        call_outcome = "do_not_contact"
+        lead_temperature = "cold"
+        next_action = "mark_dnc"
+    elif cleaned_fields.get("disposition") == "not_interested":
+        call_outcome = "not_interested"
+        lead_temperature = "cold"
+        next_action = "close"
+    elif cleaned_fields.get("busy_callback_requested") and callback_time:
+        call_outcome = "callback_requested"
+        lead_temperature = "warm"
+        next_action = "human_callback"
+    elif completed and callback_time:
+        call_outcome = "qualified_callback_scheduled"
+        lead_temperature = "warm"
+        next_action = "human_callback"
+    elif gate_complete:
+        call_outcome = "qualified_lead"
+        lead_temperature = "warm"
+        next_action = "continue_qualification"
+
+    return {
+        "source_bot": "bot1_lead_qualification",
+        "handoff_version": "v1",
+        "lead_profile": {
+            "business_category": str(cleaned_fields.get("business_category") or ""),
+            "city": str(cleaned_fields.get("city_or_area") or ""),
+            "lead_source": str(cleaned_fields.get("current_lead_process") or ""),
+            "pain": _as_list(cleaned_fields.get("pain_points")),
+            "service_interest": _as_list(cleaned_fields.get("service_interest")),
+            "timeline": str(cleaned_fields.get("urgency_timeline") or ""),
+            "decision_maker": str(cleaned_fields.get("decision_maker_status") or ""),
+            "callback_time": callback_time,
+        },
+        "qualification": {
+            "call_outcome": call_outcome,
+            "lead_temperature": lead_temperature,
+            "next_action": next_action,
+            "do_not_contact": bool(cleaned_fields.get("do_not_contact")),
+        },
+        "bot2_ready": bool(
+            gate_complete
+            and completed
+            and cleaned_fields.get("disposition") not in {"not_interested", "do_not_contact"}
+        ),
+    }
+
+
+def earliest_missing_state(fields: Dict[str, Any]) -> str:
+    if fields.get("conversation_completed"):
+        return "completed"
+    if fields.get("disposition") == "not_interested":
+        return "completed"
+    if fields.get("busy_callback_requested"):
+        return "completed"
+
+    # 1. business_understanding: complete when both business_category and city_or_area are captured
+    if not fields.get("business_category") or not fields.get("city_or_area"):
+        return "business_understanding"
+
+    # 2. need_discovery: complete when service_interest is captured
+    if not fields.get("service_interest"):
+        return "need_discovery"
+
+    # 3. current_process: complete when at least one useful current-process field is captured
+    if not fields.get("current_lead_process") and not fields.get("already_running_ads") and not fields.get("salesperson_present"):
+        return "current_process"
+
+    # 4. pain_points: complete when at least one pain point is captured
+    if not fields.get("pain_points"):
+        return "pain_points"
+
+    # 5. volume_urgency: complete when BOTH monthly lead volume AND start timeline are captured
+    if not fields.get("monthly_lead_volume") or not fields.get("urgency_timeline"):
+        return "volume_urgency"
+
+    # 6. A callback may only close once a decision maker is confirmed.
+    if fields.get("decision_maker_status") != "decision_maker":
+        return "decision_readiness"
+
+    # 7. scheduling: complete when demo/consultation interest or callback/demo time is captured
+    if not fields.get("demo_consultation_interest") and not fields.get("callback_time"):
+        return "scheduling"
+
+    return "completed"
+
+
+def flow_index(state: str) -> int:
+    try:
+        return FLOW.index(state)
+    except ValueError:
+        return -1
+
+
+def current_state_capture_satisfied(state: str, fields: Dict[str, Any]) -> bool:
+    if state == "business_understanding":
+        return bool(fields.get("business_category") or fields.get("city_or_area"))
+    if state == "need_discovery":
+        return bool(fields.get("service_interest"))
+    if state in {"current_process", "current_lead_process"}:
+        return bool(
+            fields.get("current_lead_process")
+            or fields.get("already_running_ads")
+            or fields.get("salesperson_present")
+        )
+    if state == "pain_points":
+        return bool(fields.get("pain_points"))
+    if state == "volume_urgency":
+        return bool(fields.get("monthly_lead_volume") or fields.get("urgency_timeline"))
+    if state == "decision_readiness":
+        return bool(fields.get("decision_maker_status") or fields.get("include_other_person"))
+    if state == "scheduling":
+        return bool(fields.get("demo_consultation_interest") or fields.get("callback_time"))
+    return False
+
+
+def next_logical_state_after_capture(state: str, fields: Dict[str, Any]) -> str:
+    start = flow_index("current_process" if state == "current_lead_process" else state)
+    if start < 0:
+        return earliest_missing_state(fields)
+    for candidate in FLOW[start + 1:]:
+        if candidate == "completed":
+            return "completed"
+        field = FIELD_BY_STATE.get(candidate)
+        value = fields.get(field) if field else None
+        if isinstance(value, list):
+            if not value:
+                return candidate
+        elif not value:
+            return candidate
+    return "completed"
+
+
+def missing_required_field(fields: Dict[str, Any]) -> str:
+    for field in REQUIRED_BEFORE_CALLBACK:
+        value = fields.get(field)
+        if isinstance(value, list):
+            if not value:
+                return field
+        elif not value:
+            return field
+    return ""
+
+
+def has_pending_field_capture(extracted: Dict[str, Any], current_state: str) -> bool:
+    if current_state == "business_understanding":
+        return bool(extracted.get("business_category") or extracted.get("city_or_area"))
+    if current_state == "need_discovery":
+        return bool(extracted.get("service_interest"))
+    if current_state == "current_process":
+        return bool(extracted.get("current_lead_process") or extracted.get("already_running_ads") or extracted.get("salesperson_present"))
+    if current_state == "pain_points":
+        return bool(extracted.get("pain_points"))
+    if current_state == "volume_urgency":
+        return bool(extracted.get("monthly_lead_volume") or extracted.get("urgency_timeline"))
+    if current_state == "decision_readiness":
+        return bool(extracted.get("decision_maker_status") or extracted.get("include_other_person"))
+    if current_state == "scheduling":
+        return bool(extracted.get("demo_consultation_interest") or extracted.get("callback_time"))
+    return False
+
+
+def is_compound_answer_question(text: str) -> bool:
+    value = compact_text(text)
+    if "?" in str(text or ""):
+        return True
+    if not re.search(r"[,;]", str(text or "")):
+        return False
+    return includes_any(
+        value,
+        [
+            "what",
+            "which",
+            "how",
+            "why",
+            "can you",
+            "do you",
+            "kya",
+            "kaise",
+            "kyu",
+            "kyun",
+        ],
+    )
+
+
+def service_interest_question(fields: Dict[str, Any]) -> str:
+    questions = questions_for_language(str(fields.get("lead_language") or "hinglish"))
+    return questions["service_interest"]
+
+
+def callback_question(fields: Dict[str, Any]) -> str:
+    questions = questions_for_language(str(fields.get("lead_language") or "hinglish"))
+    return questions["callback_or_demo"]
+
+
+def clean_city_for_reply(city: Any) -> str:
+    raw = sanitize_user_text(str(city or ""))
+    if not raw or is_non_answer_noise(raw):
+        return ""
+    detected = detect_city(raw)
+    if detected:
+        return detected
+    value = compact_text(raw)
+    if not value or word_count(value) > 3:
+        return ""
+    if includes_any(
+        value,
+        [
+            "business",
+            "lead",
+            "leads",
+            "follow-up",
+            "ads",
+            "automation",
+            "not sure",
+            "unclear",
+            "maybe",
+            "pata nahi",
+        ],
+    ):
+        return ""
+    if not re.fullmatch(r"[a-zA-Z][a-zA-Z ]{1,39}", raw):
+        return ""
+    return " ".join(part.capitalize() for part in raw.split())
+
+
+def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], user_text: str) -> str:
+    if prev_state == next_state:
+        return ""
+    if next_state in {"call_summary", "completed"}:
+        return ""
+    language = str(fields.get("lead_language") or "hinglish")
+    if language == "english":
+        if fields.get("busy_callback_requested"):
+            return "Sure. "
+        return {
+            "business_understanding": "Got it. ",
+            "need_discovery": "Got it. ",
+            "current_process": "Got it. ",
+            "pain_points": "Got it. ",
+            "volume_urgency": "Got it. ",
+            "decision_readiness": "Got it. ",
+        }.get(prev_state, "")
+    if fields.get("busy_callback_requested"):
+        return "Thik hai. "
+    return {
+        # These next questions already contain the suitable acknowledgement.
+        # Leave the prefix empty so a capture cannot produce two in a row.
+        "business_understanding": "",
+        "need_discovery": "Got it. ",
+        "current_process": "Accha. ",
+        "pain_points": "Samajh gaya. ",
+        "volume_urgency": "",
+        "decision_readiness": "",
+    }.get(prev_state, "")
+
+
+def combine_prefix_and_question(prefix: str, question: str) -> str:
+    if not prefix:
+        return question
+    stripped = prefix.strip()
+    if stripped and stripped[-1] in {'.', '!', '?', '।', '\u0964'}:
+        return prefix + question[0].upper() + question[1:]
+    else:
+        return prefix + question
+
+
+def combine_answer_and_question(answer: str, question: str) -> str:
+    answer = str(answer or "").strip()
+    question = str(question or "").strip()
+    if answer and question:
+        return f"{answer} {question}"
+    return answer or question
+
+
+def question_for(state: str, fields: Dict[str, Any], _history: List[Dict[str, Any]]) -> str:
+    if state in {"opening_permission", "confirm_enquiry"}:
+        language = str(fields.get("lead_language") or "hinglish")
+        if language == "english":
+            return ENGLISH_OPENING_PERMISSION
+        return OPENING_PERMISSION
+    language = str(fields.get("lead_language") or "hinglish")
+    questions = questions_for_language(language)
+    if state == "completed":
+        disp = fields.get("disposition")
+        if disp == "do_not_contact":
+            if language == "english":
+                return "Understood. We won't call you again. Thank you."
+            return "Samjha. Hum aapko dobara call nahi karenge. Thank you."
+        if disp == "angry_lead":
+            if language == "english":
+                return "I am sorry for the inconvenience. We will remove your number. Thank you."
+            return "I am sorry for the inconvenience. Main team ko bolkar aapka number remove karwa deta hu. Thank you."
+        if disp == "wrong_number":
+            if language == "english":
+                return "Oh, sorry! It seems we dialed the wrong number. Thank you."
+            return "Oh, sorry! Lagta hai galat number dial ho gaya. Thank you."
+        if disp == "not_interested":
+            if language == "english":
+                return "Understood. No problem. Thank you for your time."
+            return "Samjha, koi issue nahi. Aapka time dene ke liye thank you."
+        return questions["completed"]
+        
+    if state == "business_understanding":
+        if fields.get("business_category") and not fields.get("city_or_area"):
+            if language == "english":
+                return "Which city are you targeting for {}?".format(fields["business_category"])
+            return "{} ke liye aap kis city ko target karte hain?".format(fields["business_category"])
+        if fields.get("city_or_area") and not fields.get("business_category"):
+            if language == "english":
+                return "What business are you running in {}?".format(fields["city_or_area"])
+            return "{} me aapka business kya hai?".format(fields["city_or_area"])
+            
+    question = questions.get(state, "")
+    if fields.get("early_callback_time") and not qualification_gate_complete(fields):
+        if language == "english":
+            return f"Sure, just one thing first. {question}"
+        return f"Sure, pehle ek cheez, {question}"
+    return question
+
+
+def repeat_question_for(state: str, fields: Dict[str, Any], history: List[Dict[str, Any]]) -> str:
+    language = str(fields.get("lead_language") or "hinglish")
+    if state in {"opening_permission", "confirm_enquiry"}:
+        return "Is this a good time to talk?" if language == "english" else "Kya abhi baat kar sakte hain?"
+    questions = questions_for_language(language)
+    return questions.get(state) or question_for(state, fields, history)
+
+
+def continuation_question_for(state: str, fields: Dict[str, Any]) -> str:
+    language = str(fields.get("lead_language") or "hinglish")
+    questions = (
+        ENGLISH_CONTINUATION_QUESTIONS
+        if language == "english"
+        else CONTINUATION_QUESTIONS
+    )
+    return questions.get(state) or question_for(state, fields, [])
+
+
+def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
+    clean_text = repair_devanagari_mojibake(user_text)
+    extracted: Dict[str, Any] = {"lead_language": detect_language(clean_text)}
+    if (
+        is_live_fragment(clean_text, current_state)
+        or is_repeat_intent(clean_text)
+        or has_unsupported_script(clean_text)
+        or (
+            current_state == "volume_urgency"
+            and is_invalid_volume_urgency_input(clean_text)
+        )
+    ):
+        return extracted
+    value = normalize(clean_text)
+    pending_answer = is_answer_to_pending_question(clean_text, current_state)
+    answer_text = (
+        pending_answer_segment(clean_text, current_state)
+        if pending_answer
+        else clean_text
+    )
+    pure_state_question = (
+        is_real_question_or_interruption(clean_text, current_state)
+        and not pending_answer
+    )
+
+    if is_busy_lead(clean_text):
+        extracted["busy_callback_requested"] = True
+
+    if is_do_not_contact(clean_text):
+        extracted["disposition"] = "do_not_contact"
+        extracted["do_not_contact"] = True
+        extracted["conversation_completed"] = True
+    elif is_not_interested(clean_text):
+        extracted["disposition"] = "not_interested"
+        extracted["conversation_completed"] = True
+
+    callback_source = "" if current_state == "scheduling" and pure_state_question else answer_text
+    callback_time = detect_callback_time(callback_source, current_state)
+    explicit_early_callback = includes_any(
+        value,
+        ["call", "callback", "call back", "connect"],
+    ) or bool(extracted.get("busy_callback_requested"))
+    
+    if (
+        callback_time
+        and current_state != "scheduling"
+        and explicit_early_callback
+    ):
+        extracted["early_callback_time"] = callback_time
+
+    # Extraction for business_understanding
+    business_source = "" if current_state == "business_understanding" and pure_state_question else answer_text
+    business_cat = detect_business_category(business_source)
+    if business_cat:
+        extracted["business_category"] = business_cat
+        extracted["business"] = business_cat
+
+    city = detect_city(business_source)
+    if city:
+        extracted["city_or_area"] = city
+
+    # A caller can provide business and city, then ask a basic identity
+    # question in the same turn. Preserve the deterministic capture.
+    if current_state == "business_understanding" and pure_state_question:
+        direct_business = detect_business_category(clean_text)
+        direct_city = detect_city(clean_text)
+        if direct_business:
+            extracted["business_category"] = direct_business
+            extracted["business"] = direct_business
+        if direct_city:
+            extracted["city_or_area"] = direct_city
+
+    # Fallbacks for business_understanding
+    if current_state == "business_understanding" and not callback_time and not pure_state_question:
+        current_process_fields = detect_current_process_fields(answer_text)
+        business_fallback = clean_business_category_answer(answer_text)
+        if (
+            not current_process_fields
+            and not extracted.get("business_category")
+            and meaningful_text(business_fallback)
+            and not is_weak_business_fallback(business_fallback)
+            and is_clean_business_category_value(business_fallback)
+            and not should_block_fallback_capture(answer_text)
+        ):
+            is_just_city = False
+            city_in_fallback = detect_city(business_fallback)
+            if city_in_fallback:
+                normalized_fallback = normalize(business_fallback)
+                remaining = re.sub(r'\b' + re.escape(city_in_fallback.lower()) + r'\b', '', normalized_fallback).strip()
+                remaining_clean = re.sub(r'\b(?:in|se|me|mein|at|from)\b', '', remaining).strip()
+                if not remaining_clean or is_weak_business_fallback(remaining_clean):
+                    is_just_city = True
+            if not is_just_city:
+                extracted["business_category"] = business_fallback
+                extracted["business"] = business_fallback
+            
+        city_fallback = clean_city_answer(answer_text)
+        if not extracted.get("city_or_area") and is_plausible_city_fallback(city_fallback) and not should_block_fallback_capture(answer_text):
+            normalized_city = detect_city(city_fallback)
+            if normalized_city and (word_count(city_fallback) == 1 or bool(re.search(r"[\u0900-\u097f]", city_fallback))):
+                extracted["city_or_area"] = normalized_city
+            else:
+                extracted["city_or_area"] = city_fallback
+
+    # Extraction for need_discovery
+    service_text = (
+        answer_text
+        if current_state == "need_discovery" and not pure_state_question
+        else ""
+    )
+    service_interest = detect_service_interest(service_text, current_state)
+    if service_interest:
+        extracted["service_interest"] = service_interest
+
+    if current_state == "need_discovery" and not callback_time:
+        if (
+            not extracted.get("service_interest")
+            and is_answer_to_pending_question(clean_text, current_state)
+            and not is_incomplete_pending_answer(clean_text, current_state)
+            and not should_block_fallback_capture(clean_text)
+        ):
+            if not includes_any(value, ["issue", "problem", "dikkat", "pareshani"]):
+                extracted["service_interest"] = [answer_text]
+
+    # Extraction for current_process
+    process_text = (
+        ""
+        if current_state in {"current_process", "current_lead_process"}
+        and pure_state_question
+        else answer_text
+    )
+    proc_fields = detect_current_process_fields(process_text)
+    if proc_fields:
+        extracted.update(proc_fields)
+        
+    if current_state in {"current_process", "current_lead_process"}:
+        lead_process = detect_lead_process(process_text, current_state)
+        if lead_process:
+            extracted["current_lead_process"] = lead_process
+
+    if current_state == "current_process" and not callback_time:
+        process_markers = [
+            "ads", "manual", "manually", "follow-up", "follow up", "crm",
+            "sales", "telecaller", "team", "system", "handle", "khud",
+        ]
+        if (
+            not extracted.get("current_lead_process")
+            and meaningful_text(process_text)
+            and not pure_state_question
+            and not is_incomplete_pending_answer(process_text, current_state)
+            and not should_block_fallback_capture(process_text)
+            and includes_token_or_phrase(normalize(process_text), process_markers)
+        ):
+            extracted["current_lead_process"] = process_text
+        if (
+            meaningful_text(process_text)
+            and not pure_state_question
+            and not is_incomplete_pending_answer(process_text, current_state)
+            and not should_block_fallback_capture(process_text)
+            and includes_token_or_phrase(normalize(process_text), process_markers)
+        ):
+            if "already_running_ads" not in extracted:
+                extracted["already_running_ads"] = "unknown"
+            if "salesperson_present" not in extracted:
+                extracted["salesperson_present"] = "unknown"
+
+    # Extraction for pain_points
+    pain_text = "" if current_state == "pain_points" and pure_state_question else answer_text
+    pain_points = detect_pain_points(pain_text, current_state)
+    if pain_points:
+        extracted["pain_points"] = pain_points
+
+    if current_state == "pain_points" and not callback_time:
+        if not extracted.get("pain_points") and meaningful_text(pain_text) and not pure_state_question and not should_block_fallback_capture(pain_text):
+            extracted["pain_points"] = ["other stated pain"]
+
+    # Extraction for volume_urgency
+    volume_text = "" if current_state == "volume_urgency" and pure_state_question else answer_text
+    volume = detect_monthly_lead_volume(volume_text)
+    if volume:
+        extracted["monthly_lead_volume"] = volume
+
+    urgency = detect_urgency(volume_text, current_state)
+    if urgency:
+        extracted["urgency_timeline"] = urgency
+
+    if current_state == "volume_urgency" and not callback_time:
+        if (
+            meaningful_text(volume_text)
+            and not pure_state_question
+            and not is_incomplete_pending_answer(volume_text, current_state)
+            and not should_block_fallback_capture(volume_text)
+        ):
+            if "monthly_lead_volume" not in extracted:
+                if volume and has_lead_volume_context(volume_text):
+                    extracted["monthly_lead_volume"] = volume
+            if "urgency_timeline" not in extracted:
+                if not includes_any(normalize(volume_text), ["ads", "advertisement", "marketing", "campaign", "lead generation", "follow up"]):
+                    if urgency:
+                        extracted["urgency_timeline"] = urgency
+
+    # Extraction for decision_readiness
+    decision_text = "" if current_state == "decision_readiness" and pure_state_question else answer_text
+    if current_state == "decision_readiness" and detect_decision_not_ready(decision_text):
+        return extracted
+
+    explicit_dr = current_state == "decision_readiness" or includes_any(
+        value,
+        ["decision", "owner", "boss", "partner", "manager", "director", "decide", "myself", "i make", "me only", "owner hoon", "partner decides", "boss decides"]
+    )
+    if explicit_dr:
+        dr_fields = detect_decision_readiness_fields(decision_text)
+        if dr_fields:
+            extracted.update(dr_fields)
+
+    # Extraction for scheduling
+    if callback_time and (
+        current_state == "scheduling"
+        or qualification_gate_complete(merge_fields(empty_fields(), extracted))
+    ):
+        extracted["callback_time"] = callback_time
+
+    if current_state == "scheduling":
+        if callback_time:
+            extracted["demo_consultation_interest"] = "yes"
+        elif includes_any(value, ["call", "callback", "call back", "connect"]):
+            fallback_time = clean_callback_time_answer(answer_text)
+            if is_plausible_callback_time_fallback(fallback_time):
+                extracted["callback_time"] = fallback_time
+                extracted["demo_consultation_interest"] = "yes"
+
+    return extracted
+
+
+def _local_nlu_intent_from_existing_routes(text: str, current_state: str) -> str:
+    if is_do_not_contact(text):
+        return "do_not_call"
+    if is_wrong_number(text):
+        return "wrong_number"
+    if is_not_interested(text):
+        return "not_interested"
+    if is_busy_lead(text):
+        return "busy"
+    if is_hold_intent(text):
+        return "hold"
+    if is_correction_or_challenge(text):
+        return "correction"
+    if detect_decision_not_ready(text):
+        return "decision_not_ready"
+    if current_state == "scheduling" and detect_callback_time(text, current_state):
+        return "answer_scheduling"
+    if is_answer_to_pending_question(text, current_state):
+        state_map = {
+            "business_understanding": "answer_business_city",
+            "need_discovery": "answer_need_discovery",
+            "current_process": "answer_current_process",
+            "current_lead_process": "answer_current_process",
+            "pain_points": "answer_pain_points",
+            "volume_urgency": "answer_volume_urgency",
+            "decision_readiness": "answer_decision_readiness",
+            "scheduling": "answer_scheduling",
+        }
+        pending_answer_intent = state_map.get(current_state)
+        if pending_answer_intent:
+            return pending_answer_intent
+    if is_resume_intent(text):
+        return "continue"
+    question_intent = detect_question_only_intent(text)
+    if question_intent:
+        return question_intent
+    faq_intent = detect_faq_intent(text)
+    faq_map = {
+        "timeline_setup_question": "timeline_question",
+        "human_callback_faq": "human_callback",
+        "data_privacy": "privacy",
+        "whatsapp_details": "services",
+    }
+    if faq_intent:
+        return faq_map.get(faq_intent, faq_intent if faq_intent in ALLOWED_NLU_INTENTS else "")
+    off_flow = detect_off_flow_question_intent(text, current_state)
+    off_flow_map = {
+        "existing_agency": "existing_agency",
+        "budget_issue": "budget_issue",
+        "trust_scam": "trust_scam",
+        "wrong_number": "wrong_number",
+        "angry_lead": "do_not_call",
+        "human_callback": "human_callback",
+        "content_support": "content_support",
+        "full_marketing_management": "full_marketing_management",
+        "ads_management": "ads_management",
+        "lead_generation_explanation": "lead_generation_explanation",
+        "crm_followup_explanation": "crm_followup_explanation",
+        "ai_calling_explanation": "ai_calling_explanation",
+        "whatsapp_automation_explanation": "whatsapp_automation_explanation",
+        "website_chatbot_explanation": "website_chatbot_explanation",
+        "seo_explanation": "seo_explanation",
+        "reporting_explanation": "reporting_explanation",
+        "creative_content_explanation": "creative_content_explanation",
+        "marketing_strategy_explanation": "marketing_strategy_explanation",
+        "results_tracking_explanation": "results_tracking_explanation",
+        "ads_explanation": "services",
+        "google_ads_explanation": "services",
+        "meta_ads_explanation": "services",
+        "website_explanation": "services",
+        "automation_explanation": "services",
+        "social_media_explanation": "services",
+        "service_process": "process_question",
+        "delivery_timeline": "timeline_question",
+        "results_expectation": "services",
+        "proposal_question": "services",
+        "commercial_terms": "services",
+        "ai_voice_concern": "services",
+        "related_unknown": "services",
+        "unrelated_redirect": "services",
+    }
+    if off_flow in off_flow_map:
+        return off_flow_map[off_flow]
+    if is_unclear_speech(text, current_state) or is_time_only_or_noise(text):
+        return "unclear"
+    state_map = {
+        "business_understanding": "answer_business_city",
+        "need_discovery": "answer_need_discovery",
+        "current_process": "answer_current_process",
+        "current_lead_process": "answer_current_process",
+        "pain_points": "answer_pain_points",
+        "volume_urgency": "answer_volume_urgency",
+        "decision_readiness": "answer_decision_readiness",
+        "scheduling": "answer_scheduling",
+    }
+    return state_map.get(current_state, "")
+
+
+def _local_nlu_fields(text: str, current_state: str) -> Dict[str, Any]:
+    extracted = extract_fields(text, current_state)
+    fields = nlu_blank_fields()
+    pending_answer = is_answer_to_pending_question(text, current_state)
+    for key in NLU_FIELD_KEYS:
+        if key in extracted:
+            fields[key] = extracted[key]
+    if "city" in extracted and not fields["city_or_area"]:
+        fields["city_or_area"] = extracted["city"]
+    off_flow = detect_off_flow_question_intent(text, current_state)
+    preserve_compound_business_context = bool(
+        off_flow in BUSINESS_FAQ_INTENTS
+        and (fields.get("business_category") or fields.get("city_or_area"))
+    )
+    if off_flow in {
+        "existing_agency",
+        "already_using",
+        "budget_issue",
+        "trust_scam",
+        "competitor_comparison",
+        "proposal_question",
+        "commercial_terms",
+        "ai_voice_concern",
+        "content_support",
+        "full_marketing_management",
+        "ads_management",
+        "lead_generation_explanation",
+        "crm_followup_explanation",
+        "ai_calling_explanation",
+        "whatsapp_automation_explanation",
+        "website_chatbot_explanation",
+        "seo_explanation",
+        "reporting_explanation",
+        "creative_content_explanation",
+        "marketing_strategy_explanation",
+        "results_tracking_explanation",
+    } and not pending_answer:
+        for key in [
+            "business",
+            "business_category",
+            "city_or_area",
+            "service_interest",
+            "current_lead_process",
+            "already_running_ads",
+            "salesperson_present",
+            "pain_points",
+            "monthly_lead_volume",
+            "urgency_timeline",
+            "decision_maker_status",
+            "include_other_person",
+            "demo_consultation_interest",
+            "callback_time",
+            "early_callback_time",
+        ]:
+            if preserve_compound_business_context and key in {"business", "business_category", "city_or_area"}:
+                continue
+            fields[key] = [] if isinstance(fields.get(key), list) else ""
+    return sanitize_nlu_fields(fields, text, current_state)
+
+
+def classify_with_local_nlu(
+    transcript: str,
+    current_state: str,
+    captured_fields: Dict[str, Any],
+    pending_priority: str,
+) -> Dict[str, Any]:
+    started = time.perf_counter()
+    text = repair_devanagari_mojibake(transcript)
+    intent = _local_nlu_intent_from_existing_routes(text, current_state)
+    fields = _local_nlu_fields(text, current_state)
+    q_intent = detect_question_only_intent(text)
+    off_flow_intent = detect_off_flow_question_intent(text, current_state)
+    if current_state == "business_understanding" and (
+        fields.get("business_category") or fields.get("city_or_area")
+    ) and not is_resume_intent(text) and not q_intent and off_flow_intent in {"", "related_unknown", "unrelated_redirect"}:
+        intent = "answer_business_city"
+    is_question = bool(detect_question_only_intent(text) or is_lead_question(text, current_state) or "?" in text)
+    is_answer = nlu_fields_have_value(fields) or intent == "continue"
+
+    if intent in QUESTION_ONLY_INTENTS and not nlu_fields_have_value(fields):
+        should_advance = False
+    else:
+        should_advance = nlu_fields_have_value(fields)
+
+    if not intent and not nlu_fields_have_value(fields):
+        intent = "unclear"
+
+    if intent == "unclear":
+        confidence = 0.92
+        needs_clarification = True
+        should_advance = False
+    elif intent in {"answer_business_city", "answer_need_discovery", "answer_current_process", "answer_pain_points", "answer_volume_urgency", "answer_decision_readiness", "answer_scheduling"} and not nlu_fields_have_value(fields):
+        confidence = 0.65
+        needs_clarification = True
+        should_advance = False
+    else:
+        confidence = 0.92
+        needs_clarification = False
+
+    result = validate_nlu_result(
+        {
+            "intent": intent,
+            "is_question": is_question,
+            "is_answer": is_answer,
+            "fields": fields,
+            "confidence": confidence,
+            "should_advance": should_advance,
+            "needs_clarification": needs_clarification,
+            "clarification_reason": "local_unclear" if needs_clarification else "",
+        },
+        text,
+        current_state,
+        "local_stub",
+        int((time.perf_counter() - started) * 1000),
+    )
+    legacy_faq_intent = detect_faq_intent(text)
+    legacy_off_flow_intent = detect_off_flow_question_intent(text, current_state)
+    if legacy_faq_intent:
+        result["_legacy_faq_intent"] = legacy_faq_intent
+    if legacy_off_flow_intent:
+        result["_legacy_off_flow_intent"] = legacy_off_flow_intent
+    return result
+
+
+def nlu_schema_instruction() -> Dict[str, Any]:
+    return {
+        "allowed_intents": sorted(EXTERNAL_NLU_ALLOWED_INTENTS),
+        "output_schema": {
+            "intent": "",
+            "confidence": 0.0,
+            "transcript_interpretation": "",
+            "is_correction": False,
+            "is_user_question": False,
+            "is_answer_to_pending_question": False,
+            "should_answer_now": False,
+            "suggested_short_answer": "",
+            "should_resume_pending_question": True,
+            "local_router_should_not_faq_match": False,
+            "suspicious_transcript_reason": "",
+        },
+        "rules": [
+            "Return one JSON object only.",
+            "Classify and interpret only; do not extract fields.",
+            "You may suggest a short factual answer, but never choose the final spoken reply, next question, state, or action.",
+            "Use suggested_short_answer only for a genuine business-side question; otherwise leave it empty.",
+            "Keep suggested_short_answer to one or two short sentences. Do not repeat the pending question.",
+            "Do not invent pricing, guarantees, outcomes, or commitments.",
+            "The deterministic controller owns all fields and state transitions.",
+            "Never include final bot reply text.",
+            "Never include keys outside the schema.",
+            "Use only allowed_intents.",
+            "Pure questions are question intents, not flow answers or captures.",
+            "Time-only or noise must not become business, city, or lead volume.",
+        ],
+    }
+
+
+def openai_nlu_response_schema() -> Dict[str, Any]:
+    """The only data OpenAI may return to the deterministic controller."""
+    return {
+        "name": "bot1_intent_router",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "intent": {
+                    "type": "string",
+                    "enum": sorted(EXTERNAL_NLU_ALLOWED_INTENTS),
+                },
+                "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+                "transcript_interpretation": {"type": "string", "maxLength": 240},
+                "is_correction": {"type": "boolean"},
+                "is_user_question": {"type": "boolean"},
+                "is_answer_to_pending_question": {"type": "boolean"},
+                "should_answer_now": {"type": "boolean"},
+                "suggested_short_answer": {"type": "string", "maxLength": 220},
+                "should_resume_pending_question": {"type": "boolean"},
+                "local_router_should_not_faq_match": {"type": "boolean"},
+                "suspicious_transcript_reason": {"type": "string", "maxLength": 120},
+            },
+            "required": [
+                "intent",
+                "confidence",
+                "transcript_interpretation",
+                "is_correction",
+                "is_user_question",
+                "is_answer_to_pending_question",
+                "should_answer_now",
+                "suggested_short_answer",
+                "should_resume_pending_question",
+                "local_router_should_not_faq_match",
+                "suspicious_transcript_reason",
+            ],
+        },
+    }
+
+
+def nlu_request_context(
+    transcript: str,
+    current_state: str,
+    captured_fields: Dict[str, Any],
+    pending_priority: str,
+) -> Dict[str, Any]:
+    current_language = str(captured_fields.get("lead_language") or "hinglish")
+    reply_language = response_language(transcript, current_language)
+    pending_question = question_for(current_state, captured_fields, [])
+    return {
+        "schema": nlu_schema_instruction(),
+        "transcript": transcript,
+        "current_state": current_state,
+        "captured_fields": captured_fields,
+        "pending_priority": pending_priority,
+        "pending_question": pending_question,
+        "lead_language": current_language,
+        "transcript_language": reply_language,
+        "suggested_short_answer_rule": (
+            "Use the same language style as the user. If transcript_language is hinglish "
+            "or the user uses Hindi/Devanagari, suggested_short_answer must be short Hinglish "
+            "with Hindi sentence structure, never a full English paragraph."
+        ),
+    }
+
+
+def parse_gemini_json_response(body: Dict[str, Any]) -> Dict[str, Any]:
+    text_parts: List[str] = []
+    for candidate in body.get("candidates") or []:
+        content = candidate.get("content") or {}
+        for part in content.get("parts") or []:
+            text = part.get("text")
+            if text:
+                text_parts.append(str(text))
+    if not text_parts:
+        raise ValueError("empty_gemini_response")
+    return json.loads("".join(text_parts).strip())
+
+
+def classify_with_openai_nlu(
+    transcript: str,
+    current_state: str,
+    captured_fields: Dict[str, Any],
+    pending_priority: str,
+) -> Dict[str, Any]:
+    started = time.perf_counter()
+    provider = "openai"
+    try:
+        api_key = os.getenv("OPENAI_API_KEY", "").strip()
+        model = nlu_model_name(provider)
+        if not api_key or not model:
+            raise RuntimeError("missing_nlu_config")
+
+        payload = {
+            "model": model,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "You are a strict JSON intent router for a deterministic SDR bot. "
+                        "Return only the supplied JSON schema. You cannot write fields, "
+                        "advance state, choose a next question, or write a spoken reply. "
+                        "Only help with a genuine business-side question about services, pricing, "
+                        "marketing, leads, automation, ads, website, CRM, or a custom package. "
+                        "For basic identity questions or unrelated questions, classify only and leave "
+                        "suggested_short_answer empty. "
+                        "If a suggested_short_answer is requested for Hindi, Hinglish, or Devanagari "
+                        "input, write it in short Hinglish with Hindi sentence structure, never English-only."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": json.dumps(
+                        nlu_request_context(transcript, current_state, captured_fields, pending_priority),
+                        ensure_ascii=False,
+                    ),
+                },
+            ],
+            "temperature": 0,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": openai_nlu_response_schema(),
+            },
+        }
+        request = urllib.request.Request(
+            "https://api.openai.com/v1/chat/completions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        timeout = nlu_timeout_ms() / 1000.0
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            body = json.loads(response.read().decode("utf-8"))
+        content = body["choices"][0]["message"]["content"]
+        raw = json.loads(content)
+        return validate_external_nlu_result(
+            raw,
+            transcript,
+            current_state,
+            int((time.perf_counter() - started) * 1000),
+        )
+    except Exception as exc:
+        return nlu_result_template(
+            intent="unclear",
+            confidence=0.0,
+            needs_clarification=True,
+            clarification_reason="nlu_api_error",
+            provider=provider,
+            latency_ms=int((time.perf_counter() - started) * 1000),
+            timeout_or_error=exc.__class__.__name__,
+        )
+
+
+def classify_with_gemini_nlu(
+    transcript: str,
+    current_state: str,
+    captured_fields: Dict[str, Any],
+    pending_priority: str,
+) -> Dict[str, Any]:
+    started = time.perf_counter()
+    provider = "gemini"
+    try:
+        api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        model = nlu_model_name(provider)
+        if not api_key or not model:
+            raise RuntimeError("missing_nlu_config")
+
+        context = nlu_request_context(transcript, current_state, captured_fields, pending_priority)
+        payload = {
+            "contents": [
+                {
+                    "role": "user",
+                    "parts": [
+                        {
+                            "text": (
+                                "You are a strict JSON NLU classifier for a deterministic SDR bot. "
+                                "Return one JSON object only. Do not write a spoken reply.\n"
+                                + json.dumps(context, ensure_ascii=False)
+                            )
+                        }
+                    ],
+                }
+            ],
+            "generationConfig": {
+                "temperature": 0,
+                "responseMimeType": "application/json",
+            },
+        }
+        request = urllib.request.Request(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": api_key,
+            },
+            method="POST",
+        )
+        timeout = nlu_timeout_ms() / 1000.0
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            body = json.loads(response.read().decode("utf-8"))
+        raw = parse_gemini_json_response(body)
+        return validate_nlu_result(
+            raw,
+            transcript,
+            current_state,
+            provider,
+            int((time.perf_counter() - started) * 1000),
+        )
+    except Exception as exc:
+        return nlu_result_template(
+            intent="unclear",
+            confidence=0.0,
+            needs_clarification=True,
+            clarification_reason="nlu_api_error",
+            provider=provider,
+            latency_ms=int((time.perf_counter() - started) * 1000),
+            timeout_or_error=exc.__class__.__name__,
+        )
+
+
+def classify_with_external_nlu(
+    transcript: str,
+    current_state: str,
+    captured_fields: Dict[str, Any],
+    pending_priority: str,
+) -> Dict[str, Any]:
+    return classify_with_openai_nlu(
+        transcript, current_state, captured_fields, pending_priority
+    )
+
+
+def classify_with_nlu(
+    transcript: str,
+    current_state: str,
+    captured_fields: Dict[str, Any],
+    pending_priority: str,
+) -> Dict[str, Any]:
+    def with_external_metadata(result: Dict[str, Any], candidate: bool, reason: str) -> Dict[str, Any]:
+        result["_external_nlu_candidate"] = bool(candidate)
+        result["_external_nlu_skip_reason"] = reason
+        result["_local_router_confidence"] = float(
+            local_result.get("confidence") or 0.0
+        )
+        return result
+
+    unit_test_run = any("unittest" in str(arg).lower() for arg in sys.argv)
+    allow_external_in_tests = str(
+        os.getenv("BOT1_ALLOW_EXTERNAL_NLU_IN_TESTS", "false")
+    ).strip().lower() in {"1", "true", "yes", "on"}
+    force_local = str(os.getenv("BOT1_FORCE_LOCAL_NLU", "false")).strip().lower() in {"1", "true", "yes", "on"}
+    local_result = classify_with_local_nlu(transcript, current_state, captured_fields, pending_priority)
+    local_intent = str(local_result.get("intent") or "")
+    local_fields = local_result.get("fields") or {}
+    if captured_fields.get("busy_callback_requested"):
+        callback_time = detect_callback_time(transcript, "scheduling")
+        if callback_time:
+            fields = nlu_blank_fields()
+            fields["callback_time"] = callback_time
+            return with_external_metadata(nlu_result_template(
+                intent="answer_scheduling",
+                is_question=False,
+                is_answer=True,
+                fields=fields,
+                confidence=0.95,
+                should_advance=True,
+                needs_clarification=False,
+                provider="local_guard",
+                latency_ms=int(local_result.get("_latency_ms") or 0),
+            ), False, "clear_field_capture")
+    deterministic_guard_intents = {
+        "continue",
+        "who_are_you",
+        "where_from",
+        "why_call",
+        "lead_source",
+        "services",
+        "pricing",
+        "process_question",
+        "demo_question",
+        "timeline_question",
+        "human_callback",
+        "privacy",
+        "local_market",
+        "existing_agency",
+        "budget_issue",
+        "trust_scam",
+        "do_not_call",
+        "not_interested",
+        "wrong_number",
+        "busy",
+        "hold",
+        "decision_not_ready",
+    }
+    deterministic_answer_intents = {
+        "answer_business_city",
+        "answer_need_discovery",
+        "answer_current_process",
+        "answer_pain_points",
+        "answer_volume_urgency",
+        "answer_decision_readiness",
+        "answer_scheduling",
+    }
+    candidate, reason = external_nlu_candidate_decision(
+        transcript, current_state, captured_fields, local_result
+    )
+    if force_local:
+        candidate, reason = False, "force_local"
+    elif candidate and unit_test_run and not allow_external_in_tests:
+        candidate, reason = False, "test_external_disabled"
+    if candidate:
+        external_result = classify_with_external_nlu(
+            transcript, current_state, captured_fields, pending_priority
+        )
+        if str(external_result.get("intent") or "") not in EXTERNAL_NLU_ALLOWED_INTENTS:
+            external_result = nlu_result_template(
+                intent="unclear",
+                confidence=0.0,
+                needs_clarification=True,
+                clarification_reason="external_intent_not_allowed",
+                provider="openai",
+                latency_ms=int(external_result.get("_latency_ms") or 0),
+                timeout_or_error=str(external_result.get("_timeout_or_error") or "external_intent_not_allowed"),
+            )
+        # The API is a bounded intent tie-breaker only. It never supplies
+        # capture data, controller actions, or a response to speak.
+        # Preserve only independently extracted local capture data for a mixed
+        # "answer plus business question" turn. The API never provides it.
+        if nlu_fields_have_value(local_fields):
+            external_result["_local_capture_fields"] = deepcopy(local_fields)
+        external_result["fields"] = nlu_blank_fields()
+        external_result["should_advance"] = False
+        external_result["is_answer"] = False
+        if nlu_request_timed_out(str(external_result.get("_timeout_or_error") or "")):
+            reason = "external_nlu_timeout"
+        return with_external_metadata(external_result, True, reason)
+    if (
+        local_intent in deterministic_guard_intents
+        or local_intent in QUESTION_ONLY_INTENTS
+        or (local_intent == "unclear" and (is_time_only_or_noise(transcript) or is_unclear_speech(transcript, current_state)))
+        or (
+            local_intent in deterministic_answer_intents
+            and nlu_fields_have_value(local_fields)
+        )
+        ):
+        local_result["_provider"] = "local_guard"
+        return with_external_metadata(local_result, False, reason)
+    local_result["_provider"] = "local_guard"
+    return with_external_metadata(local_result, False, reason)
+
+
+def is_resume_intent(text: str) -> bool:
+    raw = repair_devanagari_mojibake(text).lower()
+    value = compact_text(raw)
+    resume_terms = [
+        "okay", "ok", "continue", "haan bolo", "haan boliye", "ji boliye", "bolo", "boliye",
+        "theek hai", "thik hai", "yes", "go ahead", "aage bolo", "aage batao", "haan", "ha",
+        "sure", "go on", "proceed", "tell me", "ji", "yes please", "please go ahead",
+        "aap bolo", "toh bolo", "to bolo"
+    ]
+    words = value.split()
+    if len(words) <= 4:
+        for term in resume_terms:
+            if value == term or re.search(r"\b" + re.escape(term) + r"\b", value):
+                return True
+    # Whole words avoid mistaking an ordinary Hindi question for a resume.
+    devanagari_words = re.findall(r"[\u0900-\u097f]+", raw)
+    if any(word in {"\u091c\u0940", "\u0939\u093e\u0901", "\u0939\u093e\u0902", "\u092c\u094b\u0932\u094b", "\u092c\u094b\u0932\u093f\u090f"} for word in devanagari_words):
+        return True
+    return any(phrase in raw for phrase in ("\u0906\u0917\u0947 \u092c\u094b\u0932\u094b", "\u0906\u0917\u0947 \u092c\u094b\u0932 \u0928\u093e"))
+
+
+def has_qualification_capture(extracted: Dict[str, Any], current_fields: Dict[str, Any]) -> bool:
+    qual_fields = [
+        "business_category", "city_or_area", "current_lead_process", "pain_points",
+        "service_interest", "urgency_timeline", "decision_maker_status", "callback_time",
+        "early_callback_time", "busy_callback_requested",
+        "already_running_ads", "salesperson_present", "monthly_lead_volume",
+        "include_other_person", "demo_consultation_interest"
+    ]
+    for k in qual_fields:
+        if k in extracted and extracted[k]:
+            if isinstance(extracted[k], list):
+                if not extracted[k]:
+                    continue
+                if set(extracted[k]) != set(current_fields.get(k) or []):
+                    return True
+            else:
+                if extracted[k] != current_fields.get(k):
+                    return True
+    return False
+
+
+def is_wrong_number(text: str) -> bool:
+    value = compact_text(text)
+    return includes_any(
+        value,
+        [
+            "wrong number",
+            "wrong call",
+            "galat number",
+            "galat call",
+            "not for me",
+            "wrong person",
+            "galat number hai",
+            "galat call hai",
+        ]
+    )
+
+
+class Bot1StateController:
+    def __init__(
+        self,
+        lead_id: str = "",
+        agency_id: str = "",
+        client_id: str = "",
+        conversation_id: str = "",
+        lead_name: str = "",
+    ):
+        self.lead_id = lead_id
+        self.agency_id = agency_id
+        self.client_id = client_id
+        self.conversation_id = conversation_id
+        self.lead_name = clean_lead_name(lead_name)
+        self.brain = load_bot1_brain(client_id)
+        self.fields = empty_fields()
+
+        self.current_state = "opening_permission"
+        self.history: List[Dict[str, Any]] = []
+        self.exact_next_question = opening_permission_for(self.lead_name)
+            
+        self.answer_metadata: Dict[str, Any] = {}
+        self._reset_answer_metadata()
+
+    def _reset_answer_metadata(self) -> None:
+        self.answer_metadata = {
+            "answer": "",
+            "answer_source": "",
+            "resume_question": "",
+            "faq_intent": "",
+            "nlu_intent": "",
+            "nlu_confidence": 0.0,
+            "nlu_result": {},
+            "nlu_provider": nlu_provider_name() if use_nlu_api() else "local_stub",
+            "use_nlu_api": use_nlu_api(),
+            "nlu_latency_ms": 0,
+            "nlu_timeout_or_error": "",
+            "used_openai_api": False,
+            "external_nlu_model": "",
+            "external_nlu_timeout": False,
+            "external_nlu_candidate": False,
+            "external_nlu_skip_reason": "",
+            "external_nlu_latency_ms": 0,
+            "local_router_confidence": 0.0,
+            "pending_state": "",
+            "speech_renderer_applied": True,
+            "tts_pronunciation_cleanup_applied": True,
+            "raw_user_transcript": "",
+            "current_state_before": "",
+            "current_state_after": "",
+            "captured_fields_before": {},
+            "captured_fields_after": {},
+            "awaiting_continue_after_interruption": False,
+            "spoken_reply": "",
+            "call_id": self.conversation_id or self.lead_id,
+            "faq_route_ms": 0,
+            "llm_elapsed_ms": 0,
+            "llm_timeout": False,
+            "llm_eligible": False,
+        }
+
+    def _set_answer_metadata(
+        self,
+        *,
+        answer: str,
+        answer_source: str,
+        resume_question: str,
+        faq_intent: str,
+        route_started_at: float,
+        llm_eligible: bool = False,
+    ) -> None:
+        self.answer_metadata = {
+            **self.answer_metadata,
+            "answer": answer,
+            "answer_source": answer_source,
+            "resume_question": resume_question,
+            "faq_intent": faq_intent,
+            "faq_route_ms": max(
+                0, int((time.perf_counter() - route_started_at) * 1000)
+            ),
+            "llm_elapsed_ms": 0,
+            "llm_timeout": False,
+            "llm_eligible": llm_eligible,
+        }
+
+    def _set_nlu_metadata(
+        self,
+        *,
+        nlu_result: Dict[str, Any],
+        raw_user_transcript: str,
+        state_before: str,
+        fields_before: Dict[str, Any],
+    ) -> None:
+        intent = str(nlu_result.get("intent") or "")
+        skip_reason = str(nlu_result.get("_external_nlu_skip_reason") or "")
+        if not skip_reason:
+            if intent in {"do_not_call", "not_interested", "wrong_number", "busy", "hold"}:
+                skip_reason = "clear_safety_control"
+            elif intent in {"repeat", "continue"}:
+                skip_reason = "repeat_request"
+            elif nlu_fields_have_value(nlu_result.get("fields") or {}):
+                skip_reason = "high_confidence_field_capture"
+            else:
+                skip_reason = external_nlu_env_skip_reason() or "no_api_needed"
+        public_nlu = {
+            key: deepcopy(value)
+            for key, value in nlu_result.items()
+            if not str(key).startswith("_")
+        }
+        self.answer_metadata.update(
+            {
+                "call_id": self.conversation_id or self.lead_id,
+                "client_id": self.client_id,
+                "use_nlu_api": use_nlu_api(),
+                "nlu_provider": nlu_result.get("_provider") or (nlu_provider_name() if use_nlu_api() else "local_stub"),
+                "nlu_latency_ms": int(nlu_result.get("_latency_ms") or 0),
+                "external_nlu_latency_ms": int(nlu_result.get("_latency_ms") or 0),
+                "nlu_timeout_or_error": str(nlu_result.get("_timeout_or_error") or ""),
+                "used_openai_api": str(nlu_result.get("_provider") or "").lower() == "openai",
+                "external_nlu_model": (
+                    nlu_model_name("openai")
+                    if str(nlu_result.get("_provider") or "").lower() == "openai"
+                    else ""
+                ),
+                "external_nlu_timeout": nlu_request_timed_out(
+                    str(nlu_result.get("_timeout_or_error") or "")
+                ),
+                "external_nlu_candidate": bool(
+                    nlu_result.get("_external_nlu_candidate", False)
+                ),
+                "external_nlu_skip_reason": str(
+                    skip_reason
+                ),
+                "local_router_confidence": float(
+                    nlu_result.get("_local_router_confidence")
+                    or nlu_result.get("confidence")
+                    or 0.0
+                ),
+                "pending_state": str(
+                    self.fields.get("pending_state_before_brain")
+                    or state_before
+                    or self.current_state
+                ),
+                "raw_user_transcript": raw_user_transcript,
+                "nlu_result": public_nlu,
+                "nlu_intent": intent,
+                "nlu_confidence": float(nlu_result.get("confidence") or 0.0),
+                "current_state_before": state_before,
+                "captured_fields_before": deepcopy(fields_before),
+            }
+        )
+
+    def _build_response(self) -> Dict[str, Any]:
+        # This is the controller's sole response boundary. It also covers
+        # response() calls with no new transcript, such as the opening line.
+        self.exact_next_question = build_natural_response(self.exact_next_question)
+        scheduling_allowed = qualification_gate_complete(self.fields)
+        conversation_completed = bool(self.fields.get("conversation_completed"))
+        should_end_call = conversation_completed or self.current_state in {
+            "call_summary",
+            "completed",
+        }
+        response = {
+            "lead_id": self.lead_id,
+            "agency_id": self.agency_id,
+            "client_id": self.client_id,
+            "conversation_id": self.conversation_id,
+            "current_state": self.current_state,
+            "captured_fields": deepcopy(self.fields),
+            "missing_required_field": missing_required_field(self.fields),
+            "exact_next_question": self.exact_next_question,
+            "scheduling_allowed": scheduling_allowed,
+            "conversation_completed": conversation_completed,
+            "should_end_call": should_end_call,
+            "end_call": should_end_call,
+            "bot1_handoff": build_bot1_handoff(self.fields, self.current_state),
+            "history": deepcopy(self.history),
+        }
+        self.answer_metadata.update(
+            {
+                "current_state_after": self.current_state,
+                "captured_fields_after": deepcopy(self.fields),
+                "awaiting_continue_after_interruption": bool(
+                    self.fields.get("awaiting_continue_after_interruption")
+                ),
+                "spoken_reply": self.exact_next_question,
+                "speech_renderer_applied": True,
+                "tts_pronunciation_cleanup_applied": True,
+            }
+        )
+        response.update(deepcopy(self.answer_metadata))
+        return response
+
+    def response(self) -> Dict[str, Any]:
+        return self._build_response()
+
+    def _record_and_return(self, user_text: str, bot_text: str, intent: str = "") -> Dict[str, Any]:
+        bot_text = build_natural_response(bot_text, speech_intent=intent)
+        if not self.answer_metadata.get("answer_source"):
+            provider = str(self.answer_metadata.get("nlu_provider") or "")
+            if provider == "openai":
+                source = "openai_nlu_classified"
+            elif intent in QUESTION_ONLY_INTENTS or intent in {
+                "busy",
+                "hold",
+                "wrong_number",
+                "do_not_call",
+                "not_interested",
+                "decision_not_ready",
+                "unclear",
+                "safe_fallback",
+                "continue",
+                "repeat",
+                "partial",
+                "language_switch",
+            }:
+                source = "local_guard"
+            else:
+                source = "fixed_controller"
+            self.answer_metadata["answer_source"] = source
+        self.history.extend(
+            [
+                {"speaker": "user", "text": user_text},
+                {
+                    "speaker": "bot",
+                    "text": bot_text,
+                    "state": self.current_state,
+                    "intent": intent,
+                },
+            ]
+        )
+        self.exact_next_question = bot_text
+        response = self._build_response()
+        logger.info(
+            "BOT1_EXTERNAL_NLU candidate=%s skip_reason=%s used_openai_api=%s answer_source=%s timeout=%s external_nlu_latency_ms=%s local_router_confidence=%s pending_state=%s speech_renderer_applied=%s tts_pronunciation_cleanup_applied=%s",
+            bool(response.get("external_nlu_candidate", False)),
+            response.get("external_nlu_skip_reason", ""),
+            bool(response.get("used_openai_api", False)),
+            response.get("answer_source", ""),
+            bool(response.get("external_nlu_timeout", False)),
+            int(response.get("external_nlu_latency_ms", 0) or 0),
+            float(response.get("local_router_confidence", 0.0) or 0.0),
+            response.get("pending_state", ""),
+            bool(response.get("speech_renderer_applied", False)),
+            bool(response.get("tts_pronunciation_cleanup_applied", False)),
+        )
+        return response
+
+    def _advance_with_nlu(self, user_text: str) -> Dict[str, Any]:
+        self._reset_answer_metadata()
+        route_started_at = time.perf_counter()
+        turn = normalize_bot1_turn(user_text, self.current_state)
+        text = str(turn["text"])
+        if self.current_state == "confirm_enquiry":
+            self.current_state = "opening_permission"
+        if self.current_state in {"callback_time", "callback_or_demo"}:
+            self.current_state = "scheduling"
+        if self.current_state == "call_summary":
+            self.current_state = "completed"
+
+        scrub_fragment_fields(self.fields)
+        if (
+            flow_index(self.current_state) > flow_index("current_process")
+            and not self.fields.get("current_lead_process")
+            and is_answer_to_pending_question(text, "current_process")
+        ):
+            self.current_state = "current_process"
+        state_before = self.current_state
+        fields_before = deepcopy(self.fields)
+
+        if self.current_state == "completed":
+            self.fields["conversation_completed"] = True
+            self.fields["awaiting_continue_after_interruption"] = False
+            self.exact_next_question = question_for("completed", self.fields, self.history)
+            self._set_nlu_metadata(
+                nlu_result=nlu_result_template(intent="unclear", needs_clarification=False),
+                raw_user_transcript=text,
+                state_before=state_before,
+                fields_before=fields_before,
+            )
+            return self._record_and_return(text, self.exact_next_question, "completed")
+
+        # The first caller turn is often a telephony announcement or a short
+        # permission signal. Handle both synchronously before language, repeat,
+        # low-signal, or optional external-NLU routing can misclassify them.
+        if self.current_state in {"opening_permission", "confirm_enquiry"}:
+            if is_system_recording_announcement(text):
+                nlu_result = nlu_result_template(
+                    intent="system_announcement",
+                    confidence=1.0,
+                    provider="local_guard",
+                )
+                nlu_result["_external_nlu_candidate"] = False
+                nlu_result["_external_nlu_skip_reason"] = "system_announcement"
+                self._set_nlu_metadata(
+                    nlu_result=nlu_result,
+                    raw_user_transcript=text,
+                    state_before=state_before,
+                    fields_before=fields_before,
+                )
+                return self._record_and_return(
+                    text,
+                    repeat_question_for("opening_permission", self.fields, self.history),
+                    "system_announcement",
+                )
+            if is_opening_permission_continue(text):
+                self.fields["enquiry_confirmed"] = True
+                self.fields["lead_language"] = response_language(
+                    text, str(self.fields.get("lead_language") or "hinglish")
+                )
+                self.fields["awaiting_continue_after_interruption"] = False
+                self.fields["awaiting_resume_after_brain"] = False
+                self.fields["pending_state_before_brain"] = ""
+                self.fields["last_brain_intent"] = ""
+                self.current_state = "business_understanding"
+                nlu_result = nlu_result_template(
+                    intent="continue",
+                    confidence=1.0,
+                    provider="local_guard",
+                )
+                nlu_result["_external_nlu_candidate"] = False
+                nlu_result["_external_nlu_skip_reason"] = "opening_permission_continue"
+                self._set_nlu_metadata(
+                    nlu_result=nlu_result,
+                    raw_user_transcript=text,
+                    state_before=state_before,
+                    fields_before=fields_before,
+                )
+                reply = (
+                    question_for("business_understanding", self.fields, self.history)
+                    if self.fields.get("lead_language") == "english"
+                    else OPENING_PERMISSION_CONFIRMED_REPLY
+                )
+                return self._record_and_return(text, reply, "continue")
+            if is_repeat_intent(text):
+                nlu_result = nlu_result_template(
+                    intent="repeat",
+                    is_question=True,
+                    confidence=1.0,
+                    provider="local_guard",
+                )
+                nlu_result["_external_nlu_candidate"] = False
+                nlu_result["_external_nlu_skip_reason"] = "repeat_request"
+                self._set_nlu_metadata(
+                    nlu_result=nlu_result,
+                    raw_user_transcript=text,
+                    state_before=state_before,
+                    fields_before=fields_before,
+                )
+                return self._record_and_return(
+                    text, OPENING_PERMISSION, "repeat"
+                )
+
+        # Caller identity, call-purpose, and lead-source questions must never
+        # take the optional external-NLU route. They can arrive at any point
+        # in the flow, including alongside a valid answer to the current
+        # preset question. Capture only those local fields, answer locally,
+        # and immediately resume the appropriate preset question.
+        basic_caller_intent = detect_question_only_intent(text)
+        if (
+            basic_caller_intent in BASIC_CALLER_INTENTS
+            and not is_do_not_contact(text)
+            and not is_wrong_number(text)
+            and not is_not_interested(text)
+            and not is_busy_lead(text)
+            and not is_hold_intent(text)
+        ):
+            local_fields = _local_nlu_fields(text, self.current_state)
+            has_local_fields = nlu_fields_have_value(local_fields)
+            language = response_language(
+                text, str(self.fields.get("lead_language") or "hinglish")
+            )
+            self.fields["lead_language"] = language
+
+            if self.current_state in {"opening_permission", "confirm_enquiry"}:
+                # A caller question at the permission opening is an invitation
+                # to explain the call, then proceed with the first preset
+                # business question in the very same turn.
+                self.fields["enquiry_confirmed"] = True
+                self.current_state = "business_understanding"
+
+            if has_local_fields:
+                self.fields = merge_fields(self.fields, local_fields)
+                next_state = earliest_missing_state(self.fields)
+                if (
+                    flow_index(next_state) >= 0
+                    and flow_index(state_before) >= 0
+                    and flow_index(next_state) < flow_index(state_before)
+                    and current_state_capture_satisfied(state_before, self.fields)
+                ):
+                    next_state = next_logical_state_after_capture(
+                        state_before, self.fields
+                    )
+                self.current_state = next_state
+
+            self.fields["awaiting_continue_after_interruption"] = False
+            self.fields["awaiting_resume_after_brain"] = False
+            self.fields["pending_state_before_brain"] = ""
+            self.fields["last_brain_intent"] = ""
+            resume_question = question_for(
+                self.current_state, self.fields, self.history
+            )
+            answer = fixed_answer(basic_caller_intent, language)
+            nlu_result = nlu_result_template(
+                intent=basic_caller_intent,
+                is_question=True,
+                is_answer=has_local_fields,
+                fields=local_fields,
+                confidence=1.0,
+                should_advance=has_local_fields,
+                provider="local_guard",
+            )
+            nlu_result["_external_nlu_candidate"] = False
+            nlu_result["_external_nlu_skip_reason"] = "basic_caller_question"
+            self._set_nlu_metadata(
+                nlu_result=nlu_result,
+                raw_user_transcript=text,
+                state_before=state_before,
+                fields_before=fields_before,
+            )
+            self._set_answer_metadata(
+                answer=answer,
+                answer_source="local_guard",
+                resume_question=resume_question,
+                faq_intent=basic_caller_intent,
+                route_started_at=route_started_at,
+                llm_eligible=False,
+            )
+            return self._record_and_return(
+                text,
+                combine_answer_and_question(answer, resume_question),
+                basic_caller_intent,
+            )
+
+        if (
+            self.fields.get("awaiting_continue_after_interruption")
+            and is_resume_intent(text)
+            and not requested_language(text)
+        ):
+            resume_state = (
+                self.fields.get("pending_state_before_brain")
+                or self.current_state
+            )
+            self.current_state = resume_state
+            self.fields["awaiting_continue_after_interruption"] = False
+            self.fields["awaiting_resume_after_brain"] = False
+            self.fields["pending_state_before_brain"] = ""
+            self.fields["last_brain_intent"] = ""
+            nlu_result = nlu_result_template(
+                intent="continue",
+                confidence=1.0,
+                provider="local_guard",
+            )
+            nlu_result["_external_nlu_candidate"] = False
+            nlu_result["_external_nlu_skip_reason"] = "interruption_resume"
+            self._set_nlu_metadata(
+                nlu_result=nlu_result,
+                raw_user_transcript=text,
+                state_before=state_before,
+                fields_before=fields_before,
+            )
+            return self._record_and_return(
+                text,
+                resume_question_after_faq(
+                    self.current_state, self.fields, self.history
+                ),
+                "continue",
+            )
+
+        language_request = requested_language(text)
+        if language_request:
+            self.fields["lead_language"] = language_request
+            if self.current_state in {"opening_permission", "confirm_enquiry"}:
+                self.current_state = earliest_missing_state(self.fields)
+            next_question = question_for(self.current_state, self.fields, self.history)
+            self._set_nlu_metadata(
+                nlu_result=nlu_result_template(
+                    intent="continue" if self.current_state == "business_understanding" else "unclear",
+                    confidence=0.92,
+                    provider="local_stub",
+                ),
+                raw_user_transcript=text,
+                state_before=state_before,
+                fields_before=fields_before,
+            )
+            return self._record_and_return(text, next_question, "language_switch")
+
+        if (
+            is_low_signal_transcript(text)
+            and not has_unsupported_script(text)
+            and not (
+                self.fields.get("awaiting_continue_after_interruption")
+                and is_resume_intent(text)
+                and external_nlu_enabled()
+            )
+        ):
+            self.fields["pending_partial_prompted"] = False
+            if is_resume_intent(text):
+                nlu_result = nlu_result_template(
+                    intent="continue",
+                    confidence=1.0,
+                    provider="local_guard",
+                )
+                self._set_nlu_metadata(
+                    nlu_result=nlu_result,
+                    raw_user_transcript=text,
+                    state_before=state_before,
+                    fields_before=fields_before,
+                )
+                if self.current_state in {"opening_permission", "confirm_enquiry"}:
+                    self.current_state = earliest_missing_state(self.fields)
+                    reply = question_for(self.current_state, self.fields, self.history)
+                else:
+                    reply = continuation_question_for(self.current_state, self.fields)
+                return self._record_and_return(text, reply, "continue")
+            nlu_result = nlu_result_template(
+                intent="repeat",
+                is_question=True,
+                is_answer=False,
+                fields=nlu_blank_fields(),
+                confidence=1.0,
+                should_advance=False,
+                needs_clarification=False,
+                provider="local_guard",
+            )
+            self._set_nlu_metadata(
+                nlu_result=nlu_result,
+                raw_user_transcript=text,
+                state_before=state_before,
+                fields_before=fields_before,
+            )
+            return self._record_and_return(text, UNCLEAR_REPLY, "repeat")
+
+        if is_incomplete_speech_turn(text):
+            prompted = bool(self.fields.get("pending_partial_prompted"))
+            self.fields["pending_partial_prompted"] = True
+            nlu_result = nlu_result_template(
+                intent="partial",
+                is_question=False,
+                is_answer=False,
+                fields=nlu_blank_fields(),
+                confidence=1.0,
+                should_advance=False,
+                needs_clarification=False,
+                provider="local_guard",
+            )
+            self._set_nlu_metadata(
+                nlu_result=nlu_result,
+                raw_user_transcript=text,
+                state_before=state_before,
+                fields_before=fields_before,
+            )
+            return self._record_and_return(
+                text, "" if prompted else PARTIAL_CONTINUATION_REPLY, "partial"
+            )
+
+        self.fields["pending_partial_prompted"] = False
+
+        if self.current_state == "volume_urgency":
+            pending_partial = str(
+                self.fields.get("pending_volume_urgency_partial") or ""
+            )
+            suspicious_volume = suspicious_monthly_lead_volume(text)
+            if suspicious_volume:
+                nlu_result = nlu_result_template(
+                    intent="repeat",
+                    is_question=True,
+                    is_answer=False,
+                    fields=nlu_blank_fields(),
+                    confidence=1.0,
+                    should_advance=False,
+                    needs_clarification=False,
+                    provider="local_guard",
+                )
+                self._set_nlu_metadata(
+                    nlu_result=nlu_result,
+                    raw_user_transcript=text,
+                    state_before=state_before,
+                    fields_before=fields_before,
+                )
+                return self._record_and_return(
+                    text, volume_scale_confirmation_reply(suspicious_volume), "repeat"
+                )
+            if is_volume_partial_fragment(text):
+                self.fields["pending_volume_urgency_partial"] = volume_partial_with_context(
+                    pending_partial, text
+                )
+                prompted = bool(self.fields.get("pending_volume_urgency_prompted"))
+                self.fields["pending_volume_urgency_prompted"] = True
+                nlu_result = nlu_result_template(
+                    intent="partial",
+                    is_question=False,
+                    is_answer=False,
+                    fields=nlu_blank_fields(),
+                    confidence=1.0,
+                    should_advance=False,
+                    needs_clarification=False,
+                    provider="local_guard",
+                )
+                self._set_nlu_metadata(
+                    nlu_result=nlu_result,
+                    raw_user_transcript=text,
+                    state_before=state_before,
+                    fields_before=fields_before,
+                )
+                reply = "" if prompted else VOLUME_PARTIAL_CONTINUATION_REPLY
+                return self._record_and_return(text, reply, "partial")
+
+            if has_unsupported_script(text) or is_invalid_volume_urgency_input(text):
+                updated_partial = volume_partial_with_context(pending_partial, text)
+                if updated_partial:
+                    self.fields["pending_volume_urgency_partial"] = updated_partial
+                reply = (
+                    VOLUME_RANGE_CONFIRMATION_REPLY
+                    if volume_partial_has_range(updated_partial)
+                    else VOLUME_SIMPLIFIED_QUESTION
+                )
+                nlu_result = nlu_result_template(
+                    intent="repeat",
+                    is_question=True,
+                    is_answer=False,
+                    fields=nlu_blank_fields(),
+                    confidence=1.0,
+                    should_advance=False,
+                    needs_clarification=False,
+                    provider="local_guard",
+                )
+                self._set_nlu_metadata(
+                    nlu_result=nlu_result,
+                    raw_user_transcript=text,
+                    state_before=state_before,
+                    fields_before=fields_before,
+                )
+                return self._record_and_return(text, reply, "repeat")
+
+        # A service selection is a deterministic field answer. Only an
+        # explicit follow-up such as "isme kya milega" earns a short answer;
+        # otherwise move directly to the next preset question.
+        selected_services = detect_service_interest(text, self.current_state)
+        explicit_service_intent = hinglish_business_answer_intent(text)
+        if (
+            self.current_state == "need_discovery"
+            and selected_services
+            and is_explicit_service_selection(text, explicit_service_intent)
+        ):
+            language = response_language(
+                text, str(self.fields.get("lead_language") or "hinglish")
+            )
+            self.fields["service_interest"] = selected_services
+            self.fields["lead_language"] = language
+            self.fields["awaiting_continue_after_interruption"] = False
+            self.fields["awaiting_resume_after_brain"] = False
+            self.fields["pending_state_before_brain"] = ""
+            self.fields["last_brain_intent"] = ""
+            self.current_state = "current_process"
+            next_question = question_for(
+                self.current_state, self.fields, self.history
+            )
+            asks_for_explanation = is_explicit_service_explanation_request(text)
+            answer_intent = explicit_service_intent or "services"
+            answer = (
+                fixed_answer(answer_intent, language)
+                if asks_for_explanation
+                else ""
+            )
+            nlu_result = nlu_result_template(
+                intent="answer_need_discovery",
+                is_question=asks_for_explanation,
+                is_answer=True,
+                fields={
+                    **nlu_blank_fields(),
+                    "service_interest": selected_services,
+                },
+                confidence=1.0,
+                should_advance=True,
+                provider="local_guard",
+            )
+            nlu_result["_external_nlu_candidate"] = False
+            nlu_result["_external_nlu_skip_reason"] = "service_selection"
+            self._set_nlu_metadata(
+                nlu_result=nlu_result,
+                raw_user_transcript=text,
+                state_before=state_before,
+                fields_before=fields_before,
+            )
+            self._set_answer_metadata(
+                answer=answer,
+                answer_source="local_guard",
+                resume_question=next_question,
+                faq_intent=answer_intent if asks_for_explanation else "",
+                route_started_at=route_started_at,
+                llm_eligible=False,
+            )
+            return self._record_and_return(
+                text,
+                combine_answer_and_question(answer, next_question),
+                "answer_need_discovery",
+            )
+
+        is_hindi_script_turn = bool(re.search(r"[\u0900-\u097f]", text))
+
+        service_question_intent = ""
+        if is_hindi_script_turn and response_language(
+            text, str(self.fields.get("lead_language") or "hinglish")
+        ) != "english":
+            service_question_intent = deterministic_hinglish_service_question(
+                text, self.current_state
+            )
+        if service_question_intent:
+            answer = HINGLISH_SAFE_ANSWER_BANK[service_question_intent]
+            resume_question = continuation_question_for(
+                self.current_state, self.fields
+            )
+            nlu_result = nlu_result_template(
+                intent=service_question_intent,
+                is_question=True,
+                confidence=1.0,
+                provider="local_guard",
+            )
+            nlu_result["_external_nlu_candidate"] = False
+            nlu_result["_external_nlu_skip_reason"] = "deterministic_service_question"
+            self._set_nlu_metadata(
+                nlu_result=nlu_result,
+                raw_user_transcript=text,
+                state_before=state_before,
+                fields_before=fields_before,
+            )
+            self.fields["lead_language"] = "hinglish"
+            self.fields["awaiting_continue_after_interruption"] = True
+            self.fields["pending_state_before_brain"] = self.current_state
+            self._set_answer_metadata(
+                answer=answer,
+                answer_source="local_guard",
+                resume_question=resume_question,
+                faq_intent=service_question_intent,
+                route_started_at=route_started_at,
+                llm_eligible=False,
+            )
+            return self._record_and_return(
+                text,
+                combine_answer_and_question(answer, resume_question),
+                service_question_intent,
+            )
+
+        if (
+            is_repeat_intent(text)
+            or is_live_fragment(text, self.current_state)
+            or has_unsupported_script(text)
+            or (
+                self.current_state not in {"opening_permission", "confirm_enquiry"}
+                and (
+                    is_acknowledgement_without_answer(text)
+                    or is_non_flow_chitchat(text)
+                )
+            )
+            or (
+                self.current_state == "volume_urgency"
+                and is_invalid_volume_urgency_input(text)
+            )
+        ):
+            next_question = repeat_question_for(
+                self.current_state, self.fields, self.history
+            )
+            nlu_result = nlu_result_template(
+                intent="repeat",
+                is_question=True,
+                is_answer=False,
+                fields=nlu_blank_fields(),
+                confidence=1.0,
+                should_advance=False,
+                needs_clarification=False,
+                provider="local_guard",
+            )
+            self._set_nlu_metadata(
+                nlu_result=nlu_result,
+                raw_user_transcript=text,
+                state_before=state_before,
+                fields_before=fields_before,
+            )
+            return self._record_and_return(text, next_question, "repeat")
+
+        if self.current_state in {"decision_readiness", "scheduling"}:
+            if decision_response_is_ambiguous(text):
+                nlu_result = nlu_result_template(
+                    intent="unclear",
+                    is_question=True,
+                    is_answer=False,
+                    fields=nlu_blank_fields(),
+                    confidence=1.0,
+                    should_advance=False,
+                    needs_clarification=True,
+                    clarification_reason="ambiguous_decision_maker",
+                    provider="local_guard",
+                )
+                self._set_nlu_metadata(
+                    nlu_result=nlu_result,
+                    raw_user_transcript=text,
+                    state_before=state_before,
+                    fields_before=fields_before,
+                )
+                return self._record_and_return(
+                    text, DECISION_CLARIFICATION_REPLY, "unclear"
+                )
+            if (
+                self.current_state == "scheduling"
+                and decision_status_from_response(text) == "decision_maker_unavailable"
+            ):
+                self.fields["decision_maker_status"] = "decision_maker_unavailable"
+                self.fields["include_other_person"] = "yes"
+                self.fields["conversation_completed"] = False
+                nlu_result = nlu_result_template(
+                    intent="answer_decision_readiness",
+                    is_question=False,
+                    is_answer=True,
+                    fields=nlu_blank_fields(),
+                    confidence=1.0,
+                    should_advance=False,
+                    needs_clarification=False,
+                    provider="local_guard",
+                )
+                self._set_nlu_metadata(
+                    nlu_result=nlu_result,
+                    raw_user_transcript=text,
+                    state_before=state_before,
+                    fields_before=fields_before,
+                )
+                return self._record_and_return(
+                    text, DECISION_MAKER_CALLBACK_REPLY, "answer_decision_readiness"
+                )
+
+        if detect_decision_not_ready(text):
+            self.fields["decision_maker_status"] = ""
+            self.fields["include_other_person"] = ""
+            self.fields["awaiting_continue_after_interruption"] = False
+            nlu_result = nlu_result_template(
+                intent="decision_not_ready",
+                is_question=False,
+                is_answer=True,
+                fields=nlu_blank_fields(),
+                confidence=1.0,
+                should_advance=False,
+                needs_clarification=False,
+                provider="local_guard",
+            )
+            self._set_nlu_metadata(
+                nlu_result=nlu_result,
+                raw_user_transcript=text,
+                state_before=state_before,
+                fields_before=fields_before,
+            )
+            return self._record_and_return(text, DECISION_NOT_READY_REPLY, "decision_not_ready")
+
+        pending_priority = self.fields.get("pending_state_before_brain") or self.current_state
+        nlu_result = classify_with_nlu(
+            text,
+            self.current_state,
+            deepcopy(self.fields),
+            pending_priority,
+        )
+        self._set_nlu_metadata(
+            nlu_result=nlu_result,
+            raw_user_transcript=text,
+            state_before=state_before,
+            fields_before=fields_before,
+        )
+
+        intent = str(nlu_result.get("intent") or "")
+        legacy_faq_intent = str(nlu_result.get("_legacy_faq_intent") or "")
+        legacy_off_flow_intent = str(nlu_result.get("_legacy_off_flow_intent") or "")
+        nlu_fields = deepcopy(nlu_result.get("fields") or nlu_blank_fields())
+        local_capture_fields = deepcopy(
+            nlu_result.get("_local_capture_fields") or nlu_blank_fields()
+        )
+        if (
+            str(nlu_result.get("_provider") or "").lower() == "openai"
+            and nlu_fields_have_value(local_capture_fields)
+        ):
+            nlu_fields = local_capture_fields
+        has_fields = nlu_fields_have_value(nlu_fields)
+        question_language = response_language(
+            text,
+            str(self.fields.get("lead_language") or "hinglish"),
+        )
+        pure_question = intent in QUESTION_ONLY_INTENTS and not has_fields
+        nlu_answer_source = (
+            "openai_nlu_classified"
+            if str(nlu_result.get("_provider") or "").lower() == "openai"
+            else "local_guard"
+        )
+        if not pure_question and not (
+            str(nlu_result.get("_provider") or "").lower() == "openai"
+            and not has_fields
+        ):
+            self.fields["lead_language"] = question_language
+
+        if intent == "busy" and not is_busy_lead(text):
+            nlu_result = nlu_result_template(
+                intent="repeat",
+                is_question=True,
+                is_answer=False,
+                fields=nlu_blank_fields(),
+                confidence=1.0,
+                should_advance=False,
+                needs_clarification=False,
+                provider="local_guard",
+            )
+            self._set_nlu_metadata(
+                nlu_result=nlu_result,
+                raw_user_transcript=text,
+                state_before=state_before,
+                fields_before=fields_before,
+            )
+            return self._record_and_return(text, UNCLEAR_REPLY, "repeat")
+
+        external_answer = language_safe_short_answer(
+            str(nlu_result.get("suggested_short_answer") or ""),
+            intent,
+            text,
+            question_language,
+        )
+        is_correction = (
+            is_correction_or_challenge(text)
+            or bool(nlu_result.get("is_correction"))
+            or intent == "correction"
+        )
+        if is_correction:
+            resume_question = continuation_question_for(self.current_state, self.fields)
+            answer = external_answer or "Haan, samajh gaya. Maine woh point galat pick kiya."
+            self.fields["awaiting_continue_after_interruption"] = False
+            self._set_answer_metadata(
+                answer=answer,
+                answer_source=nlu_answer_source,
+                resume_question=resume_question,
+                faq_intent="correction",
+                route_started_at=route_started_at,
+                llm_eligible=bool(nlu_result.get("_external_nlu_candidate")),
+            )
+            return self._record_and_return(
+                text,
+                combine_answer_and_question(answer, resume_question),
+                "correction",
+            )
+
+        if (
+            str(nlu_result.get("_provider") or "").lower() == "openai"
+            and external_answer
+            and bool(nlu_result.get("should_answer_now"))
+            and (
+                bool(nlu_result.get("is_user_question"))
+                or intent in {"contextual_question", "ambiguous"}
+            )
+        ):
+            if has_fields:
+                # Merge only the controller's local capture before responding
+                # to the API-classified business question.
+                self.fields["lead_language"] = question_language
+                self.fields = merge_fields(self.fields, nlu_fields)
+                next_state = earliest_missing_state(self.fields)
+                if (
+                    flow_index(next_state) >= 0
+                    and flow_index(state_before) >= 0
+                    and flow_index(next_state) < flow_index(state_before)
+                    and current_state_capture_satisfied(state_before, self.fields)
+                ):
+                    next_state = next_logical_state_after_capture(
+                        state_before, self.fields
+                    )
+                self.current_state = next_state
+                self.fields["awaiting_continue_after_interruption"] = False
+                self.fields["pending_state_before_brain"] = ""
+                resume_question = question_for(
+                    self.current_state, self.fields, self.history
+                )
+            else:
+                resume_question = continuation_question_for(
+                    self.current_state, self.fields
+                )
+                self.fields["awaiting_continue_after_interruption"] = True
+                self.fields["pending_state_before_brain"] = self.current_state
+            self._set_answer_metadata(
+                answer=external_answer,
+                answer_source="openai_nlu_classified",
+                resume_question=resume_question,
+                faq_intent=intent,
+                route_started_at=route_started_at,
+                llm_eligible=True,
+            )
+            return self._record_and_return(
+                text,
+                combine_answer_and_question(external_answer, resume_question),
+                intent,
+            )
+
+        # A meaningful Hindi/Hinglish service question must not degrade to the
+        # unclear fallback merely because the optional API route timed out.
+        if (
+            nlu_request_timed_out(str(nlu_result.get("_timeout_or_error") or ""))
+            and question_language != "english"
+        ):
+            fallback_intent = hinglish_business_answer_intent(text, intent)
+            if fallback_intent:
+                answer = HINGLISH_SAFE_ANSWER_BANK[fallback_intent]
+                resume_question = continuation_question_for(
+                    self.current_state, self.fields
+                )
+                self.fields["awaiting_continue_after_interruption"] = True
+                self.fields["pending_state_before_brain"] = self.current_state
+                self._set_answer_metadata(
+                    answer=answer,
+                    answer_source="local_timeout_fallback",
+                    resume_question=resume_question,
+                    faq_intent=fallback_intent,
+                    route_started_at=route_started_at,
+                    llm_eligible=True,
+                )
+                return self._record_and_return(
+                    text,
+                    combine_answer_and_question(answer, resume_question),
+                    fallback_intent,
+                )
+
+        if nlu_result.get("needs_clarification") and intent not in {
+            "busy",
+            "hold",
+            "wrong_number",
+            "do_not_call",
+            "not_interested",
+            "decision_not_ready",
+        }:
+            reply = BUSINESS_CATEGORY_CLARIFICATION_REPLY if self.current_state == "business_understanding" else CLARIFICATION_REPLY
+            return self._record_and_return(text, reply, "unclear")
+
+        if intent == "do_not_call":
+            self.fields["disposition"] = "do_not_contact"
+            self.fields["do_not_contact"] = True
+            self.fields["conversation_completed"] = True
+            self.fields["awaiting_continue_after_interruption"] = False
+            self.current_state = "completed"
+            return self._record_and_return(text, question_for("completed", self.fields, self.history), intent)
+
+        if intent == "wrong_number":
+            self.fields["disposition"] = "wrong_number"
+            self.fields["do_not_contact"] = True
+            self.fields["conversation_completed"] = True
+            self.fields["awaiting_continue_after_interruption"] = False
+            self.current_state = "completed"
+            return self._record_and_return(text, question_for("completed", self.fields, self.history), intent)
+
+        if intent == "not_interested":
+            self.fields["disposition"] = "not_interested"
+            self.fields["conversation_completed"] = True
+            self.fields["awaiting_continue_after_interruption"] = False
+            self.current_state = "completed"
+            return self._record_and_return(text, question_for("completed", self.fields, self.history), intent)
+
+        if intent == "busy":
+            self.fields["busy_callback_requested"] = True
+            callback_time = nlu_fields.get("callback_time") or detect_callback_time(text, self.current_state)
+            if callback_time:
+                self.fields["callback_time"] = callback_time
+                self.fields["conversation_completed"] = True
+                self.fields["awaiting_continue_after_interruption"] = False
+                self.current_state = "completed"
+                if self.fields.get("lead_language") == "english":
+                    return self._record_and_return(text, "Sure, callback time noted. Our team will connect with you. Thank you.", intent)
+                return self._record_and_return(text, "Bilkul, usi time par hamari team aapko call karegi. Aapka time dene ke liye shukriya.", intent)
+            self.fields["pending_state_before_brain"] = self.current_state
+            question = ENGLISH_BUSY_CALLBACK_QUESTION if self.fields.get("lead_language") == "english" else BUSY_CALLBACK_QUESTION
+            return self._record_and_return(text, question, intent)
+
+        if intent == "hold":
+            reply = ENGLISH_HOLD_REPLY if self.fields.get("lead_language") == "english" else HOLD_REPLY
+            return self._record_and_return(text, reply, intent)
+
+        if intent == "decision_not_ready":
+            self.fields["awaiting_continue_after_interruption"] = False
+            return self._record_and_return(text, DECISION_NOT_READY_REPLY, intent)
+
+        if self.fields.get("awaiting_continue_after_interruption") and intent == "continue":
+            resume_state = self.fields.get("pending_state_before_brain") or self.current_state
+            self.fields["awaiting_continue_after_interruption"] = False
+            self.fields["awaiting_resume_after_brain"] = False
+            self.fields["pending_state_before_brain"] = ""
+            self.fields["last_brain_intent"] = ""
+            if resume_state in {"opening_permission", "confirm_enquiry"}:
+                self.current_state = earliest_missing_state(self.fields)
+                next_question = question_for(self.current_state, self.fields, self.history)
+                return self._record_and_return(text, next_question, "continue")
+            self.current_state = resume_state
+            next_question = resume_question_after_faq(
+                self.current_state, self.fields, self.history
+            )
+            return self._record_and_return(text, next_question, "continue")
+
+        if intent == "continue" and self.current_state in {"opening_permission", "confirm_enquiry"}:
+            self.fields["lead_language"] = response_language(
+                text,
+                str(self.fields.get("lead_language") or "hinglish"),
+            )
+            next_state = earliest_missing_state(self.fields)
+            self.current_state = next_state
+            next_question = question_for(next_state, self.fields, self.history)
+            return self._record_and_return(text, next_question, intent)
+
+        if intent == "continue" and not has_fields:
+            next_question = continuation_question_for(self.current_state, self.fields)
+            return self._record_and_return(text, next_question, intent)
+
+        if pure_question:
+            language = question_language
+            if intent in BUSINESS_FAQ_INTENTS:
+                answer_intent = intent
+                answer = fixed_or_brain_answer(
+                    answer_intent=answer_intent,
+                    intent=intent,
+                    text=text,
+                    brain=self.brain,
+                    language=language,
+                )
+            elif legacy_faq_intent and legacy_faq_intent not in {
+                "who_are_you",
+                "where_from",
+                "why_call",
+                "lead_source",
+                "services",
+                "pricing",
+            }:
+                answer_intent = legacy_faq_intent
+                answer = fixed_or_brain_answer(
+                    answer_intent=answer_intent,
+                    intent=intent,
+                    text=text,
+                    brain=self.brain,
+                    language=language,
+                )
+            elif (
+                legacy_off_flow_intent == "related_unknown"
+                and not legacy_faq_intent
+                and intent == "services"
+            ):
+                answer_intent = legacy_off_flow_intent
+                answer = fixed_or_brain_answer(
+                    answer_intent=answer_intent,
+                    intent=intent,
+                    text=text,
+                    brain=self.brain,
+                    language=language,
+                    as_off_flow=True,
+                )
+            elif (
+                legacy_off_flow_intent
+                and intent != "pricing"
+                and legacy_faq_intent not in {"services", "pricing"}
+                and intent not in {"who_are_you", "where_from", "why_call", "lead_source"}
+            ):
+                answer_intent = legacy_off_flow_intent
+                answer = fixed_or_brain_answer(
+                    answer_intent=answer_intent,
+                    intent=intent,
+                    text=text,
+                    brain=self.brain,
+                    language=language,
+                    as_off_flow=True,
+                )
+            else:
+                answer_intent = intent
+                answer = fixed_or_brain_answer(
+                    answer_intent=answer_intent,
+                    intent=intent,
+                    text=text,
+                    brain=self.brain,
+                    language=language,
+                )
+            if answer_intent == "human_callback":
+                self._set_answer_metadata(
+                    answer=answer,
+                    answer_source=nlu_answer_source,
+                    resume_question="",
+                    faq_intent=answer_intent,
+                    route_started_at=route_started_at,
+                    llm_eligible=False,
+                )
+                return self._record_and_return(text, answer, answer_intent)
+
+            if answer_intent == "pricing" and state_before == "scheduling":
+                reply = (
+                    ENGLISH_PRICING_SCHEDULING_REPLY
+                    if language == "english"
+                    else PRICING_SCHEDULING_REPLY
+                )
+                self._set_answer_metadata(
+                    answer=answer,
+                    answer_source=nlu_answer_source,
+                    resume_question=question_for(self.current_state, self.fields, self.history),
+                    faq_intent=answer_intent,
+                    route_started_at=route_started_at,
+                    llm_eligible=False,
+                )
+                return self._record_and_return(text, reply, answer_intent)
+
+            self.fields["lead_language"] = language
+            resume_fields = deepcopy(self.fields)
+            resume_fields["lead_language"] = language
+            resume_question = resume_question_after_faq(
+                self.current_state,
+                resume_fields,
+                self.history,
+            )
+            # Answer the caller's question briefly and return to the pending
+            # preset question in the SAME turn, the way basic caller questions
+            # already do, so the bot never stalls waiting for an extra turn.
+            # Opening permission keeps its two-turn flow (its resume line is the
+            # permission ask, not a qualification question).
+            if self.current_state in {"opening_permission", "confirm_enquiry"}:
+                self.fields["awaiting_continue_after_interruption"] = True
+                self.fields["pending_state_before_brain"] = self.current_state
+                spoken = answer
+            else:
+                self.fields["awaiting_continue_after_interruption"] = False
+                self.fields["pending_state_before_brain"] = ""
+                spoken = answer
+                if resume_question and resume_question not in answer:
+                    # Drop a leading acknowledgement from the re-asked question so
+                    # we don't double up (e.g. "...help karte hain. Samajh gaya.
+                    # Aapko...") when the answer already serves as the response.
+                    trimmed = resume_question
+                    for _ack in (
+                        "Thik hai, samajh gaya.",
+                        "Samajh gaya.",
+                        "Thik hai.",
+                        "Accha.",
+                        "Samjha.",
+                    ):
+                        if trimmed.startswith(_ack):
+                            trimmed = trimmed[len(_ack):].strip()
+                            break
+                    spoken = f"{answer} {trimmed}".strip()
+            self.fields["awaiting_resume_after_brain"] = False
+            self.fields["last_brain_intent"] = answer_intent
+            self._set_answer_metadata(
+                answer=answer,
+                answer_source=nlu_answer_source,
+                resume_question=resume_question,
+                faq_intent=answer_intent,
+                route_started_at=route_started_at,
+                llm_eligible=False,
+            )
+            return self._record_and_return(text, spoken, answer_intent)
+
+        if has_fields and nlu_result.get("should_advance"):
+            self.fields["lead_language"] = response_language(
+                text,
+                str(self.fields.get("lead_language") or "hinglish"),
+            )
+            self.fields = merge_fields(self.fields, nlu_fields)
+            if state_before == "volume_urgency":
+                self.fields["pending_volume_urgency_partial"] = ""
+                self.fields["pending_volume_urgency_prompted"] = False
+            self.fields["awaiting_continue_after_interruption"] = False
+            self.fields["awaiting_resume_after_brain"] = False
+            self.fields["pending_state_before_brain"] = ""
+            self.fields["last_brain_intent"] = ""
+            if (
+                state_before == "scheduling"
+                and closeout_gate_complete(self.fields)
+            ):
+                self.fields["conversation_completed"] = True
+                next_state = "completed"
+            else:
+                next_state = earliest_missing_state(self.fields)
+                if (
+                    flow_index(next_state) >= 0
+                    and flow_index(state_before) >= 0
+                    and flow_index(next_state) < flow_index(state_before)
+                    and state_before != "scheduling"
+                    and current_state_capture_satisfied(state_before, self.fields)
+                ):
+                    next_state = next_logical_state_after_capture(state_before, self.fields)
+            if next_state == "completed":
+                self.fields["conversation_completed"] = True
+            self.current_state = next_state
+            next_question = question_for(next_state, self.fields, self.history)
+            if next_state != state_before and not (
+                self.fields.get("early_callback_time")
+                and not qualification_gate_complete(self.fields)
+            ):
+                prefix = get_bridge_prefix(state_before, next_state, self.fields, text)
+                next_question = combine_prefix_and_question(prefix, next_question)
+
+            compound_question_intent = detect_question_only_intent(text)
+            if (
+                not compound_question_intent
+                and is_real_question_or_interruption(text, state_before)
+            ):
+                compound_question_intent = (
+                    legacy_faq_intent or legacy_off_flow_intent
+                )
+            if intent in QUESTION_ONLY_INTENTS or compound_question_intent:
+                language = str(self.fields.get("lead_language") or "hinglish")
+                if compound_question_intent:
+                    answer_intent = compound_question_intent
+                    answer = fixed_or_brain_answer(
+                        answer_intent=answer_intent,
+                        intent=intent,
+                        text=text,
+                        brain=self.brain,
+                        language=language,
+                    )
+                elif intent in BUSINESS_FAQ_INTENTS:
+                    answer_intent = intent
+                    answer = fixed_or_brain_answer(
+                        answer_intent=answer_intent,
+                        intent=intent,
+                        text=text,
+                        brain=self.brain,
+                        language=language,
+                    )
+                elif legacy_faq_intent and legacy_faq_intent not in {
+                    "who_are_you",
+                    "where_from",
+                    "why_call",
+                    "lead_source",
+                    "services",
+                    "pricing",
+                }:
+                    answer_intent = legacy_faq_intent
+                    answer = fixed_or_brain_answer(
+                        answer_intent=answer_intent,
+                        intent=intent,
+                        text=text,
+                        brain=self.brain,
+                        language=language,
+                    )
+                elif (
+                    legacy_off_flow_intent
+                    and legacy_off_flow_intent not in {"related_unknown"}
+                    and intent != "pricing"
+                    and legacy_faq_intent not in {"services", "pricing"}
+                    and intent not in {"who_are_you", "where_from", "why_call", "lead_source"}
+                ):
+                    answer_intent = legacy_off_flow_intent
+                    answer = fixed_or_brain_answer(
+                        answer_intent=answer_intent,
+                        intent=intent,
+                        text=text,
+                        brain=self.brain,
+                        language=language,
+                        as_off_flow=True,
+                    )
+                else:
+                    answer_intent = intent
+                    answer = fixed_or_brain_answer(
+                        answer_intent=answer_intent,
+                        intent=intent,
+                        text=text,
+                        brain=self.brain,
+                        language=language,
+                    )
+                spoken_reply = combine_answer_and_question(answer, next_question)
+                self._set_answer_metadata(
+                    answer=answer,
+                    answer_source="local_guard",
+                    resume_question=next_question,
+                    faq_intent=answer_intent,
+                    route_started_at=route_started_at,
+                    llm_eligible=False,
+                )
+                return self._record_and_return(text, spoken_reply, answer_intent)
+
+            return self._record_and_return(text, next_question, intent)
+
+        if intent == "unclear":
+            reply = BUSINESS_CATEGORY_CLARIFICATION_REPLY if self.current_state == "business_understanding" else CLARIFICATION_REPLY
+            return self._record_and_return(text, reply, intent)
+
+        reply = BUSINESS_CATEGORY_CLARIFICATION_REPLY if self.current_state == "business_understanding" else CLARIFICATION_REPLY
+        return self._record_and_return(text, reply, "safe_fallback")
+
+    def advance(self, user_text: str) -> Dict[str, Any]:
+        return self._advance_with_nlu(user_text)
+
+    def trace_advance(self, user_text: str) -> Dict[str, Any]:
+        """Return local routing evidence for tests and dry-runs without secrets."""
+        state_before = self.current_state
+        fields_before = deepcopy(self.fields)
+        response = self.advance(user_text)
+        return {
+            "input_utterance": sanitize_user_text(user_text),
+            "current_state_before": state_before,
+            "detected_route": response.get("nlu_intent", ""),
+            "intent": response.get("nlu_intent", ""),
+            "captured_fields_before": fields_before,
+            "captured_fields_after": deepcopy(response.get("captured_fields") or {}),
+            "current_state_after": response.get("current_state", ""),
+            "final_spoken_reply": response.get("spoken_reply", ""),
+        }
+        self._reset_answer_metadata()
+        route_started_at = time.perf_counter()
+        text = sanitize_user_text(user_text)
+        prev_state = self.current_state
+
+        if self.current_state == "confirm_enquiry":
+            self.current_state = "opening_permission"
+            prev_state = self.current_state
+        if self.current_state in {"callback_time", "callback_or_demo"}:
+            self.current_state = "scheduling"
+        if self.current_state == "call_summary":
+            self.current_state = "completed"
+
+        # End of call check
+        if self.current_state == "completed":
+            self.fields["conversation_completed"] = True
+            self.exact_next_question = question_for("completed", self.fields, self.history)
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {
+                        "speaker": "bot",
+                        "text": self.exact_next_question,
+                        "state": self.current_state,
+                    },
+                ]
+            )
+            return self._build_response()
+
+        # Language switch preference switch (without advancing)
+        language_request = requested_language(text)
+        if language_request and self.current_state == "opening_permission":
+            self.fields["lead_language"] = language_request
+            next_state = earliest_missing_state(self.fields)
+            next_question = question_for(next_state, self.fields, self.history)
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {"speaker": "bot", "text": next_question, "state": next_state},
+                ]
+            )
+            self.current_state = next_state
+            self.exact_next_question = next_question
+            return self._build_response()
+
+        if language_request:
+            self.fields["lead_language"] = language_request
+            next_question = question_for(self.current_state, self.fields, self.history)
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {"speaker": "bot", "text": next_question, "state": self.current_state},
+                ]
+            )
+            self.exact_next_question = next_question
+            return self._build_response()
+
+        # Repeat request handling
+        if is_repeat_intent(text) and self.current_state != "opening_permission":
+            next_question = repeat_question_for(self.current_state, self.fields, self.history)
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {"speaker": "bot", "text": next_question, "state": self.current_state, "intent": "repeat"},
+                ]
+            )
+            self.exact_next_question = next_question
+            return self._build_response()
+
+        is_confused = is_confusion_only(text, self.current_state)
+        faq_intent = detect_faq_intent(text) if not is_confused else ""
+        if faq_intent == "demo_question" and self.current_state in {"scheduling", "callback_time", "callback_or_demo"}:
+            faq_intent = ""
+        off_flow_intent = detect_off_flow_question_intent(text, self.current_state) if not is_confused else ""
+
+        # Set default/detected language only for non-FAQ, non-off-flow inputs
+        # (FAQ questions from user should not change the bot's response language)
+        if not faq_intent and not off_flow_intent:
+            self.fields["lead_language"] = response_language(
+                text,
+                str(self.fields.get("lead_language") or "hinglish"),
+            )
+
+        # --- PRIORITY 1: Hard Stop / Wrong Number / Do Not Call / Not Interested ---
+        is_dnc = is_do_not_contact(text)
+        is_wrong = is_wrong_number(text)
+        is_not_int = is_not_interested(text)
+
+        if is_dnc or off_flow_intent == "angry_lead":
+            self.fields["disposition"] = "do_not_contact"
+            self.fields["do_not_contact"] = True
+            self.fields["conversation_completed"] = True
+            self.current_state = "completed"
+            self.fields["awaiting_resume_after_brain"] = False
+            self.fields["pending_state_before_brain"] = ""
+            self.fields["last_brain_intent"] = ""
+
+            next_question = question_for("completed", self.fields, self.history)
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {
+                        "speaker": "bot",
+                        "text": next_question,
+                        "state": "completed",
+                        "intent": "angry_lead" if off_flow_intent == "angry_lead" else "dnc",
+                    },
+                ]
+            )
+            self.exact_next_question = next_question
+            return self._build_response()
+
+        if is_wrong or off_flow_intent == "wrong_number":
+            self.fields["disposition"] = "wrong_number"
+            self.fields["do_not_contact"] = True
+            self.fields["conversation_completed"] = True
+            self.current_state = "completed"
+            self.fields["awaiting_resume_after_brain"] = False
+            self.fields["pending_state_before_brain"] = ""
+            self.fields["last_brain_intent"] = ""
+
+            next_question = question_for("completed", self.fields, self.history)
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {
+                        "speaker": "bot",
+                        "text": next_question,
+                        "state": "completed",
+                        "intent": "wrong_number",
+                    },
+                ]
+            )
+            self.exact_next_question = next_question
+            return self._build_response()
+
+        if is_not_int:
+            if not self.fields.get("soft_save_attempted") and self.current_state not in {"completed", "call_summary"}:
+                self.fields["soft_save_attempted"] = True
+                language = str(self.fields.get("lead_language") or "hinglish")
+                if language == "english":
+                    answer = "I understand. Bas website aur basic campaign details WhatsApp par share kar sakte hain, free comparison ke liye. Kya basic requirement confirm kar sakte hain?"
+                else:
+                    answer = "Samjha. Bas aakhri cheez, hamari team details aur work portfolio WhatsApp par share kar degi, free comparison ke liye. Kya basic requirement confirm kar sakte hain?"
+
+                self.fields["awaiting_resume_after_brain"] = True
+                self.fields["pending_state_before_brain"] = self.current_state
+                self.fields["last_brain_intent"] = "not_interested_soft_save"
+
+                self.history.extend(
+                    [
+                        {"speaker": "user", "text": text},
+                        {
+                            "speaker": "bot",
+                            "text": answer,
+                            "state": self.current_state,
+                            "intent": "not_interested_soft_save",
+                        },
+                    ]
+                )
+                self.exact_next_question = answer
+                return self._build_response()
+            else:
+                self.fields["disposition"] = "not_interested"
+                self.fields["conversation_completed"] = True
+                self.current_state = "completed"
+                self.fields["awaiting_resume_after_brain"] = False
+                self.fields["pending_state_before_brain"] = ""
+                self.fields["last_brain_intent"] = ""
+
+                next_question = question_for("completed", self.fields, self.history)
+                self.history.extend(
+                    [
+                        {"speaker": "user", "text": text},
+                        {
+                            "speaker": "bot",
+                            "text": next_question,
+                            "state": "completed",
+                            "intent": "not_interested",
+                        },
+                    ]
+                )
+                self.exact_next_question = next_question
+                return self._build_response()
+
+        # --- PRIORITY 2: Busy / Call Later ---
+        if is_busy_lead(text):
+            busy_extracted = extract_fields(text, self.current_state)
+            self.fields = merge_fields(self.fields, busy_extracted)
+            self.fields["busy_callback_requested"] = True
+            callback_time = (
+                self.fields.get("callback_time")
+                or self.fields.get("early_callback_time")
+                or busy_extracted.get("callback_time")
+                or busy_extracted.get("early_callback_time")
+            )
+            if callback_time:
+                self.fields["callback_time"] = callback_time
+                self.fields["conversation_completed"] = True
+                self.current_state = "completed"
+                next_question = "Sure, callback time note kar liya. Hamari team aapse connect karegi. Thank you."
+            else:
+                self.current_state = "scheduling"
+                next_question = BUSY_CALLBACK_QUESTION
+
+            self.fields["awaiting_resume_after_brain"] = False
+            self.fields["pending_state_before_brain"] = ""
+            self.fields["last_brain_intent"] = ""
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {
+                        "speaker": "bot",
+                        "text": next_question,
+                        "state": self.current_state,
+                        "intent": "busy_callback",
+                    },
+                ]
+            )
+            self.exact_next_question = next_question
+            return self._build_response()
+
+        # --- PRIORITY 3: Hold / Pause ---
+        if is_hold_intent(text):
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {
+                        "speaker": "bot",
+                        "text": HOLD_REPLY,
+                        "state": self.current_state,
+                        "intent": "hold",
+                    },
+                ]
+            )
+            self.exact_next_question = HOLD_REPLY
+            return self._build_response()
+
+        # --- PRIORITY 4: Unclear Speech ---
+        if is_unclear_speech(text, self.current_state):
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {
+                        "speaker": "bot",
+                        "text": UNCLEAR_REPLY,
+                        "state": self.current_state,
+                        "intent": "unclear",
+                    },
+                ]
+            )
+            self.exact_next_question = UNCLEAR_REPLY
+            return self._build_response()
+
+        # --- PRIORITY 2: Resume Intent after Brain Answer ---
+        if self.fields.get("awaiting_resume_after_brain") and is_resume_intent(text):
+            self.fields["awaiting_resume_after_brain"] = False
+            self.fields["pending_state_before_brain"] = ""
+            self.fields["last_brain_intent"] = ""
+
+            if self.current_state in {"confirm_enquiry", "opening_permission"}:
+                prev_state = self.current_state
+                next_state = earliest_missing_state(self.fields)
+                next_question = question_for(next_state, self.fields, self.history)
+                prefix = get_bridge_prefix(prev_state, next_state, self.fields, text)
+                next_question = combine_prefix_and_question(prefix, next_question)
+                self.history.extend(
+                    [
+                        {"speaker": "user", "text": text},
+                        {"speaker": "bot", "text": next_question, "state": next_state, "intent": "resume"},
+                    ]
+                )
+                self.current_state = next_state
+                self.exact_next_question = next_question
+                return self._build_response()
+
+            next_question = question_for(self.current_state, self.fields, self.history)
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {
+                        "speaker": "bot",
+                        "text": next_question,
+                        "state": self.current_state,
+                        "intent": "resume",
+                    },
+                ]
+            )
+            self.exact_next_question = next_question
+            return self._build_response()
+
+        # --- PRIORITY 3: Qualification Answer Capture ---
+        extracted = extract_fields(text, self.current_state)
+        extracted["lead_language"] = self.fields["lead_language"]
+        has_new_capture = has_qualification_capture(extracted, self.fields)
+
+        if has_new_capture and not faq_intent and not off_flow_intent:
+            self.fields = merge_fields(self.fields, extracted)
+
+            # Clarification logic for business_understanding
+            if self.current_state == "business_understanding" and not self.fields.get("busy_callback_requested"):
+                if not self.fields.get("business_category") or not self.fields.get("city_or_area"):
+                    attempts = self.fields.get("clarification_attempts", {}).get("business_understanding", 0)
+                    if attempts == 0:
+                        if "clarification_attempts" not in self.fields:
+                            self.fields["clarification_attempts"] = {}
+                        self.fields["clarification_attempts"]["business_understanding"] = 1
+                        
+                        next_question = question_for("business_understanding", self.fields, self.history)
+                        self.history.extend(
+                            [
+                                {"speaker": "user", "text": text},
+                                {
+                                    "speaker": "bot",
+                                    "text": next_question,
+                                    "state": "business_understanding",
+                                    "intent": "clarification",
+                                },
+                            ]
+                        )
+                        self.exact_next_question = next_question
+                        return self._build_response()
+                    else:
+                        if not self.fields.get("business_category"):
+                            self.fields["business_category"] = "unknown"
+                            self.fields["business"] = "unknown"
+                        if not self.fields.get("city_or_area"):
+                            self.fields["city_or_area"] = "unknown"
+                            self.fields["city"] = "unknown"
+
+            if (
+                self.fields.get("early_callback_time")
+                and qualification_gate_complete(self.fields)
+                and not self.fields.get("callback_time")
+            ):
+                self.fields["callback_time"] = self.fields["early_callback_time"]
+
+            next_state = earliest_missing_state(self.fields)
+            if next_state == "completed":
+                self.fields["conversation_completed"] = True
+
+            next_question = question_for(next_state, self.fields, self.history)
+            if next_state != prev_state and not (
+                self.fields.get("early_callback_time")
+                and not qualification_gate_complete(self.fields)
+            ):
+                prefix = get_bridge_prefix(prev_state, next_state, self.fields, text)
+                next_question = combine_prefix_and_question(prefix, next_question)
+
+            # Clear brain wait state since we are resuming/advancing normally
+            self.fields["awaiting_resume_after_brain"] = False
+            self.fields["pending_state_before_brain"] = ""
+            self.fields["last_brain_intent"] = ""
+
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {"speaker": "bot", "text": next_question, "state": next_state},
+                ]
+            )
+            self.current_state = next_state
+            self.exact_next_question = next_question
+            return self._build_response()
+
+
+
+        # --- PRIORITY 4/5/6: FAQ / Objection / Fallback ---
+        if faq_intent or off_flow_intent:
+            # We first capture any fields in compound user text
+            if has_new_capture:
+                self.fields = merge_fields(self.fields, extracted)
+                if (
+                    self.fields.get("early_callback_time")
+                    and qualification_gate_complete(self.fields)
+                    and not self.fields.get("callback_time")
+                ):
+                    self.fields["callback_time"] = self.fields["early_callback_time"]
+
+                next_state = earliest_missing_state(self.fields)
+                if next_state == "completed":
+                    self.fields["conversation_completed"] = True
+                self.current_state = next_state
+
+            next_state = earliest_missing_state(self.fields)
+            if next_state == "completed":
+                self.fields["conversation_completed"] = True
+            self.current_state = next_state
+
+            answer = bot1_brain_reply(
+                faq_intent=faq_intent,
+                off_flow_intent=off_flow_intent,
+                text=text,
+                brain=self.brain,
+            )
+            resume_question = ""
+            if not self.fields.get("conversation_completed"):
+                resume_question = question_for(next_state, self.fields, self.history)
+            spoken_reply = combine_answer_and_question(answer, resume_question)
+
+            self.fields["awaiting_resume_after_brain"] = False
+            self.fields["pending_state_before_brain"] = ""
+            self.fields["last_brain_intent"] = faq_intent or off_flow_intent
+
+            self._reset_answer_metadata()
+            self._set_answer_metadata(
+                answer=answer,
+                answer_source="local_brain",
+                resume_question=resume_question,
+                faq_intent=faq_intent or off_flow_intent,
+                route_started_at=route_started_at,
+                llm_eligible=False,
+            )
+
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {
+                        "speaker": "bot",
+                        "text": spoken_reply,
+                        "state": self.current_state,
+                        "intent": faq_intent or off_flow_intent,
+                    },
+                ]
+            )
+            self.exact_next_question = spoken_reply
+            return self._build_response()
+
+        # --- PRIORITY 7: Repeat/Resume Current Question Fallback ---
+        if self.fields.get("awaiting_resume_after_brain"):
+            self.fields["awaiting_resume_after_brain"] = False
+            self.fields["pending_state_before_brain"] = ""
+            self.fields["last_brain_intent"] = ""
+
+            next_question = repeat_question_for(self.current_state, self.fields, self.history) or question_for(self.current_state, self.fields, self.history)
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {
+                        "speaker": "bot",
+                        "text": next_question,
+                        "state": self.current_state,
+                        "intent": "resume_fallback",
+                    },
+                ]
+            )
+            self.exact_next_question = next_question
+            return self._build_response()
+
+        if is_confusion_only(text, self.current_state):
+            self.history.extend(
+                [
+                    {"speaker": "user", "text": text},
+                    {"speaker": "bot", "text": UNCLEAR_REPLY, "state": self.current_state},
+                ]
+            )
+            self.exact_next_question = UNCLEAR_REPLY
+            return self._build_response()
+
+        # Default fallback extraction capture
+        self.fields = merge_fields(self.fields, extracted)
+        
+        # Clarification logic for business_understanding in default fallback
+        if self.current_state == "business_understanding" and not self.fields.get("busy_callback_requested"):
+            if not self.fields.get("business_category") or not self.fields.get("city_or_area"):
+                attempts = self.fields.get("clarification_attempts", {}).get("business_understanding", 0)
+                if attempts == 0:
+                    if len(self.history) > 0:
+                        if "clarification_attempts" not in self.fields:
+                            self.fields["clarification_attempts"] = {}
+                        self.fields["clarification_attempts"]["business_understanding"] = 1
+                        
+                        next_question = question_for("business_understanding", self.fields, self.history)
+                        self.history.extend(
+                            [
+                                {"speaker": "user", "text": text},
+                                {
+                                    "speaker": "bot",
+                                    "text": next_question,
+                                    "state": "business_understanding",
+                                    "intent": "clarification",
+                                },
+                            ]
+                        )
+                        self.exact_next_question = next_question
+                        return self._build_response()
+                else:
+                    if not self.fields.get("business_category"):
+                        self.fields["business_category"] = "unknown"
+                        self.fields["business"] = "unknown"
+                    if not self.fields.get("city_or_area"):
+                        self.fields["city_or_area"] = "unknown"
+                        self.fields["city"] = "unknown"
+
+        if (
+            self.fields.get("early_callback_time")
+            and qualification_gate_complete(self.fields)
+            and not self.fields.get("callback_time")
+        ):
+            self.fields["callback_time"] = self.fields["early_callback_time"]
+
+        next_state = earliest_missing_state(self.fields)
+        if next_state == "completed":
+            self.fields["conversation_completed"] = True
+
+        next_question = question_for(next_state, self.fields, self.history)
+        if next_state != prev_state and not (
+            self.fields.get("early_callback_time")
+            and not qualification_gate_complete(self.fields)
+        ):
+            prefix = get_bridge_prefix(prev_state, next_state, self.fields, text)
+            next_question = combine_prefix_and_question(prefix, next_question)
+
+        self.history.extend(
+            [
+                {"speaker": "user", "text": text},
+                {"speaker": "bot", "text": next_question, "state": next_state},
+            ]
+        )
+        self.current_state = next_state
+        self.exact_next_question = next_question
+        return self._build_response()

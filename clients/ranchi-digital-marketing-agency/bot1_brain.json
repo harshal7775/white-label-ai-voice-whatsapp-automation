@@ -1,0 +1,131 @@
+{
+  "start_state": "confirm_enquiry",
+  "intro_permission_message": "Hello, {brand_name} team se bol raha hoon. Aapki marketing enquiry ke baare mein call kiya tha. Abhi baat ho sakti hai?",
+  "brand_name": "Your Local Online",
+  "company_intro": "We are from {brand_name}. We help businesses with leads, ads, automation and follow-up systems.",
+  "call_purpose": "Aapki marketing enquiry ke follow-up ke liye call kiya hai. Main bas aapki requirement samajh raha hoon.",
+  "location_or_identity_answer": "Main {brand_name} team se bol raha hoon. Ye marketing enquiry ke follow-up ke liye call hai.",
+  "who_are_you_answer": "Main {brand_name} team se bol raha hoon. Hum businesses ko leads, ads, follow-up aur automation setup mein help karte hain.",
+  "lead_source_answer": "Aapka contact marketing enquiry ke through mila tha. Main sirf requirement confirm kar raha hoon.",
+  "services_summary": "Hum businesses ko ads, lead generation, website, CRM follow-up, WhatsApp automation aur AI calling setup mein help karte hain.",
+  "pricing_policy": "Pricing services aur requirement ke scope par depend karti hai. Exact pricing team short consultation mein guide kar degi.",
+  "guarantee_policy": "Guaranteed numbers promise karna sahi nahi hoga, kyunki result budget, offer, market aur follow-up setup par depend karta hai. Team realistic plan consultation mein guide kar degi.",
+  "callback_policy": "Team aapko callback par properly guide kar degi.",
+  "whatsapp_policy": "Bilkul, call ke baad hamari team aapko WhatsApp par saari details bhej degi.",
+  "unknown_business_fallback": "Ye exact setup aapke business aur current process ke according depend karega. Team callback par properly guide kar degi.",
+  "unrelated_redirect": "Main aapki marketing requirement ke baare mein baat kar raha hoon. Koi aur question ho toh batao.",
+  "greeting_policy": "Hello, haan ji. Hum {brand_name} team se baat kar rahe hain.",
+  "lead_source_policy": "Aapka contact marketing enquiry ke through mila tha. Main sirf requirement confirm kar raha hoon.",
+  "competitor_policy": "Hum custom targeting, automation aur proper CRM setup par focus karte hain taaki lead waste na ho. Team consultation mein work showcase kar degi.",
+  "existing_agency_policy": "Bilkul. Agar current agency ke saath leads ya follow-up me gap ho, hamari team second opinion de sakti hai.",
+  "talk_to_manager_policy": "Main team ko inform kar deta hoon, custom requirement ke liye senior manager hi connect karenge callback par.",
+  "wrong_number_policy": "Sorry, galat number connect hua lagta hai. Main isko note kar deta hoon.",
+  "already_using_policy": "Achha. Agar current setup me leads ya conversion ka gap ho, hamari team second opinion de sakti hai.",
+  "budget_issue_policy": "Bilkul samajh sakta hu. Budget ke hisaab se plan flexible rehta hai, team aapko suitable option bata degi.",
+  "trust_scam_policy": "Samajh sakta hoon. Ye sirf marketing enquiry follow-up call hai. Koi payment ya sensitive detail phone par nahi maangi ja rahi.",
+  "not_interested_policy": "Samjha. Main aapko force nahi karunga. Agar future mein marketing ya leads ke liye help chahiye ho, team available rahegi.",
+  "busy_policy": "Sure, koi issue nahi. Aapke liye kaunsa time better rahega?",
+  "angry_lead_policy": "I am sorry for the inconvenience. Main team ko bolkar aapka number remove karwa deta hoon.",
+  "process_question": "Pehle requirement samajhte hain, phir team aapke business ke hisaab se ads, follow-up ya automation ka plan suggest karti hai.",
+  "demo_question": "Haan, quick demo ya consultation schedule ho sakta hai. Team call par exact setup explain kar degi.",
+  "timeline_setup_question": "Timeline requirement aur setup ke scope par depend karti hai. Basic setup consultation ke baad plan hota hai.",
+  "human_callback_faq": "Sure, main note kar raha hoon. Team aapko callback par properly guide karegi.",
+  "data_privacy": "Aapka contact enquiry ke through mila hai. Hum sirf requirement follow-up ke liye call kar rahe hain, koi data share nahi hoga.",
+  "agency_experience": "Team different local businesses ke liye leads, ads, website aur follow-up systems par kaam karti hai. Exact fit consultation mein guide hoga.",
+  "local_market": "Haan, city aur market ke according plan ban sakta hai. Team aapke location ke hisaab se guide karegi.",
+  "do_not_call_policy": "Understood. Main do-not-contact note kar raha hoon.",
+  "service_categories": {
+    "paid_ads": {
+      "answer": "Paid ads sahi audience tak pahunch kar relevant enquiries generate karne mein help karte hain.",
+      "aliases": ["ads", "paid ads", "advertising"]
+    },
+    "google_ads": {
+      "answer": "Google Ads local search aur Google Search par customers ko connect karne mein help karte hain.",
+      "aliases": ["google ads", "google ad", "google adwords"]
+    },
+    "meta_ads": {
+      "answer": "Meta ads target audience ko Facebook aur Instagram par lead forms ke through connect karne mein help karte hain.",
+      "aliases": ["meta ads", "facebook ads", "instagram ads", "fb ads", "insta ads"]
+    },
+    "lead_generation": {
+      "answer": "Lead generation relevant prospects ko attract karke unke interest ko business enquiries mein convert karne mein help karta hai.",
+      "aliases": ["lead generation", "generate leads", "more leads", "leads"]
+    },
+    "crm_followup": {
+      "answer": "CRM leads ko organize karne, status track karne aur timely follow-up maintain karne mein help karta hai.",
+      "aliases": ["crm", "follow-up", "follow up", "lead followup"]
+    },
+    "ai_calling": {
+      "answer": "AI calling leads ko contact, qualify aur follow-up kar sakti hai, aur team ko update rakhti hai.",
+      "aliases": ["ai calling", "voice bot", "calling bot", "ai call"]
+    },
+    "whatsapp_automation": {
+      "answer": "WhatsApp automation details sharing, demo confirmation, reminders aur missed-call follow-up mein help karta hai.",
+      "aliases": ["whatsapp automation", "whatsapp", "whatsapp follow-up"]
+    },
+    "website_landing_page": {
+      "answer": "Website ya landing page customer ko business clearly samjhata hai aur enquiry capture karne mein help karta hai.",
+      "aliases": ["website", "landing page", "web page"]
+    },
+    "website_chatbot": {
+      "answer": "Website chatbot common questions answer karke visitor details capture karne mein help karta hai.",
+      "aliases": ["website chatbot", "chatbot", "site chatbot"]
+    },
+    "social_media_content": {
+      "answer": "Social media, branding aur content online visibility, engagement aur customer trust improve karne mein help karte hain.",
+      "aliases": ["social media", "branding", "content", "instagram"]
+    },
+    "online_reputation": {
+      "answer": "Reviews aur online reputation customer trust build karne aur business ki online image improve karne mein help karte hain.",
+      "aliases": ["reviews", "google reviews", "online reputation", "reputation"]
+    },
+    "seo": {
+      "answer": "SEO website ki search visibility improve karke relevant organic enquiries laane mein help karta hai.",
+      "aliases": ["seo", "search engine optimization", "seo strategy"]
+    },
+    "local_seo_gbp": {
+      "answer": "Local SEO aur Google Business Profile nearby customers ko aapka business discover karne mein help karte hain.",
+      "aliases": ["local seo", "google business profile", "gbp", "google listing"]
+    },
+    "performance_marketing": {
+      "answer": "Performance marketing mein campaigns ko measurable leads, cost and conversion data ke basis par optimize kiya jata hai.",
+      "aliases": ["performance marketing", "performance campaign"]
+    },
+    "retargeting": {
+      "answer": "Retargeting interested visitors ko dobara reach karke conversion chance improve karne mein help karta hai.",
+      "aliases": ["retargeting", "remarketing"]
+    },
+    "ad_creatives": {
+      "answer": "Ad creatives offer ko clearly present karke audience ka attention aur enquiry quality improve karne mein help karte hain.",
+      "aliases": ["ad creatives", "creative", "creatives", "ad design"]
+    },
+    "landing_page_optimization": {
+      "answer": "Landing page optimization form, copy and layout ko improve karke more enquiries capture karne mein help karta hai.",
+      "aliases": ["landing page optimization", "page optimization", "conversion page"]
+    },
+    "analytics_tracking": {
+      "answer": "Analytics aur tracking se pata chalta hai ki leads kahan se aa rahi hain aur campaigns ka performance kaisa hai.",
+      "aliases": ["analytics", "tracking", "pixel", "conversion tracking"]
+    },
+    "marketing_funnel": {
+      "answer": "Marketing funnel awareness se enquiry aur follow-up tak ka process organize karta hai.",
+      "aliases": ["marketing funnel", "funnel", "sales funnel"]
+    },
+    "lead_quality": {
+      "answer": "Lead quality improvement targeting, offer, forms and follow-up process ko better karke serious enquiries badhane mein help karta hai.",
+      "aliases": ["lead quality", "quality leads", "better leads"]
+    },
+    "conversion_improvement": {
+      "answer": "Conversion improvement mein page, message and follow-up ko tune karke enquiries ko customers mein convert karne par focus hota hai.",
+      "aliases": ["conversion improvement", "conversion", "convert leads"]
+    },
+    "branding": {
+      "answer": "Branding business ko professional, memorable aur trustworthy dikhane mein help karti hai.",
+      "aliases": ["branding", "brand", "brand awareness"]
+    },
+    "email_sms_automation": {
+      "answer": "Email/SMS automation timely reminders, updates and follow-ups bhejne mein help karti hai.",
+      "aliases": ["email automation", "sms automation", "email sms", "sms"]
+    }
+  }
+}

@@ -2,7 +2,7 @@
 
 This folder contains the Exotel call-trigger adapter interface.
 
-Current mode is mock only. It validates a Bot 1 call trigger payload and returns the response shape that the live Exotel adapter should return later. It must not make live Exotel API calls until explicitly approved.
+Default mode is mock. Live mode is guarded and must not trigger a phone call unless `EXOTEL_LIVE_CALL_APPROVED=true` is set after explicit approval.
 
 ## Run Mock Adapter
 
@@ -16,13 +16,39 @@ Windows PowerShell/Codex fallback:
 npm.cmd run mock:exotel-call
 ```
 
-## Future Environment Placeholders
+## Live Dry Run / Auth Validation
+
+Keep Exotel secrets outside the repo, for example:
+
+```text
+C:\Users\badgu\Downloads\exotel-live.env
+```
+
+Run auth validation only:
+
+```powershell
+npm.cmd run exotel:auth
+```
+
+Run live dry-run request preview for an approved test number without triggering a call:
+
+```powershell
+npm.cmd run exotel:dry-run -- --from +917038555308 --lead-id ghl-e2e-harshal-test --client-id ranchi-digital-marketing-agency
+```
+
+The dry run prints only masked phone numbers and never prints API keys/tokens.
+
+## Environment Placeholders
 
 - `EXOTEL_SID`
 - `EXOTEL_API_KEY`
 - `EXOTEL_API_TOKEN`
 - `EXOTEL_CALLER_ID`
 - `EXOTEL_SUBDOMAIN`
+- `EXOTEL_APP_ID_OR_FLOW_ID`
+- `EXOTEL_STATUS_CALLBACK_URL`
+- `EXOTEL_TIMEOUT_SECONDS`
+- `EXOTEL_TIME_LIMIT_SECONDS`
 
 Do not commit real values for these variables.
 

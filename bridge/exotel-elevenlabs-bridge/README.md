@@ -19,13 +19,17 @@ Create a local `.env` from `.env.example`.
 
 ```env
 ELEVENLABS_AGENT_ID={{elevenlabs_agent_id}}
-ELEVENLABS_API_KEY=replace_with_secure_secret
+ELEVENLABS_API_KEY=
 ELEVENLABS_REGION=india
 BRIDGE_PORT=10002
-EXOTEL_SAMPLE_RATE=8000
+EXOTEL_SAMPLE_RATE=16000
 BG_SOUND_FILE=
 BG_SOUND_VOLUME=0
 LOG_LEVEL=INFO
+BOT1_STATE_CONTROLLER_ENABLED=false
+BOT1_STATE_CONTROLLER_TOOL_NAME=bot1_next_question
+BOT1_DIRECT_VOICE_ENABLED=true
+BOT1_DIRECT_STT_SILENCE_SECONDS=0.55
 ```
 
 Never commit a real `.env`, API key, PEM file, password, token, or credential.
@@ -43,6 +47,62 @@ For a local WebSocket smoke test, use:
 ```bash
 python ws_smoke.py
 ```
+
+## Bot 1 State Controller
+
+The bridge includes an optional Bot 1 SDR state controller. The repository
+example keeps it disabled by default; the reviewed production deployment
+template enables the direct controller path explicitly:
+
+```env
+BOT1_STATE_CONTROLLER_ENABLED=false
+BOT1_STATE_CONTROLLER_TOOL_NAME=bot1_next_question
+```
+
+When enabled, the controller handles an ElevenLabs client tool call and returns the exact next SDR question. It does not change the Exotel audio path.
+
+Required ElevenLabs client tool configuration:
+
+- Tool type: client tool
+- Tool name: `bot1_next_question`
+- Parameters:
+  - `user_transcript` string, optional but recommended
+- Tool response usage:
+  - The agent must speak only `exact_next_question`.
+  - The agent must not schedule callback/demo when `scheduling_allowed=false`.
+  - The agent must not ask extra questions beyond `exact_next_question`.
+
+Expected tool result fields:
+
+```json
+{
+  "current_state": "service_interest",
+  "captured_fields": {},
+  "missing_required_field": "service_interest",
+  "exact_next_question": "Aapko mainly ads, website, follow-up, ya full marketing mein help chahiye?",
+  "scheduling_allowed": false
+}
+```
+
+Rollback:
+
+1. Set `BOT1_STATE_CONTROLLER_ENABLED=false`.
+2. Restart only the bridge container.
+3. The live call path returns to the existing prompt-only ElevenLabs behavior.
+
+Local tests:
+
+```bash
+python -m unittest discover -s tests -p "test_bot1_state_controller.py"
+```
+
+## ElevenLabs Knowledge Base And Voice QA
+
+Use `Bot1_Production_Knowledge_Base_V1.docx` as the Bot 1 ElevenLabs knowledge base. Do not paste the document into the system prompt and do not use it to replace the controller-driven flow. Required FAQ interruptions are resolved by the controller and returned inside `spoken_reply`; the agent must speak that result once and resume the same state.
+
+For the next manual QA round, prefer a professional Indian female voice with clear Hindi, English, and Hinglish pronunciation. Changing the live `voice_id` remains an explicit manual configuration step and is not performed by code or deployment.
+
+See `docs/bot1-elevenlabs-knowledge-base-setup.md` for the manual setup checklist.
 
 ## AWS Deployment Notes
 
@@ -76,7 +136,6 @@ Use `.env`, DNS, and deployment config for environment-specific values.
 - `ws_smoke.py`: WebSocket smoke test helper
 - `tools/`: sanitized read-only check scripts
 
-## Current Testing Note
+## Production Note
 
-Live Exotel testing is paused until Exotel KYC is approved and credits are available.
-
+Keep direct voice, controller, and session settings aligned with the tested production environment. Validate `/health` and run the bridge test suite before deployment. Credentials remain runtime-only.

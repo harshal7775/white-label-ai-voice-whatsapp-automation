@@ -25,3 +25,16 @@ outputs/
 tmp/
 dist/
 build/
+.codex-temp/
+.codex_tmp/
+*.patch
+*.patch.gz
+*.b64
+bridge/exotel-elevenlabs-bridge/funnel.csv
+
+# Local production configuration
+clients/*/client-config.json
+
+# Local known-contacts map for inbound name greeting (contains phone numbers / PII)
+known_contacts.local.json
+**/known_contacts.local.json

@@ -4,7 +4,9 @@
     "no_answer": "Hi {{name}}, this is {{agency_name}} regarding your {{service_name}} enquiry for {{client_name}}. We tried calling you. Reply here or call {{phone}}.",
     "qualified_lead": "Hi {{name}}, thanks for speaking with us. Our team will help you with {{service_name}} in {{city}} shortly.",
     "callback_booked": "Hi {{name}}, your callback/demo is noted for {{callback_datetime}}. Team {{agency_name}} will contact you on time.",
+    "hot_lead": "Hi {{name}}, thank you for speaking with us. A team member will contact you shortly regarding {{service_name}}.",
+    "retry_followup": "Hi {{name}}, we have noted your preferred callback time as {{callback_datetime}}. Our team will contact you accordingly.",
+    "not_interested": "Understood. We have noted that you are not interested right now. Thank you.",
     "dnc_acknowledgement": "Understood. We will not contact you again. Thank you."
   }
 }
-

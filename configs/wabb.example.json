@@ -3,11 +3,15 @@
   "mode": "mock",
   "sender": "{{wabb_sender}}",
   "api_base_url": "{{wabb_api_base_url}}",
+  "send_not_interested_message": false,
+  "send_dnc_acknowledgement": false,
   "templates": {
     "no_answer": "{{wabb_template_no_answer}}",
     "qualified_lead": "{{wabb_template_qualified_lead}}",
     "callback_booked": "{{wabb_template_callback_booked}}",
     "hot_lead": "{{wabb_template_hot_lead}}",
+    "retry_followup": "{{wabb_template_retry_followup}}",
+    "not_interested": "{{wabb_template_not_interested}}",
     "dnc_acknowledgement": "{{wabb_template_dnc_acknowledgement}}"
   },
   "webhooks": {
@@ -15,4 +19,3 @@
     "delivery_status_url": "{{wabb_delivery_status_webhook_url}}"
   }
 }
-

@@ -3,6 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 const { ROOT, readJson, findClientConfig } = require("./load-client-config");
+const { normalizePhone } = require("../server/lead-intake");
 
 const inputPath = process.argv[2] || "examples/mock-lead-created.json";
 const outputPath = process.argv[3] || "examples/bot1-call-trigger-payload.json";
@@ -45,13 +46,22 @@ function buildPayload(leadEvent, clientConfig) {
     ? 0
     : Math.max(0, Number(((callTriggeredAtDate - leadReceivedAt) / 1000).toFixed(3)));
 
+  const rawPhone = required("lead.phone", leadEvent.lead && leadEvent.lead.phone);
+  const phoneResult = normalizePhone(
+    rawPhone,
+    process.env.DEFAULT_PHONE_COUNTRY_CODE || "91"
+  );
+  const callerPhone =
+    isPlaceholder(rawPhone) ? rawPhone : required("valid lead.phone", phoneResult.normalized);
+
   return {
     event: "bot1_call_trigger",
     mode: "mock",
     lead_id: required("lead_id", leadEvent.lead_id),
     agency_id: required("agency_id", leadEvent.agency_id),
     client_id: required("client_id", leadEvent.client_id),
-    caller_phone: required("lead.phone", leadEvent.lead && leadEvent.lead.phone),
+    lead_name: (leadEvent.lead && leadEvent.lead.name) || "",
+    caller_phone: callerPhone,
     client_brand_name: required(
       "client_brand_name",
       clientConfig.client_brand_name || clientConfig.client_name

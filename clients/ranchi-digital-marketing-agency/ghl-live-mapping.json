@@ -1,0 +1,180 @@
+{
+  "provider": "ghl",
+  "location": {
+    "id": "TwuVQX4WFmw01ynlWBsE",
+    "name": "YLO",
+    "timezone": "Asia/Kolkata",
+    "company_id": "cAEaAzW7dPhqfmyXAbsc"
+  },
+  "pipeline": {
+    "name": "Marketing Pipeline",
+    "id": "bqJtjuYbWi12D2zUo8mH",
+    "live_stages": {
+      "Bot 1 contacted": "fbb072a1-3ff5-4a25-97aa-ad57ceee538c",
+      "Interested": "79123c67-3a46-417c-a8f9-6d4fe3b60304",
+      "Demo/consultation booked": "56ed6675-747e-45c3-9d1e-55b4cddfd8be",
+      "Follow-up requested": "b4e9a1e2-e347-4cf0-970e-b2931ff3b4d8",
+      "No answer / retry": "2a66d20e-b483-4f83-977f-ddb05443ca73",
+      "Not interested": "fd42e769-a8fe-43db-b355-17a1623cbe71",
+      "Wrong number / invalid lead": "fd02caa6-a6b0-4d95-8216-314b0d2a6c80",
+      "Do not contact": "c5255c94-04a2-4a92-9cc3-eba351ed3ac9"
+    },
+    "bot1_stage_mapping": {
+      "New lead": "fbb072a1-3ff5-4a25-97aa-ad57ceee538c",
+      "Bot 1 contacted": "fbb072a1-3ff5-4a25-97aa-ad57ceee538c",
+      "Interested": "79123c67-3a46-417c-a8f9-6d4fe3b60304",
+      "Demo/consultation booked": "56ed6675-747e-45c3-9d1e-55b4cddfd8be",
+      "Follow-up requested": "b4e9a1e2-e347-4cf0-970e-b2931ff3b4d8",
+      "No answer / retry": "2a66d20e-b483-4f83-977f-ddb05443ca73",
+      "Not interested": "fd42e769-a8fe-43db-b355-17a1623cbe71",
+      "Wrong number / invalid lead": "fd02caa6-a6b0-4d95-8216-314b0d2a6c80",
+      "Do not contact": "c5255c94-04a2-4a92-9cc3-eba351ed3ac9"
+    },
+    "bot1_stage_mapping_needs_name_cleanup": [],
+    "stage_creation_status": "created_manually_in_ghl"
+  },
+  "custom_fields": {
+    "ad_set_or_form_source": {
+      "id": "vhWGtKMG6U8YSQQdE9W7",
+      "fieldKey": "contact.ad_set_or_form_source",
+      "dataType": "TEXT"
+    },
+    "assigned_salesperson_owner": {
+      "id": "4LGfX9T5TNigfc6ielxc",
+      "fieldKey": "contact.assigned_salesperson_owner",
+      "dataType": "TEXT"
+    },
+    "booked_meeting_datetime": {
+      "id": "3j6QgHThWKe96wMU08Mf",
+      "fieldKey": "contact.booked_meeting_datetime",
+      "dataType": "TEXT"
+    },
+    "bot1_call_disposition": {
+      "id": "5wy7uK6Pxzhl6am4Kur1",
+      "fieldKey": "contact.bot1_call_disposition",
+      "dataType": "TEXT"
+    },
+    "bot1_summary": {
+      "id": "ZSRziT7BA2C5Rkv5X9Z3",
+      "fieldKey": "contact.bot1_summary",
+      "dataType": "LARGE_TEXT"
+    },
+    "business_type_industry": {
+      "id": "EsO3MIAgXAAh12PZlrRZ",
+      "fieldKey": "contact.business_type_industry",
+      "dataType": "TEXT"
+    },
+    "call_trigger_delay_seconds": {
+      "id": "HX7q4tHmW5Q067xEenNX",
+      "fieldKey": "contact.call_trigger_delay_seconds",
+      "dataType": "TEXT"
+    },
+    "call_triggered_at": {
+      "id": "OjQgr7JanJZwr8Uj6ak2",
+      "fieldKey": "contact.call_triggered_at",
+      "dataType": "TEXT"
+    },
+    "campaign_name": {
+      "id": "umRiaTpYc1GGQ4UBvs60",
+      "fieldKey": "contact.campaign_name",
+      "dataType": "TEXT"
+    },
+    "city_region": {
+      "id": "gCqvQmNalfhXez68u7Mi",
+      "fieldKey": "contact.city_region",
+      "dataType": "TEXT"
+    },
+    "current_ad_status_or_marketing_setup": {
+      "id": "Cm0Dz8cqv7vvhDH8PTUE",
+      "fieldKey": "contact.current_ad_status_or_marketing_setup",
+      "dataType": "TEXT"
+    },
+    "decision_maker_status": {
+      "id": "9UjOa8FIbq9m16AtonUg",
+      "fieldKey": "contact.decision_maker_status",
+      "dataType": "TEXT"
+    },
+    "do_not_contact": {
+      "id": "8bL98yOU9jiRw80S7rlT",
+      "fieldKey": "contact.do_not_contact",
+      "dataType": "TEXT"
+    },
+    "language_preference": {
+      "id": "meyIudxIp38ZhlJGp4fX",
+      "fieldKey": "contact.language_preference",
+      "dataType": "TEXT"
+    },
+    "lead_received_at": {
+      "id": "d3ZbRLeYdMkj9tOBhyq5",
+      "fieldKey": "contact.lead_received_at",
+      "dataType": "TEXT"
+    },
+    "lead_source": {
+      "id": "wZNoZR7vNvkXy7lsM614",
+      "fieldKey": "contact.lead_source",
+      "dataType": "TEXT"
+    },
+    "monthly_lead_volume": {
+      "id": "o8ankugH45FuYLuw71id",
+      "fieldKey": "contact.monthly_lead_volume",
+      "dataType": "TEXT"
+    },
+    "next_action_date": {
+      "id": "N3wzyheuY6IseKNArIsZ",
+      "fieldKey": "contact.next_action_date",
+      "dataType": "TEXT"
+    },
+    "objections_raised": {
+      "id": "pAmiR8uMYnuWX4qM9EUr",
+      "fieldKey": "contact.objections_raised",
+      "dataType": "LARGE_TEXT"
+    },
+    "pain_points": {
+      "id": "v3JZCvGfbZHaeHor6Wih",
+      "fieldKey": "contact.pain_points",
+      "dataType": "LARGE_TEXT"
+    },
+    "preferred_follow_up_channel": {
+      "id": "76ny5rqKq2Z1ElaPR4jy",
+      "fieldKey": "contact.preferred_follow_up_channel",
+      "dataType": "TEXT"
+    },
+    "service_interest": {
+      "id": "0CTvgUSvvxXG5KLxOo2U",
+      "fieldKey": "contact.service_interest",
+      "dataType": "TEXT"
+    },
+    "sla_status": {
+      "id": "QbzrS3jM5y0aYVZYHUWg",
+      "fieldKey": "contact.sla_status",
+      "dataType": "TEXT"
+    },
+    "urgency_start_timeline": {
+      "id": "FGOr1wA0fP7AluiJBOxk",
+      "fieldKey": "contact.urgency_start_timeline",
+      "dataType": "TEXT"
+    }
+  },
+  "tags": {
+    "bot1_contacted": "9XPFfeKIN9bUquqxtxo2",
+    "demo_booked": "3UkS428409vOyx9FqK5E",
+    "dnc": "HSiPVVvPRPBB2cbZJPp5",
+    "follow_up_requested": "NGkSwLHSvzLgv09ADyI5",
+    "hot_lead": "EUqFcticOVIqN9B1FvPv",
+    "human_handoff_required": "18jzGRfuGQqMLWjIWngS",
+    "interested": "tTyPyZnmJywFpbOLgpqh",
+    "marketing_lead": "yEB7Xv9V6RKAioGtlgd5",
+    "no_answer_retry": "kZ6sRGpcSVSo5jG1n33I",
+    "not_interested": "CKxg8xFEynqLQE3xOC0u",
+    "qualified_lead": "josQLTgk7kaOme1am2i2",
+    "wrong_number": "XsJDi4kjujsNZdm4zyrN"
+  },
+  "calendar": {
+    "status": "not_created",
+    "id": ""
+  },
+  "owner": {
+    "status": "not_returned_by_api",
+    "id": ""
+  }
+}
