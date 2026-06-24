@@ -7290,11 +7290,23 @@ class Bot1StateController:
             else:
                 self.fields["awaiting_continue_after_interruption"] = False
                 self.fields["pending_state_before_brain"] = ""
-                spoken = (
-                    f"{answer} {resume_question}".strip()
-                    if resume_question and resume_question not in answer
-                    else answer
-                )
+                spoken = answer
+                if resume_question and resume_question not in answer:
+                    # Drop a leading acknowledgement from the re-asked question so
+                    # we don't double up (e.g. "...help karte hain. Samajh gaya.
+                    # Aapko...") when the answer already serves as the response.
+                    trimmed = resume_question
+                    for _ack in (
+                        "Thik hai, samajh gaya.",
+                        "Samajh gaya.",
+                        "Thik hai.",
+                        "Accha.",
+                        "Samjha.",
+                    ):
+                        if trimmed.startswith(_ack):
+                            trimmed = trimmed[len(_ack):].strip()
+                            break
+                    spoken = f"{answer} {trimmed}".strip()
             self.fields["awaiting_resume_after_brain"] = False
             self.fields["last_brain_intent"] = answer_intent
             self._set_answer_metadata(
