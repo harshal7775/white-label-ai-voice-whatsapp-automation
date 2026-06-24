@@ -2920,7 +2920,7 @@ def detect_off_flow_question_intent(text: str, current_state: str = "") -> str:
     if includes_any(value, ["already doing marketing", "already running ads", "ads chal rahe", "already using", "already run", "khud karte hain", "hum khud", "khud hi karte"]):
         return "already_using"
         
-    if current_state != "volume_urgency" and includes_any(value, ["no budget", "costly", "expensive", "budget nahi", "budget nhi", "paisa nahi", "paise nahi", "mehenga", "bohot mehenga", "budget issue", "charges jyada"]):
+    if current_state != "volume_urgency" and includes_any(value, ["no budget", "costly", "expensive", "budget nahi", "budget nhi", "paisa nahi", "paise nahi", "mehenga", "bohot mehenga", "budget issue", "charges jyada", "budget kam", "budget thoda", "kam budget", "low budget", "limited budget", "budget low", "paisa kam"]):
         return "budget_issue"
         
     if includes_any(value, ["scam", "fake", "fraud", "fake call", "spam"]):
