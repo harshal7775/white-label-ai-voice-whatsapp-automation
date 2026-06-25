@@ -38,3 +38,7 @@ clients/*/client-config.json
 # Local known-contacts map for inbound name greeting (contains phone numbers / PII)
 known_contacts.local.json
 **/known_contacts.local.json
+
+# Stray local old-code backups
+_oldver/
+**/_oldver/
