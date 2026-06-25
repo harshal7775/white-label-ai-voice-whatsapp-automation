@@ -6689,11 +6689,19 @@ class Bot1StateController:
                 updated_partial = volume_partial_with_context(pending_partial, text)
                 if updated_partial:
                     self.fields["pending_volume_urgency_partial"] = updated_partial
-                reply = (
-                    VOLUME_RANGE_CONFIRMATION_REPLY
-                    if volume_partial_has_range(updated_partial)
-                    else VOLUME_SIMPLIFIED_QUESTION
-                )
+                if volume_partial_has_range(updated_partial):
+                    _nums = re.findall(r"\d+", str(updated_partial or ""))
+                    _rng = (
+                        f"{_nums[0]}-{_nums[1]}" if len(_nums) >= 2
+                        else (_nums[0] if _nums else "")
+                    )
+                    reply = (
+                        f"Aap {_rng} leads bol rahe hain ya {_rng} din me start karna chahte hain?"
+                        if _rng
+                        else VOLUME_RANGE_CONFIRMATION_REPLY
+                    )
+                else:
+                    reply = VOLUME_SIMPLIFIED_QUESTION
                 nlu_result = nlu_result_template(
                     intent="repeat",
                     is_question=True,
