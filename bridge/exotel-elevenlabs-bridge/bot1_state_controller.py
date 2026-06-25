@@ -44,15 +44,15 @@ FIELD_BY_STATE = {
 }
 
 OPENING_PERMISSION = (
-    "Namaste, main Your Local Online team se bol raha hu. "
-    "Aapne marketing ke liye details share ki thi. "
-    "Kya abhi baat kar sakte hain?"
+    "Namaste, main RIVA bol rahi hoon Next In Wave se. "
+    "Aapne AI sales aur marketing automation me interest dikhaya tha. "
+    "Main zyada time nahi lungi. Kya abhi baat kar sakte hain?"
 )
 
 ENGLISH_OPENING_PERMISSION = (
-    "Hi, I'm calling from Your Local Online. "
-    "You requested marketing help. "
-    "Is this a good time to speak?"
+    "Hi, this is RIVA from Next In Wave. "
+    "You'd shown interest in our AI sales and marketing automation. "
+    "I'll keep this short. Is this a good time to speak?"
 )
 
 
@@ -97,13 +97,13 @@ def opening_permission_for(lead_name: str = "", english: bool = False) -> str:
         return ENGLISH_OPENING_PERMISSION if english else OPENING_PERMISSION
     if english:
         return (
-            f"Hi {name}, I'm calling from Your Local Online. "
-            "You requested marketing help. "
-            "Is this a good time to speak?"
+            f"Hi {name}, this is RIVA from Next In Wave. "
+            "You'd shown interest in our AI sales and marketing automation. "
+            "I'll keep this short. Is this a good time to speak?"
         )
     return (
-        f"Namaste {name} ji. Main Your Local Online team se bol raha hu. "
-        "Aapne marketing ke liye details share ki thi. "
+        f"Namaste {name} ji. Main RIVA bol rahi hoon Next In Wave se. "
+        "Aapne AI sales aur marketing automation me interest dikhaya tha. "
         "Kya abhi baat kar sakte hain?"
     )
 
@@ -171,7 +171,7 @@ ENGLISH_CONTINUATION_QUESTIONS = {
 }
 
 BOT1_BRAIN_DEFAULT_CONFIG: Dict[str, Any] = {
-    "brand_name": "Your Local Online",
+    "brand_name": "Next In Wave",
     "start_state": "opening_permission",
     "intro_permission_message": OPENING_PERMISSION,
     "company_intro": (
@@ -181,8 +181,8 @@ BOT1_BRAIN_DEFAULT_CONFIG: Dict[str, Any] = {
     "call_purpose": (
         "Aapne marketing help ke liye request bheji thi. Isi follow-up ke liye call kiya hai."
     ),
-    "location_or_identity_answer": "Main Your Local Online team se bol raha hu. Aapki marketing help request ke liye call hai.",
-    "who_are_you_answer": "Main Your Local Online team se bol raha hu. Aapki marketing help request ke liye call hai.",
+    "location_or_identity_answer": "Main Next In Wave team se bol raha hu. Aapki marketing help request ke liye call hai.",
+    "who_are_you_answer": "Main Next In Wave team se bol raha hu. Aapki marketing help request ke liye call hai.",
     "services_summary": (
         "Hum ads, lead generation, website, C R M follow-up, WhatsApp automation aur A I calling setup me help karte hain."
     ),
@@ -196,7 +196,7 @@ BOT1_BRAIN_DEFAULT_CONFIG: Dict[str, Any] = {
         "Ye exact setup aapke business aur current process ke according depend karega. Team callback par properly guide kar degi."
     ),
     "unrelated_redirect": "Main aapki marketing request aur related services me help kar sakta hu.",
-    "greeting_policy": "Namaste, main Your Local Online team se bol raha hu.",
+    "greeting_policy": "Namaste, main Next In Wave team se bol raha hu.",
     "lead_source_policy": "Aapka contact marketing request ke through mila tha. Main basic requirement confirm kar raha hu.",
     "competitor_policy": "Hum targeting, automation aur C R M setup par focus karte hain. Team consultation me work details share kar degi.",
     "existing_agency_policy": "Accha. Hum aapka existing setup review karke gaps nikalne me help kar sakte hain, team callback par guide karegi.",
@@ -822,8 +822,8 @@ BUSINESS_FAQ_INTENTS = {
 
 FIXED_ANSWER_BANK = {
     "hinglish": {
-        "who_are_you": "Main Your Local Online team se bol raha hu.",
-        "where_from": "Main Your Local Online se hi call kar raha hu.",
+        "who_are_you": "Main RIVA bol rahi hoon, Next In Wave ki AI voice assistant.",
+        "where_from": "Main Next In Wave se call kar rahi hoon.",
         "why_call": "Aapne marketing help maangi thi, usi ka quick follow-up hai.",
         "lead_source": "Aapka number aapki marketing request se hi mila tha.",
         "services": "Hum ads, leads, website aur WhatsApp automation me help karte hain.",
@@ -851,8 +851,8 @@ FIXED_ANSWER_BANK = {
         "unrelated_redirect": "Is sawal ke liye hamari team aapko properly guide kar degi. Pehle basic requirement complete kar lete hain.",
     },
     "english": {
-        "who_are_you": "I'm calling from the Your Local Online team.",
-        "where_from": "I'm calling from Your Local Online.",
+        "who_are_you": "I'm RIVA, Next In Wave's AI voice assistant.",
+        "where_from": "I'm calling from Next In Wave.",
         "why_call": "You'd asked for marketing help, so this is a quick follow-up.",
         "lead_source": "Your number came from your marketing enquiry.",
         "services": "We help with ads, leads, websites, and WhatsApp automation.",
@@ -896,7 +896,7 @@ SPEECH_ACKNOWLEDGEMENT_PATTERN = re.compile(
 
 
 SPEECH_PRONUNCIATION_DICTIONARY = {
-    "YLO": "Y L O",
+    "NIW": "N I W",
     "CRM": "C R M",
     "GHL": "G H L",
     "SEO": "S E O",
@@ -936,8 +936,8 @@ def render_bot1_speech_text(text: str, speech_intent: str = "", max_words: int =
     )
     for source, replacement in SPEECH_PRONUNCIATION_DICTIONARY.items():
         value = re.sub(rf"\b{source}\b", replacement, value, flags=re.IGNORECASE)
-    value = re.sub(r"\bY\s*L\s*O\s*team\b", "Your Local Online team", value, flags=re.IGNORECASE)
-    value = re.sub(r"\bY\s*L\s*Oteam\b", "Your Local Online team", value, flags=re.IGNORECASE)
+    value = re.sub(r"\bY\s*L\s*O\s*team\b", "Next In Wave team", value, flags=re.IGNORECASE)
+    value = re.sub(r"\bY\s*L\s*Oteam\b", "Next In Wave team", value, flags=re.IGNORECASE)
     value = re.sub(r"\b(?:inquiry|enquiry)\b", "request", value, flags=re.IGNORECASE)
     value = re.sub(r"\b(?:inquiries|enquiries)\b", "requests", value, flags=re.IGNORECASE)
     value = re.sub(r"\benquired\b", "requested", value, flags=re.IGNORECASE)
@@ -3252,11 +3252,11 @@ def faq_reply(intent: str, language: str = "hinglish") -> str:
             "I'll keep it short and just confirm a few details so the team can guide you properly."
         ),
         "where_from": (
-            "I'm calling from the Your Local Online team. "
+            "I'm calling from the Next In Wave team. "
             "We help businesses with leads, ads, automation and follow-up systems."
         ),
         "company": (
-            "This is Your Local Online. "
+            "This is Next In Wave. "
             "You had shown interest in marketing or lead generation services."
         ),
         "services": (
@@ -3278,11 +3278,11 @@ def faq_reply(intent: str, language: str = "hinglish") -> str:
             "Main short rakhunga aur bas kuch details confirm karunga, taaki team aapko properly guide kar sake."
         ),
         "where_from": (
-            "Main Your Local Online team se call kar raha hoon. "
+            "Main Next In Wave team se call kar raha hoon. "
             "Hum leads, ads, automation aur follow-up systems mein help karte hain."
         ),
         "company": (
-            "Yeh Your Local Online hai. "
+            "Yeh Next In Wave hai. "
             "Aapne marketing ya lead generation services mein interest dikhaya tha."
         ),
         "services": (
