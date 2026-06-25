@@ -901,7 +901,6 @@ SPEECH_PRONUNCIATION_DICTIONARY = {
     "GHL": "G H L",
     "SEO": "S E O",
     "ROI": "R O I",
-    "AI": "A I",
     "API": "A P I",
 }
 
@@ -4155,6 +4154,12 @@ def detect_service_interest(text: str, current_state: str) -> List[str]:
     if not is_wa_details_request:
         if includes_any(value, ["automation", "crm", "ai calling", "whatsapp", "whatsapp automation", "whatsapp follow-up"]):
             services.append("automation")
+    # Lenient fallback: phone STT often garbles "full marketing management" down
+    # to a bare "marketing". If the lead is clearly answering the need question
+    # and nothing more specific matched, treat it as full marketing management
+    # instead of looping "Sorry, clear nahi hua".
+    if explicit_need and not services and "marketing" in value:
+        services.append("full marketing management")
     return sorted(set(services))
 
 
