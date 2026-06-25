@@ -125,9 +125,9 @@ QUESTIONS = {
     "opening_permission": OPENING_PERMISSION,
     "confirm_enquiry": OPENING_PERMISSION,
     "business_understanding": "Pehle ye bataiye, aapka business kya hai aur aap kis city ya area me kaam karte hain?",
-    "need_discovery": "Samajh gaya. Aapko mainly zyada leads chahiye, ya appointment booking aur follow-up, ya phir poori marketing hum sambhaal lein?",
+    "need_discovery": "Samajh gayi. Aapko mainly zyada leads chahiye, ya appointment booking aur follow-up, ya phir poori marketing hum sambhaal lein?",
     "current_process": "Abhi leads aur follow-up aap kaise manage karte hain? Koi ads ya sales team hai, ya sab khud hi dekhte hain?",
-    "pain_points": "Samajh gaya. Abhi main problem kya hai? Leads cold hain, follow-up slow hai, ya conversion kam hai?",
+    "pain_points": "Samajh gayi. Abhi main problem kya hai? Leads cold hain, follow-up slow hai, ya conversion kam hai?",
     "volume_urgency": VOLUME_SIMPLIFIED_QUESTION,
     "decision_readiness": "Accha. Ye decision aap khud lete hain, ya kisi partner ko bhi saath rakhna chahenge?",
     "scheduling": "Accha. Ek chhoti demo set kar dete hain, aapke liye kaunsa time theek rahega?",
@@ -181,8 +181,8 @@ BOT1_BRAIN_DEFAULT_CONFIG: Dict[str, Any] = {
     "call_purpose": (
         "Aapne marketing help ke liye request bheji thi. Isi follow-up ke liye call kiya hai."
     ),
-    "location_or_identity_answer": "Main Next In Wave team se bol raha hu. Aapki marketing help request ke liye call hai.",
-    "who_are_you_answer": "Main Next In Wave team se bol raha hu. Aapki marketing help request ke liye call hai.",
+    "location_or_identity_answer": "Main Next In Wave team se bol rahi hoon. Aapki marketing help request ke liye call hai.",
+    "who_are_you_answer": "Main Next In Wave team se bol rahi hoon. Aapki marketing help request ke liye call hai.",
     "services_summary": (
         "Hum ads, lead generation, website, C R M follow-up, WhatsApp automation aur A I calling setup me help karte hain."
     ),
@@ -196,24 +196,24 @@ BOT1_BRAIN_DEFAULT_CONFIG: Dict[str, Any] = {
         "Ye exact setup aapke business aur current process ke according depend karega. Team callback par properly guide kar degi."
     ),
     "unrelated_redirect": "Main aapki marketing request aur related services me help kar sakta hu.",
-    "greeting_policy": "Namaste, main Next In Wave team se bol raha hu.",
-    "lead_source_policy": "Aapka contact marketing request ke through mila tha. Main basic requirement confirm kar raha hu.",
+    "greeting_policy": "Namaste, main Next In Wave team se bol rahi hoon.",
+    "lead_source_policy": "Aapka contact marketing request ke through mila tha. Main basic requirement confirm kar rahi hoon.",
     "competitor_policy": "Hum targeting, automation aur C R M setup par focus karte hain. Team consultation me work details share kar degi.",
     "existing_agency_policy": "Accha. Hum aapka existing setup review karke gaps nikalne me help kar sakte hain, team callback par guide karegi.",
-    "talk_to_manager_policy": "Main team ko inform kar deta hu. Custom requirement ke liye senior manager callback par connect karenge.",
+    "talk_to_manager_policy": "Main team ko inform kar deti hoon. Custom requirement ke liye senior manager callback par connect karenge.",
     "wrong_number_policy": "Oh, sorry! Lagta hai galat number dial ho gaya.",
     "already_using_policy": "Accha, already ads chal rahe hain. Toh team audit aur optimization par guide kar degi.",
     "budget_issue_policy": "Bilkul samajh sakta hu. Budget ke hisaab se scope customize ho jaata hai, team aapko options bata degi.",
     "trust_scam_policy": "Hum registered marketing team hain aur transparency se kaam karte hain. Humare customer reviews aur work details team share kar degi.",
-    "angry_lead_policy": "I am sorry for the inconvenience. Main team ko bolkar aapka number remove karwa deta hu.",
+    "angry_lead_policy": "I am sorry for the inconvenience. Main team ko bolkar aapka number remove karwa deti hoon.",
     "process_question": "Pehle requirement samajhte hain. Phir team ads, follow up ya automation ka plan suggest karti hai.",
     "demo_question": "Haan, quick demo ya consultation schedule ho sakta hai. Team call par exact setup explain kar degi.",
     "timeline_setup_question": "Timeline requirement aur setup ke scope par depend karti hai. Basic setup consultation ke baad plan hota hai.",
-    "human_callback_faq": "Sure, main note kar raha hu. Team aapko callback par guide karegi.",
+    "human_callback_faq": "Sure, main note kar rahi hoon. Team aapko callback par guide karegi.",
     "data_privacy": "Aapka contact marketing request ke through mila hai. Hum sirf requirement follow-up ke liye call kar rahe hain.",
     "agency_experience": "Team local businesses ke liye leads, ads, website aur follow up systems par kaam karti hai.",
     "local_market": "Haan, city aur market ke according plan ban sakta hai. Team aapke location ke hisab se guide karegi.",
-    "do_not_call_policy": "Understood. Main do not contact note kar raha hu.",
+    "do_not_call_policy": "Understood. Main do not contact note kar rahi hoon.",
     "service_categories": {
         "paid_ads": {
             "answer": (
@@ -399,7 +399,7 @@ def enforce_strict_bot1_brain_config(brain: Dict[str, Any]) -> Dict[str, Any]:
 
 ACKNOWLEDGEMENTS = [
     "Achha.",
-    "Samajh gaya.",
+    "Samajh gayi.",
     "Bilkul.",
     "Okay.",
     "Got it.",
@@ -844,7 +844,7 @@ FIXED_ANSWER_BANK = {
         "results_tracking_explanation": "Results tracking me hum leads, calls, follow up aur conversion ko measure karte hain. Sirf ads run nahi karte, performance bhi dekhte hain.",
         "demo_question": "Haan, quick demo ya consultation schedule ho sakta hai. Team call par exact setup explain kar degi.",
         "timeline_question": "Timeline requirement aur setup ke scope par depend karti hai. Team consultation me guide kar degi.",
-        "human_callback": "Sure, main note kar raha hu. Team aapko callback par properly guide karegi.",
+        "human_callback": "Sure, main note kar rahi hoon. Team aapko callback par properly guide karegi.",
         "privacy": "Aapka contact marketing request ke through mila hai. Hum sirf requirement follow-up ke liye call kar rahe hain.",
         "local_market": "Haan, city aur market ke according plan ban sakta hai. Team aapke location ke hisab se guide karegi.",
         "related_unknown": "Iska exact answer hamari team aapko properly guide karke clear karegi.",
@@ -883,14 +883,14 @@ FIXED_ANSWER_BANK = {
 
 
 CALM_TTS_ACKNOWLEDGEMENTS = (
-    "Thik hai, samajh gaya.",
+    "Thik hai, samajh gayi.",
     "Got it.",
-    "Accha, samajh gaya.",
-    "Samajh gaya.",
+    "Accha, samajh gayi.",
+    "Samajh gayi.",
 )
 
 SPEECH_ACKNOWLEDGEMENT_PATTERN = re.compile(
-    r"^\s*(?:Thik hai, samajh gaya\.|Accha, samajh gaya\.|Samajh gaya\.|Got it\.|Thik hai\.|Accha\.)\s*",
+    r"^\s*(?:Thik hai, samajh gayi\.|Accha, samajh gayi\.|Samajh gayi\.|Got it\.|Thik hai\.|Accha\.)\s*",
     re.IGNORECASE,
 )
 
@@ -1046,7 +1046,7 @@ def fixed_or_brain_answer(
 
 CLARIFICATION_REPLY = "Sorry, clear nahi hua. Aap ek baar dobara bolenge?"
 BUSINESS_CATEGORY_CLARIFICATION_REPLY = "Business type clear nahi hua. Aapka business kis category ka hai?"
-DECISION_NOT_READY_REPLY = "Samjha, koi issue nahi. Team aapko guide kar degi."
+DECISION_NOT_READY_REPLY = "Samjhi, koi issue nahi. Team aapko guide kar degi."
 DECISION_CLARIFICATION_REPLY = "Aap final decision lete hain, ya partner ko include karna hoga?"
 DECISION_MAKER_CALLBACK_REPLY = (
     "Thik hai. Decision maker ke saath connect karna zaroori rahega. "
@@ -2278,6 +2278,15 @@ def response_language(text: str, current_language: str) -> str:
             "kaun si",
             "kaun sa",
             "kis service",
+            "mahine",
+            "mahina",
+            "jaldi",
+            "kitni",
+            "kitna",
+            "din",
+            "saal",
+            "abhi",
+            "kab se",
             "haan",
             "han",
             "nahi",
@@ -3275,10 +3284,10 @@ def faq_reply(intent: str, language: str = "hinglish") -> str:
     hinglish_replies = {
         "why_call": (
             "Aapne marketing services ke liye enquiry ki thi, isliye yeh quick follow-up call hai. "
-            "Main short rakhunga aur bas kuch details confirm karunga, taaki team aapko properly guide kar sake."
+            "Main short rakhungi aur bas kuch details confirm karungi, taaki team aapko properly guide kar sake."
         ),
         "where_from": (
-            "Main Next In Wave team se call kar raha hoon. "
+            "Main Next In Wave team se call kar rahi hoon. "
             "Hum leads, ads, automation aur follow-up systems mein help karte hain."
         ),
         "company": (
@@ -5087,7 +5096,7 @@ def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], 
         "business_understanding": "",
         "need_discovery": "Got it. ",
         "current_process": "Accha. ",
-        "pain_points": "Samajh gaya. ",
+        "pain_points": "Samajh gayi. ",
         "volume_urgency": "",
         "decision_readiness": "",
     }.get(prev_state, "")
@@ -5124,11 +5133,11 @@ def question_for(state: str, fields: Dict[str, Any], _history: List[Dict[str, An
         if disp == "do_not_contact":
             if language == "english":
                 return "Understood. We won't call you again. Thank you."
-            return "Samjha. Hum aapko dobara call nahi karenge. Thank you."
+            return "Samjhi. Hum aapko dobara call nahi karenge. Thank you."
         if disp == "angry_lead":
             if language == "english":
                 return "I am sorry for the inconvenience. We will remove your number. Thank you."
-            return "I am sorry for the inconvenience. Main team ko bolkar aapka number remove karwa deta hu. Thank you."
+            return "I am sorry for the inconvenience. Main team ko bolkar aapka number remove karwa deti hoon. Thank you."
         if disp == "wrong_number":
             if language == "english":
                 return "Oh, sorry! It seems we dialed the wrong number. Thank you."
@@ -5136,7 +5145,7 @@ def question_for(state: str, fields: Dict[str, Any], _history: List[Dict[str, An
         if disp == "not_interested":
             if language == "english":
                 return "Understood. No problem. Thank you for your time."
-            return "Samjha, koi issue nahi. Aapka time dene ke liye thank you."
+            return "Samjhi, koi issue nahi. Aapka time dene ke liye thank you."
         return questions["completed"]
         
     if state == "business_understanding":
@@ -7012,7 +7021,7 @@ class Bot1StateController:
         )
         if is_correction:
             resume_question = continuation_question_for(self.current_state, self.fields)
-            answer = external_answer or "Haan, samajh gaya. Maine woh point galat pick kiya."
+            answer = external_answer or "Haan, samajh gayi. Maine woh point galat pick kiya."
             self.fields["awaiting_continue_after_interruption"] = False
             self._set_answer_metadata(
                 answer=answer,
@@ -7308,15 +7317,15 @@ class Bot1StateController:
                 spoken = answer
                 if resume_question and resume_question not in answer:
                     # Drop a leading acknowledgement from the re-asked question so
-                    # we don't double up (e.g. "...help karte hain. Samajh gaya.
+                    # we don't double up (e.g. "...help karte hain. Samajh gayi.
                     # Aapko...") when the answer already serves as the response.
                     trimmed = resume_question
                     for _ack in (
-                        "Thik hai, samajh gaya.",
-                        "Samajh gaya.",
+                        "Thik hai, samajh gayi.",
+                        "Samajh gayi.",
                         "Thik hai.",
                         "Accha.",
-                        "Samjha.",
+                        "Samjhi.",
                     ):
                         if trimmed.startswith(_ack):
                             trimmed = trimmed[len(_ack):].strip()
@@ -7624,7 +7633,7 @@ class Bot1StateController:
                 if language == "english":
                     answer = "I understand. Bas website aur basic campaign details WhatsApp par share kar sakte hain, free comparison ke liye. Kya basic requirement confirm kar sakte hain?"
                 else:
-                    answer = "Samjha. Bas aakhri cheez, hamari team details aur work portfolio WhatsApp par share kar degi, free comparison ke liye. Kya basic requirement confirm kar sakte hain?"
+                    answer = "Samjhi. Bas aakhri cheez, hamari team details aur work portfolio WhatsApp par share kar degi, free comparison ke liye. Kya basic requirement confirm kar sakte hain?"
 
                 self.fields["awaiting_resume_after_brain"] = True
                 self.fields["pending_state_before_brain"] = self.current_state
