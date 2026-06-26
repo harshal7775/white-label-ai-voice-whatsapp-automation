@@ -195,7 +195,7 @@ BOT1_BRAIN_DEFAULT_CONFIG: Dict[str, Any] = {
     "unknown_business_fallback": (
         "Ye exact setup aapke business aur current process ke according depend karega. Team callback par properly guide kar degi."
     ),
-    "unrelated_redirect": "Main aapki marketing request aur related services me help kar sakta hu.",
+    "unrelated_redirect": "Main aapki marketing request aur related services me help kar sakti hu.",
     "greeting_policy": "Namaste, main Next In Wave team se bol rahi hoon.",
     "lead_source_policy": "Aapka contact marketing request ke through mila tha. Main basic requirement confirm kar rahi hoon.",
     "competitor_policy": "Hum targeting, automation aur C R M setup par focus karte hain. Team consultation me work details share kar degi.",
@@ -203,7 +203,7 @@ BOT1_BRAIN_DEFAULT_CONFIG: Dict[str, Any] = {
     "talk_to_manager_policy": "Main team ko inform kar deti hoon. Custom requirement ke liye senior manager callback par connect karenge.",
     "wrong_number_policy": "Oh, sorry! Lagta hai galat number dial ho gaya.",
     "already_using_policy": "Accha, already ads chal rahe hain. Toh team audit aur optimization par guide kar degi.",
-    "budget_issue_policy": "Bilkul samajh sakta hu. Budget ke hisaab se scope customize ho jaata hai, team aapko options bata degi.",
+    "budget_issue_policy": "Bilkul samajh sakti hu. Budget ke hisaab se scope customize ho jaata hai, team aapko options bata degi.",
     "trust_scam_policy": "Hum registered marketing team hain aur transparency se kaam karte hain. Humare customer reviews aur work details team share kar degi.",
     "angry_lead_policy": "I am sorry for the inconvenience. Main team ko bolkar aapka number remove karwa deti hoon.",
     "process_question": "Pehle requirement samajhte hain. Phir team ads, follow up ya automation ka plan suggest karti hai.",
@@ -901,8 +901,9 @@ SPEECH_PRONUNCIATION_DICTIONARY = {
     "GHL": "G H L",
     "SEO": "S E O",
     "ROI": "R O I",
-    "AI": "A I",
     "API": "A P I",
+    "GBP": "G B P",
+    "RIVA": "Riva",
 }
 
 
@@ -3300,7 +3301,7 @@ def faq_reply(intent: str, language: str = "hinglish") -> str:
         ),
         "whatsapp_details": (
             "Haan, team relevant details WhatsApp par share kar sakti hai. "
-            "Main pehle aapki requirement confirm kar leta hoon, taaki sahi information bheji ja sake."
+            "Main pehle aapki requirement confirm kar leti hoon, taaki sahi information bheji ja sake."
         ),
         "pricing": (
             "Pricing aapki business requirement, required services aur setup par depend karti hai. "
@@ -3426,13 +3427,13 @@ def off_flow_question_reply(intent: str, language: str = "hinglish") -> str:
         ),
         "human_callback": (
             "Bilkul, team member aapse connect karega. "
-            "Main pehle unke liye basic requirement confirm kar leta hoon."
+            "Main pehle unke liye basic requirement confirm kar leti hoon."
         ),
         "related_unknown": (
             "Iski exact information hamari team aapko callback par confirm karegi."
         ),
         "out_of_scope": (
-            "Main aapki marketing enquiry aur related services mein help kar sakta hoon."
+            "Main aapki marketing enquiry aur related services mein help kar sakti hoon."
         ),
     }
     replies = english_replies if language == "english" else hinglish_replies
@@ -4155,6 +4156,12 @@ def detect_service_interest(text: str, current_state: str) -> List[str]:
     if not is_wa_details_request:
         if includes_any(value, ["automation", "crm", "ai calling", "whatsapp", "whatsapp automation", "whatsapp follow-up"]):
             services.append("automation")
+    # Lenient fallback: phone STT often garbles "full marketing management" down
+    # to a bare "marketing". If the lead is clearly answering the need question
+    # and nothing more specific matched, treat it as full marketing management
+    # instead of looping "Sorry, clear nahi hua".
+    if explicit_need and not services and "marketing" in value:
+        services.append("full marketing management")
     return sorted(set(services))
 
 
@@ -4565,7 +4572,7 @@ def detect_decision_readiness_fields(text: str) -> Dict[str, str]:
     if decision_response_is_ambiguous(text):
         return res
     
-    dm_yes = ["yes", "haan", "han", "ha", "ji", "owner", "boss", "myself", "i make", "me only", "decide", "decision maker", "owner hoon"]
+    dm_yes = ["yes", "haan", "han", "ha", "ji", "owner", "boss", "myself", "i make", "me only", "decide", "decision maker", "owner hoon", "main hi", "mai hi", "main hoon", "mai hoon"]
     dm_no = ["no", "nahi", "nahin", "partner", "manager", "director", "boss decides", "not me", "partner decides"]
     
     is_negated = includes_any(value, ["nahi", "nahin", "nhi", "not ", "nope"])
@@ -4685,6 +4692,7 @@ def detect_callback_time(text: str, current_state: str) -> str:
                 "tomorrow",
                 "kal",
                 "morning",
+                "subah",
                 "afternoon",
                 "evening",
                 "shaam",
@@ -6944,7 +6952,11 @@ class Bot1StateController:
                 state_before=state_before,
                 fields_before=fields_before,
             )
-            return self._record_and_return(text, DECISION_NOT_READY_REPLY, "decision_not_ready")
+            decision_reply = combine_answer_and_question(
+                DECISION_NOT_READY_REPLY,
+                continuation_question_for(self.current_state, self.fields),
+            )
+            return self._record_and_return(text, decision_reply, "decision_not_ready")
 
         pending_priority = self.fields.get("pending_state_before_brain") or self.current_state
         nlu_result = classify_with_nlu(
@@ -7170,7 +7182,11 @@ class Bot1StateController:
 
         if intent == "decision_not_ready":
             self.fields["awaiting_continue_after_interruption"] = False
-            return self._record_and_return(text, DECISION_NOT_READY_REPLY, intent)
+            decision_reply = combine_answer_and_question(
+                DECISION_NOT_READY_REPLY,
+                continuation_question_for(self.current_state, self.fields),
+            )
+            return self._record_and_return(text, decision_reply, intent)
 
         if self.fields.get("awaiting_continue_after_interruption") and intent == "continue":
             resume_state = self.fields.get("pending_state_before_brain") or self.current_state
