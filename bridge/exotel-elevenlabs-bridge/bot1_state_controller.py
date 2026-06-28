@@ -955,8 +955,10 @@ def render_bot1_speech_text(text: str, speech_intent: str = "", max_words: int =
     # through to a TTS provider, even though state and fields were already kept
     # outside the API's control.
     value = re.sub(r"<[^>]*>", " ", value)
+    # Strip only exclamatory fake-enthusiasm ("Great!", "Perfect!"), never a word
+    # that simply begins a real sentence ("Great that you asked", "...that's great,").
     value = re.sub(
-        r"\b(?:Great|Awesome|Perfect(?:\s+sir)?|Excellent|Amazing|Bahut\s+badhiya)\b[,!\s]*",
+        r"\b(?:Great|Awesome|Perfect(?:\s+sir)?|Excellent|Amazing|Bahut\s+badhiya)\s*!+\s*",
         "",
         value,
         flags=re.IGNORECASE,
@@ -1924,6 +1926,12 @@ def sanitize_nlu_fields(fields: Dict[str, Any], transcript: str, current_state: 
         and current_state == "business_understanding"
         and (clean.get("business_category") or clean.get("city_or_area"))
     )
+    at_volume_number = current_state == "volume_urgency" and bool(
+        detect_monthly_lead_volume(transcript, "volume_urgency")
+    )
+    at_decision_answer = current_state == "decision_readiness" and bool(
+        detect_decision_readiness_fields(transcript)
+    )
     if (
         (pure_question_without_answer or hard_question_only)
         and not preserve_mixed_basic_capture
@@ -1946,6 +1954,14 @@ def sanitize_nlu_fields(fields: Dict[str, Any], transcript: str, current_state: 
                 "callback_time",
                 "early_callback_time",
             ]:
+                # A bare number at volume_urgency only looks like a clock time;
+                # keep the captured volume/urgency instead of wiping it.
+                if at_volume_number and key in {"monthly_lead_volume", "urgency_timeline"}:
+                    continue
+                # A bare "yes"/"haan" at the decision gate is an ack AND the
+                # answer; keep the captured decision instead of wiping it.
+                if at_decision_answer and key in {"decision_maker_status", "include_other_person"}:
+                    continue
                 clean[key] = [] if isinstance(clean[key], list) else ""
     if business_faq_question and not pending_answer and current_state != "scheduling":
         preserve_business_context = bool(clean.get("business_category") or clean.get("city_or_area"))
@@ -2383,6 +2399,8 @@ STRONG_HINDI_MARKERS = [
     "kahan", "kab se", "jana hai", "jaanna hai", "sakta", "sakti", "sakte",
     "hota", "main hi", "mai hi", "chalata", "chalati", "wala", "wali",
     "milega", "likhte", "likhta", "kapde", "kapda", "kirana",
+    "bhai", "bhaiya", "bhaisaab", "arre", "yaar", "sahab", "saab",
+    "batao na", "bolo na", "suniye", "dekhiye", "haanji",
 ]
 
 # Weak / ambiguous tokens (backchannel or STT homophones). On their own they must
@@ -2530,7 +2548,7 @@ def response_language(text: str, current_language: str) -> str:
     ]
     bare_wh_markers = ["what ", "which ", "where ", "who ", "how ", "why "]
     strong_english_markers = [m for m in english_markers if m not in bare_wh_markers]
-    eng_strong_hits = sum(1 for m in strong_english_markers if m in value)
+    eng_strong_hits = sum(1 for m in strong_english_markers if includes_any_word(value, [m.strip()]))
     eng_bare_wh = includes_any(value, bare_wh_markers)
     wc = word_count(value)
     cur = current_language or "english"
@@ -2555,8 +2573,9 @@ def response_language(text: str, current_language: str) -> str:
             return "hinglish"
         return "english"
     # Established Hindi/Hinglish: only a clear, multi-word English sentence flips
-    # it; a single English brand word or a disfluent fragment must not.
-    if english_signal and not strong_hindi_hit:
+    # it; a single English brand word, a disfluent fragment, or a turn that still
+    # carries any Hindi marker (abhi/aati/hai) must not.
+    if english_signal and not strong_hindi_hit and not hindi_marker_hit:
         return "english"
     if hindi_marker_hit or strong_hindi_hit:
         return "hinglish"
@@ -3136,7 +3155,7 @@ def detect_off_flow_question_intent(text: str, current_state: str = "") -> str:
     if is_wrong_number(text):
         return "wrong_number"
         
-    if includes_any(value, ["irritate", "badtameez", "abuse", "time waste", "waste of time", "dont waste time", "gussa", "angry", "chutiya", "bakwas", "bakwaas", "stupid", "idiot", "useless", "get lost", "shut up", "nonsense", "rubbish", "bullshit", "bekaar", "faltu", "pareshan mat", "tang mat", "dimag mat"]):
+    if includes_any(value, ["irritate", "badtameez", "abuse", "time waste", "waste of time", "dont waste time", "gussa", "angry", "chutiya", "bakwas", "bakwaas", "stupid", "idiot", "useless", "get lost", "shut up", "nonsense", "rubbish", "bullshit", "bekaar", "faltu", "pareshan mat", "tang mat", "dimag mat", "fuck", "fucking", "fck", "wtf", "asshole", "bastard", "piss off", "go to hell", "bloody hell", "madarchod", "behenchod", "bhosdi", "gandu", "saala kutta", "kamine", "harami"]):
         return "angry_lead"
         
     if includes_any(value, ["already have an agency", "already agency", "already working with", "existing agency", "meri agency hai", "dusri agency", "agency kaam kar rahi", "agency hai"]):
@@ -3515,7 +3534,9 @@ def bot1_brain_reply(
         return "AI voice natural conversation ke liye tune hoti hai. Final setup team demo me dikha degi."
 
     service_key = detect_bot1_brain_service_key(text, brain, off_flow_intent)
-    if service_key:
+    if service_key and reply_language != "english":
+        # The brain's service_categories answers are Hindi-only; never serve them
+        # to an English lead. English leads fall through to the English fallback.
         answer = bot1_brain_service_answer(brain, service_key)
         if answer:
             return answer
@@ -4559,7 +4580,9 @@ def detect_service_interest(text: str, current_state: str) -> List[str]:
          "sales", "more sales", "zyada sales", "enquiries", "enquiry",
          "inquiries", "inquiry", "students", "more students", "zyada student",
          "members", "orders", "more orders", "grahak", "zyada grahak",
-         "footfall", "walk ins", "walkins", "business badhana", "growth"],
+         "footfall", "walk ins", "walkins", "walk in", "business badhana", "growth",
+         "admissions", "admission", "revenue", "grow", "grow my business",
+         "more business", "more revenue", "more sales chahiye", "income"],
     ):
         services.append("lead_generation")
     if (
@@ -4766,6 +4789,18 @@ def detect_urgency(text: str, current_state: str) -> str:
             "tomorrow",
             "day after tomorrow",
             "as soon as possible",
+            "asap",
+            "a s a p",
+            "immediately",
+            "right away",
+            "right now",
+            "instantly",
+            "soon",
+            "turant",
+            "fatafat",
+            "jaldi se jaldi",
+            "jitna jaldi",
+            "abhi se",
             "monday",
             "tuesday",
             "wednesday",
@@ -4969,6 +5004,19 @@ def detect_monthly_lead_volume(text: str, current_state: str = "") -> str:
             if len(found) >= 2:
                 return f"{found[0]}-{found[1]} leads"
             return f"{found[0]} leads"
+    # English number words ("around fifty", "twenty to thirty") at volume_urgency.
+    if at_volume and not nums:
+        eng_nums = {"five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+                    "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+                    "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
+                    "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30,
+                    "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70,
+                    "eighty": 80, "ninety": 90, "hundred": 100, "dozen": 12}
+        ef = [eng_nums[w] for w in value.split() if w in eng_nums]
+        if ef:
+            if len(ef) >= 2:
+                return f"{ef[0]}-{ef[1]} leads"
+            return f"{ef[0]} leads"
     scaled_match = re.search(
         r"\b(\d+(?:\.\d+)?)\s*(k|thousand|hazar|hazaar|lakh|lac)\s*(?:leads?|enquir(?:y|ies))?\b",
         value,
@@ -5023,7 +5071,15 @@ def detect_decision_readiness_fields(text: str) -> Dict[str, str]:
     if decision_response_is_ambiguous(text):
         return res
     
-    dm_yes = ["yes", "haan", "han", "ha", "ji", "owner", "boss", "myself", "i make", "me only", "decide", "decision maker", "owner hoon", "main hi", "mai hi", "main hoon", "mai hoon"]
+    dm_yes = ["yes", "yeah", "yep", "yup", "haan", "han", "ha", "ji", "owner",
+              "boss", "myself", "i make", "me only", "decide", "decision maker",
+              "owner hoon", "main hi", "mai hi", "main hoon", "mai hoon",
+              "me", "i am", "im", "i'm", "its me", "it's me", "thats me",
+              "that's me", "correct", "i do", "malik", "maalik", "main hu",
+              "mai hu", "mai khud", "main khud", "haan ji", "bilkul main",
+              "मैं ही", "मैं खुद",
+              "मालिक", "मैं हूं",
+              "हाँ मैं", "मैं ही हूं"]
     dm_no = ["no", "nahi", "nahin", "partner", "manager", "director", "boss decides", "not me", "partner decides"]
     
     is_negated = includes_any(value, ["nahi", "nahin", "nhi", "not ", "nope"])
@@ -5990,6 +6046,13 @@ def _local_nlu_fields(text: str, current_state: str) -> Dict[str, Any]:
     extracted = extract_fields(text, current_state)
     fields = nlu_blank_fields()
     pending_answer = is_answer_to_pending_question(text, current_state)
+    # A bare affirmative at the decision gate ("yes", "haan", "me", "correct") is
+    # a valid "yes, I'm the decision maker" -- capture it even though it also
+    # looks like a resume token, so the last gate before booking never stalls.
+    if current_state == "decision_readiness" and not extracted.get("decision_maker_status"):
+        dm = detect_decision_readiness_fields(text)
+        if dm.get("decision_maker_status"):
+            extracted.update(dm)
     for key in NLU_FIELD_KEYS:
         if key in extracted:
             fields[key] = extracted[key]
@@ -8021,8 +8084,45 @@ class Bot1StateController:
 
     def advance(self, user_text: str) -> Dict[str, Any]:
         state_before = self.current_state
+        prev_question = self.exact_next_question
         result = self._advance_with_nlu(user_text)
-        return self._guard_against_stuck_loop(user_text, state_before, result)
+        result = self._guard_against_stuck_loop(user_text, state_before, result)
+        return self._guard_against_verbatim_repeat(user_text, prev_question, result)
+
+    def _guard_against_verbatim_repeat(self, user_text, prev_question, result):
+        """Never speak the byte-identical line three times in a row (filler like
+        'ok ok ok', abuse, or unparsable noise). After two identical repeats,
+        break the loop: move the flow on, or treat repeated filler at the opening
+        as permission to proceed."""
+        new_question = self.exact_next_question
+        if not new_question or new_question != prev_question:
+            self._repeat_count = 0
+            return result
+        self._repeat_count = getattr(self, "_repeat_count", 0) + 1
+        if self._repeat_count < 2:
+            return result
+        self._repeat_count = 0
+        if self.fields.get("conversation_completed"):
+            return result
+        state = self.current_state
+        text = sanitize_user_text(user_text)
+        if state in FIELD_BY_STATE:
+            self._force_capture_field(state, "")
+            nxt = earliest_missing_state(self.fields)
+            self.current_state = nxt
+            if nxt == "completed":
+                self.fields["conversation_completed"] = True
+            return self._record_and_return(
+                text, question_for(nxt, self.fields, self.history), "continue"
+            )
+        if state in {"opening_permission", "confirm_enquiry"}:
+            self.fields["enquiry_confirmed"] = True
+            self.current_state = "business_understanding"
+            return self._record_and_return(
+                text, question_for("business_understanding", self.fields, self.history),
+                "continue",
+            )
+        return result
 
     def _force_capture_field(self, state: str, text: str) -> None:
         """Accept the lead's own words for a field so the flow can move on."""
