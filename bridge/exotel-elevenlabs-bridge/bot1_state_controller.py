@@ -45,14 +45,16 @@ FIELD_BY_STATE = {
 
 OPENING_PERMISSION = (
     "Namaste, main RIVA bol rahi hoon Next In Wave se. "
-    "Aapne AI sales aur marketing automation me interest dikhaya tha. "
-    "Main zyada time nahi lungi. Kya abhi baat kar sakte hain?"
+    "Aapne AI sales aur marketing automation me interest dikhaya tha, "
+    "toh socha aapse khud baat kar loon. "
+    "Kya abhi do minute baat kar sakte hain?"
 )
 
 ENGLISH_OPENING_PERMISSION = (
     "Hi, this is RIVA from Next In Wave. "
-    "You'd shown interest in our AI sales and marketing automation. "
-    "I'll keep this short. Is this a good time to speak?"
+    "You'd shown interest in our AI sales and marketing automation, "
+    "so I thought I'd personally reach out. "
+    "I'll keep it quick — is now a good time to chat?"
 )
 
 
@@ -98,59 +100,61 @@ def opening_permission_for(lead_name: str = "", english: bool = False) -> str:
     if english:
         return (
             f"Hi {name}, this is RIVA from Next In Wave. "
-            "You'd shown interest in our AI sales and marketing automation. "
-            "I'll keep this short. Is this a good time to speak?"
+            "You'd shown interest in our AI sales and marketing automation, "
+            "so I thought I'd personally reach out. "
+            "I'll keep it quick — is now a good time to chat?"
         )
     return (
         f"Namaste {name} ji. Main RIVA bol rahi hoon Next In Wave se. "
-        "Aapne AI sales aur marketing automation me interest dikhaya tha. "
-        "Kya abhi baat kar sakte hain?"
+        "Aapne AI sales aur marketing automation me interest dikhaya tha, "
+        "toh socha aapse khud baat kar loon. "
+        "Kya abhi do minute baat kar sakte hain?"
     )
 
 
 HOLD_REPLY = "Theek hai, main line par hi hoon."
 ENGLISH_HOLD_REPLY = "Sure, I'm on the line."
-UNCLEAR_REPLY = "Maaf kijiye, theek se samajh nahi paayi. Aap ek baar dobara bolenge?"
-BUSY_CALLBACK_QUESTION = "Theek hai. Callback ke liye aapko kaunsa time theek rahega?"
-ENGLISH_BUSY_CALLBACK_QUESTION = "Sure, what callback time would work best?"
-ENGLISH_UNCLEAR_REPLY = "Sorry, that wasn't clear. Could you please say that again?"
+UNCLEAR_REPLY = "Oh, maaf kijiye — main theek se sun nahi paayi. Ek baar phir bata denge?"
+BUSY_CALLBACK_QUESTION = "Bilkul, koi baat nahi. Aapke liye callback ka kaunsa time theek rahega?"
+ENGLISH_BUSY_CALLBACK_QUESTION = "No problem at all — what time would be good for a quick callback?"
+ENGLISH_UNCLEAR_REPLY = "Sorry, I didn't quite catch that — could you say it once more for me?"
 ENGLISH_PARTIAL_CONTINUATION_REPLY = "Please go ahead and finish what you were saying."
 ENGLISH_VOLUME_PARTIAL_CONTINUATION_REPLY = "Please go ahead and finish what you were saying."
 ENGLISH_VOLUME_RANGE_CONFIRMATION_REPLY = "Did you mean 15-16 leads, or starting in 15-16 days?"
-ENGLISH_VOLUME_SIMPLIFIED_QUESTION = "About how many leads come in monthly? When would you like to start?"
+ENGLISH_VOLUME_SIMPLIFIED_QUESTION = "That really helps. Roughly how many leads come in a month, and when would you like to get started?"
 ENGLISH_DECISION_NOT_READY_REPLY = "Understood, no problem at all. Our team will guide you through it."
 VOLUME_PARTIAL_CONTINUATION_REPLY = "Aap apni baat poori kar dijiye, main sun rahi hoon."
 VOLUME_RANGE_CONFIRMATION_REPLY = "Aap 15-16 leads keh rahe hain, ya 15-16 din me start karne ki baat kar rahe hain?"
-VOLUME_SIMPLIFIED_QUESTION = "Mahine me lagbhag kitni leads aati hain? Aur aap kab se start karna chahenge?"
-PARTIAL_CONTINUATION_REPLY = "Aap apni baat poori kar dijiye, main sun rahi hoon."
+VOLUME_SIMPLIFIED_QUESTION = "Isse kaafi madad mili. Mahine mein lagbhag kitni leads aati hain, aur aap kab se shuru karna chahenge?"
+PARTIAL_CONTINUATION_REPLY = "Haan haan, aap aaraam se boliye — main sun rahi hoon."
 OPENING_PERMISSION_CONFIRMED_REPLY = (
-    "Theek hai. Aapka business kya hai, aur aap kis sheher ya area me kaam karte hain?"
+    "Bahut achha. Pehle thoda aapke business ke baare mein bata dijiye — aap karte kya hain, aur kis sheher ya area mein?"
 )
 
 QUESTIONS = {
     "opening_permission": OPENING_PERMISSION,
     "confirm_enquiry": OPENING_PERMISSION,
-    "business_understanding": "Pehle ye bataiye, aapka business kya hai, aur aap kis sheher ya area me kaam karte hain?",
-    "need_discovery": "Samajh gayi. Aapko zyada leads chahiye, ya appointment aur follow-up ka kaam, ya phir poori marketing hum sambhaal lein?",
-    "current_process": "Abhi leads aur follow-up aap kaise sambhaalte hain? Koi ads ya sales team hai, ya sab aap khud hi dekhte hain?",
-    "pain_points": "Samajh gayi. Abhi sabse badi dikkat kya hai? Leads thandi hain, follow-up dheema hai, ya conversion kam hai?",
+    "business_understanding": "Pehle thoda aapke business ke baare mein bata dijiye — aap karte kya hain, aur kis sheher ya area mein?",
+    "need_discovery": "Bahut achha, shukriya. Taaki main sahi tarah madad kar sakoon — aapko mainly zyada leads chahiye, ya appointment aur follow-up ka kaam, ya phir poori marketing hum sambhaal lein?",
+    "current_process": "Samajh gayi. Abhi customers aap kaise laate hain — koi ads chalte hain, chhoti si team hai, ya zyadatar aap khud hi dekhte hain?",
+    "pain_points": "Samajh sakti hoon. Abhi sabse zyada pareshani kis baat ki hai — leads thandi pad jaati hain, follow-up dheema hai, ya kaam ban nahi paata?",
     "volume_urgency": VOLUME_SIMPLIFIED_QUESTION,
-    "decision_readiness": "Accha. Ye decision aap khud lete hain, ya kisi partner ko bhi saath rakhna chahenge?",
-    "scheduling": "Accha. Ek chhoti demo set kar deti hoon, aapke liye kaunsa time theek rahega?",
-    "completed": "Bilkul, maine sab note kar liya hai. Hamari team jaldi aapse baat karegi. Aapka time dene ke liye shukriya.",
+    "decision_readiness": "Achha, theek hai. Ye decision aap khud lete hain, ya kisi partner ko bhi saath rakhna chahenge?",
+    "scheduling": "Bilkul. Ek chhoti si demo aapke liye set kar deti hoon — aapko kaunsa time theek rahega?",
+    "completed": "Bahut bahut shukriya aapke time ke liye — aapse baat karke bahut achha laga. Maine sab note kar liya hai, hamari team bahut jaldi aapse baat karegi. Apna khayal rakhiye!",
 }
 
 ENGLISH_QUESTIONS = {
     "opening_permission": ENGLISH_OPENING_PERMISSION,
     "confirm_enquiry": ENGLISH_OPENING_PERMISSION,
-    "business_understanding": "What is your business? Which city are you targeting?",
-    "need_discovery": "Do you need more leads, appointment booking, follow-up, or full marketing management?",
-    "current_process": "How are you handling leads and follow-up now? Do you already run ads or have a sales team?",
-    "pain_points": "What is the main problem: cold leads, slow follow-up, or low conversion?",
-    "volume_urgency": "About how many leads come in monthly? When would you like to start?",
-    "decision_readiness": "Are you the decision maker? Should we include anyone else on the next call?",
-    "scheduling": "What time works best for a quick demo or consultation?",
-    "completed": "Great, I have noted everything. Our team will connect with you shortly. Thanks for your time.",
+    "business_understanding": "I'd love to understand your business a little — what do you do, and which city are you in?",
+    "need_discovery": "Lovely, thank you. So I can help you the right way — are you mainly looking for more leads, more bookings and follow-up, or would you like us to handle the whole marketing for you?",
+    "current_process": "Got it. And how are you bringing in customers right now — running any ads, a small team, or mostly doing it yourself?",
+    "pain_points": "I understand. What's troubling you the most right now — leads going cold, follow-up being slow, or not enough of them turning into customers?",
+    "volume_urgency": "That really helps. Roughly how many leads come in a month — and when are you hoping to get started?",
+    "decision_readiness": "That's really helpful. Do you usually take these decisions yourself, or would you like to bring a partner along too?",
+    "scheduling": "Wonderful. I'd love to set up a quick demo at a time that suits you — when works best for you?",
+    "completed": "Thank you so much — it was really lovely speaking with you. I've noted everything down, and our team will reach out to you very soon. You take care!",
 }
 
 REPEAT_QUESTIONS = QUESTIONS
@@ -5536,12 +5540,12 @@ def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], 
         if fields.get("busy_callback_requested"):
             return "Sure. "
         return {
-            "business_understanding": "Got it. ",
-            "need_discovery": "Got it. ",
-            "current_process": "Got it. ",
-            "pain_points": "Got it. ",
-            "volume_urgency": "Got it. ",
-            "decision_readiness": "Got it. ",
+            "business_understanding": "",
+            "need_discovery": "",
+            "current_process": "",
+            "pain_points": "",
+            "volume_urgency": "",
+            "decision_readiness": "",
         }.get(prev_state, "")
     if fields.get("busy_callback_requested"):
         return "Thik hai. "
@@ -5550,8 +5554,8 @@ def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], 
         # Leave the prefix empty so a capture cannot produce two in a row.
         "business_understanding": "",
         "need_discovery": "",
-        "current_process": "Accha. ",
-        "pain_points": "Samajh gayi. ",
+        "current_process": "",
+        "pain_points": "",
         "volume_urgency": "",
         "decision_readiness": "",
     }.get(prev_state, "")
