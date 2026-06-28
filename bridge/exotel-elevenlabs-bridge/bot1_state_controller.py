@@ -211,7 +211,7 @@ BOT1_BRAIN_DEFAULT_CONFIG: Dict[str, Any] = {
     "already_using_policy": "Achha, aapke ads pehle se chal rahe hain. Toh hamari team unhe dekh kar aur behtar banane mein madad kar degi.",
     "budget_issue_policy": "Bilkul samajh sakti hoon. Budget ke hisaab se kaam adjust ho jaata hai, hamari team aapko alag-alag tareeke bata degi.",
     "trust_scam_policy": "Hum ek registered marketing team hain aur poori imaandaari se kaam karte hain. Hamare customer reviews aur kaam ki jaankari team aapko de degi.",
-    "angry_lead_policy": "I am sorry for the inconvenience. Main team ko bolkar aapka number remove karwa deti hoon.",
+    "angry_lead_policy": "Maaf kijiye agar aapko pareshani hui. Main bilkul jaldi karungi, bas do chhoti baatein.",
     "process_question": "Pehle aapki zaroorat samajhte hain, phir hamari team ads, follow-up ya automation ka plan banati hai.",
     "demo_question": "Haan, ek chhota demo ya team se baat-cheet rakhi ja sakti hai. Team call par poori jaankari aapko de degi.",
     "timeline_setup_question": "Time aapki zaroorat aur kaam ke hisaab se lagta hai. Baat-cheet ke baad poora plan banta hai.",
@@ -1310,6 +1310,27 @@ def is_opening_permission_continue(text: str) -> bool:
     return False
 
 
+def is_opening_greeting_or_connection_check(text: str) -> bool:
+    """A bare 'hello' / 'are you there' at the opening is a line check, not noise."""
+    value = compact_text(text)
+    if not value:
+        return False
+    greet = {
+        "hello", "hello hello", "hello hello hello", "hi", "hii", "hey",
+        "ji", "haan ji", "hello ji", "yes hello", "hello are you there",
+        "suniye", "suno", "are you there", "you there", "is anyone there",
+        "anyone there", "can you hear me", "hear me", "sun rahe ho",
+        "sun rahe hain", "sun pa rahe ho", "awaaz aa rahi hai",
+    }
+    if value in greet:
+        return True
+    return word_count(value) <= 5 and includes_any(
+        value,
+        ["are you there", "you there", "can you hear", "hear me", "sun rahe",
+         "sun pa rahe", "awaaz aa rahi", "anyone there", "hello hello"],
+    )
+
+
 def is_correction_or_challenge(text: str) -> bool:
     """Recognize a general repair signal, rather than one production phrase."""
     value = normalize_transcript_for_intent(text)
@@ -1643,7 +1664,7 @@ def detect_question_only_intent(text: str) -> str:
         return "who_are_you"
     if includes_any(value, ["where are you calling from", "where calling from", "where are you from", "calling from where", "kaha se call", "kahan se call", "kaha se bol", "kahan se bol", "kaha se baat", "kahan se baat", "aap kaha se", "aap kahan se"]):
         return "where_from"
-    if includes_any(value, ["why did you call", "why are you calling", "what is this call about", "reason for calling", "call kyu", "call kyun", "kyu call", "kyun call", "kisliye call", "kis liye call", "call kisliye", "call ka reason"]):
+    if includes_any(value, ["why did you call", "why are you calling", "what is this call about", "reason for calling", "call kyu", "call kyun", "kyu call", "kyun call", "kisliye call", "kis liye call", "call kisliye", "call ka reason"]) or re.search(r"\bwhy\b[\w ]{0,25}\bcall(?:ing|ed)?\b", value):
         return "why_call"
     if includes_any(value, ["kis service", "kaunsi service", "kaun si service", "konsi service", "kaunsi sevice", "service ke baare", "service ke liye", "kya service", "service kya", "kis cheez ke liye", "kis baare me call", "what service is this", "which service is this", "what is this service"]):
         return "services"
@@ -2890,6 +2911,13 @@ def detect_faq_intent(text: str) -> str:
             "tell me about next in wave",
             "tell me about yourself",
             "are you a robot",
+            "am i talking to a robot",
+            "talking to a robot",
+            "am i talking to a machine",
+            "talking to a machine",
+            "am i speaking to a robot",
+            "am i talking to a person",
+            "am i talking to a human",
             "are you a bot",
             "are you ai",
             "are you a i",
@@ -3104,13 +3132,16 @@ def detect_off_flow_question_intent(text: str, current_state: str = "") -> str:
     if is_wrong_number(text):
         return "wrong_number"
         
-    if includes_any(value, ["irritate", "badtameez", "abuse", "time waste", "dont waste time", "gussa", "angry", "chutiya", "bakwas", "bakwaas"]):
+    if includes_any(value, ["irritate", "badtameez", "abuse", "time waste", "waste of time", "dont waste time", "gussa", "angry", "chutiya", "bakwas", "bakwaas", "stupid", "idiot", "useless", "get lost", "shut up", "nonsense", "rubbish", "bullshit", "bekaar", "faltu", "pareshan mat", "tang mat", "dimag mat"]):
         return "angry_lead"
         
     if includes_any(value, ["already have an agency", "already agency", "already working with", "existing agency", "meri agency hai", "dusri agency", "agency kaam kar rahi", "agency hai"]):
         return "existing_agency"
         
-    if includes_any(value, ["talk to owner", "talk to manager", "owner se baat", "manager se baat", "boss se baat", "senior se baat", "director se baat"]):
+    if includes_any(value, ["talk to owner", "talk to manager", "owner se baat", "manager se baat", "boss se baat", "senior se baat", "director se baat"]) or re.search(
+        r"\b(?:talk|speak|connect|baat)\s+(?:me\s+|karni\s+|karna\s+)?(?:to\s+|hai\s+|se\s+)?(?:a\s+|the\s+|your\s+|any\s+|kisi\s+)?(?:manager|owner|senior|boss|director|incharge|head|maalik|malik)\b",
+        value,
+    ):
         return "talk_to_manager"
         
     if includes_any(value, ["already doing marketing", "already running ads", "ads chal rahe", "already using", "already run", "khud karte hain", "hum khud", "khud hi karte"]):
@@ -3384,6 +3415,7 @@ ENGLISH_BRAIN_REPLIES = {
     "ai_voice_concern": "I totally get that, and honestly I take it as a compliment that you noticed. I'm RIVA, Next In Wave's A I voice assistant, tuned to talk as naturally as possible. On the callback my team can show you the full setup in a quick demo, so you see how smooth it really feels.",
     "greeting": "Hello, this is Riva from Next In Wave.",
     "do_not_call_policy": "Understood. I'm noting your number for do-not-contact.",
+    "angry_lead": "I'm really sorry if I caught you at a bad moment. I'll be very quick, just a couple of small things.",
     "proposal_question": "A custom proposal is shared after the team understands your requirement. Let's confirm the basics first.",
     "commercial_terms": "Commercial terms depend on the scope. The team will share clear details in a short consultation.",
     "out_of_scope": "I can help with your marketing requirement and related services.",
@@ -5517,7 +5549,7 @@ def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], 
         # These next questions already contain the suitable acknowledgement.
         # Leave the prefix empty so a capture cannot produce two in a row.
         "business_understanding": "",
-        "need_discovery": "Got it. ",
+        "need_discovery": "",
         "current_process": "Accha. ",
         "pain_points": "Samajh gayi. ",
         "volume_urgency": "",
@@ -5903,7 +5935,7 @@ def _local_nlu_intent_from_existing_routes(text: str, current_state: str) -> str
         "budget_issue": "budget_issue",
         "trust_scam": "trust_scam",
         "wrong_number": "wrong_number",
-        "angry_lead": "do_not_call",
+        "angry_lead": "angry_lead",
         "human_callback": "human_callback",
         "content_support": "content_support",
         "full_marketing_management": "full_marketing_management",
@@ -6879,6 +6911,23 @@ class Bot1StateController:
                     else OPENING_PERMISSION,
                     "repeat",
                 )
+            if is_opening_greeting_or_connection_check(text):
+                self._set_nlu_metadata(
+                    nlu_result=nlu_result_template(
+                        intent="greeting", confidence=1.0, provider="local_guard"
+                    ),
+                    raw_user_transcript=text,
+                    state_before=state_before,
+                    fields_before=fields_before,
+                )
+                reply = (
+                    "Namaste, main Riva bol rahi hoon Next In Wave se. Aap meri "
+                    "awaaz sun pa rahe hain? Kya abhi do minute baat kar sakte hain?"
+                    if self.fields.get("lead_language") == "hinglish"
+                    else "Hi, this is Riva from Next In Wave. Can you hear me okay? "
+                    "Is now a good time to talk?"
+                )
+                return self._record_and_return(text, reply, "greeting")
 
         # Caller identity, call-purpose, and lead-source questions must never
         # take the optional external-NLU route. They can arrive at any point
@@ -8146,7 +8195,10 @@ class Bot1StateController:
         is_wrong = is_wrong_number(text)
         is_not_int = is_not_interested(text)
 
-        if is_dnc or off_flow_intent == "angry_lead":
+        # Only an explicit opt-out ends the call. Mere frustration / a sharp word
+        # ("time waste", "you idiot") must de-escalate and continue, not drop an
+        # otherwise-engaged lead.
+        if is_dnc:
             self.fields["disposition"] = "do_not_contact"
             self.fields["do_not_contact"] = True
             self.fields["conversation_completed"] = True
@@ -8163,7 +8215,7 @@ class Bot1StateController:
                         "speaker": "bot",
                         "text": next_question,
                         "state": "completed",
-                        "intent": "angry_lead" if off_flow_intent == "angry_lead" else "dnc",
+                        "intent": "dnc",
                     },
                 ]
             )
