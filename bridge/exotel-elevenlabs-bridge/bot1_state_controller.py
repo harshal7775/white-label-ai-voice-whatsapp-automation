@@ -45,14 +45,16 @@ FIELD_BY_STATE = {
 
 OPENING_PERMISSION = (
     "Namaste, main RIVA bol rahi hoon Next In Wave se. "
-    "Aapne AI sales aur marketing automation me interest dikhaya tha. "
-    "Main zyada time nahi lungi. Kya abhi baat kar sakte hain?"
+    "Aapne AI sales aur marketing automation me interest dikhaya tha, "
+    "toh socha aapse khud baat kar loon. "
+    "Kya abhi do minute baat kar sakte hain?"
 )
 
 ENGLISH_OPENING_PERMISSION = (
     "Hi, this is RIVA from Next In Wave. "
-    "You'd shown interest in our AI sales and marketing automation. "
-    "I'll keep this short. Is this a good time to speak?"
+    "You'd shown interest in our AI sales and marketing automation, "
+    "so I thought I'd personally reach out. "
+    "I'll keep it quick — is now a good time to chat?"
 )
 
 
@@ -98,59 +100,61 @@ def opening_permission_for(lead_name: str = "", english: bool = False) -> str:
     if english:
         return (
             f"Hi {name}, this is RIVA from Next In Wave. "
-            "You'd shown interest in our AI sales and marketing automation. "
-            "I'll keep this short. Is this a good time to speak?"
+            "You'd shown interest in our AI sales and marketing automation, "
+            "so I thought I'd personally reach out. "
+            "I'll keep it quick — is now a good time to chat?"
         )
     return (
         f"Namaste {name} ji. Main RIVA bol rahi hoon Next In Wave se. "
-        "Aapne AI sales aur marketing automation me interest dikhaya tha. "
-        "Kya abhi baat kar sakte hain?"
+        "Aapne AI sales aur marketing automation me interest dikhaya tha, "
+        "toh socha aapse khud baat kar loon. "
+        "Kya abhi do minute baat kar sakte hain?"
     )
 
 
 HOLD_REPLY = "Theek hai, main line par hi hoon."
 ENGLISH_HOLD_REPLY = "Sure, I'm on the line."
-UNCLEAR_REPLY = "Maaf kijiye, theek se samajh nahi paayi. Aap ek baar dobara bolenge?"
-BUSY_CALLBACK_QUESTION = "Theek hai. Callback ke liye aapko kaunsa time theek rahega?"
-ENGLISH_BUSY_CALLBACK_QUESTION = "Sure, what callback time would work best?"
-ENGLISH_UNCLEAR_REPLY = "Sorry, that wasn't clear. Could you please say that again?"
+UNCLEAR_REPLY = "Oh, maaf kijiye — main theek se sun nahi paayi. Ek baar phir bata denge?"
+BUSY_CALLBACK_QUESTION = "Bilkul, koi baat nahi. Aapke liye callback ka kaunsa time theek rahega?"
+ENGLISH_BUSY_CALLBACK_QUESTION = "No problem at all — what time would be good for a quick callback?"
+ENGLISH_UNCLEAR_REPLY = "Sorry, I didn't quite catch that — could you say it once more for me?"
 ENGLISH_PARTIAL_CONTINUATION_REPLY = "Please go ahead and finish what you were saying."
 ENGLISH_VOLUME_PARTIAL_CONTINUATION_REPLY = "Please go ahead and finish what you were saying."
 ENGLISH_VOLUME_RANGE_CONFIRMATION_REPLY = "Did you mean 15-16 leads, or starting in 15-16 days?"
-ENGLISH_VOLUME_SIMPLIFIED_QUESTION = "About how many leads come in monthly? When would you like to start?"
+ENGLISH_VOLUME_SIMPLIFIED_QUESTION = "That really helps. Roughly how many leads come in a month, and when would you like to get started?"
 ENGLISH_DECISION_NOT_READY_REPLY = "Understood, no problem at all. Our team will guide you through it."
 VOLUME_PARTIAL_CONTINUATION_REPLY = "Aap apni baat poori kar dijiye, main sun rahi hoon."
 VOLUME_RANGE_CONFIRMATION_REPLY = "Aap 15-16 leads keh rahe hain, ya 15-16 din me start karne ki baat kar rahe hain?"
-VOLUME_SIMPLIFIED_QUESTION = "Mahine me lagbhag kitni leads aati hain? Aur aap kab se start karna chahenge?"
-PARTIAL_CONTINUATION_REPLY = "Aap apni baat poori kar dijiye, main sun rahi hoon."
+VOLUME_SIMPLIFIED_QUESTION = "Isse kaafi madad mili. Mahine mein lagbhag kitni leads aati hain, aur aap kab se shuru karna chahenge?"
+PARTIAL_CONTINUATION_REPLY = "Haan haan, aap aaraam se boliye — main sun rahi hoon."
 OPENING_PERMISSION_CONFIRMED_REPLY = (
-    "Theek hai. Aapka business kya hai, aur aap kis sheher ya area me kaam karte hain?"
+    "Bahut achha. Pehle thoda aapke business ke baare mein bata dijiye — aap karte kya hain, aur kis sheher ya area mein?"
 )
 
 QUESTIONS = {
     "opening_permission": OPENING_PERMISSION,
     "confirm_enquiry": OPENING_PERMISSION,
-    "business_understanding": "Pehle ye bataiye, aapka business kya hai, aur aap kis sheher ya area me kaam karte hain?",
-    "need_discovery": "Samajh gayi. Aapko zyada leads chahiye, ya appointment aur follow-up ka kaam, ya phir poori marketing hum sambhaal lein?",
-    "current_process": "Abhi leads aur follow-up aap kaise sambhaalte hain? Koi ads ya sales team hai, ya sab aap khud hi dekhte hain?",
-    "pain_points": "Samajh gayi. Abhi sabse badi dikkat kya hai? Leads thandi hain, follow-up dheema hai, ya conversion kam hai?",
+    "business_understanding": "Pehle thoda aapke business ke baare mein bata dijiye — aap karte kya hain, aur kis sheher ya area mein?",
+    "need_discovery": "Bahut achha, shukriya. Taaki main sahi tarah madad kar sakoon — aapko mainly zyada leads chahiye, ya appointment aur follow-up ka kaam, ya phir poori marketing hum sambhaal lein?",
+    "current_process": "Samajh gayi. Abhi customers aap kaise laate hain — koi ads chalte hain, chhoti si team hai, ya zyadatar aap khud hi dekhte hain?",
+    "pain_points": "Samajh sakti hoon. Abhi sabse zyada pareshani kis baat ki hai — leads thandi pad jaati hain, follow-up dheema hai, ya kaam ban nahi paata?",
     "volume_urgency": VOLUME_SIMPLIFIED_QUESTION,
-    "decision_readiness": "Accha. Ye decision aap khud lete hain, ya kisi partner ko bhi saath rakhna chahenge?",
-    "scheduling": "Accha. Ek chhoti demo set kar deti hoon, aapke liye kaunsa time theek rahega?",
-    "completed": "Bilkul, maine sab note kar liya hai. Hamari team jaldi aapse baat karegi. Aapka time dene ke liye shukriya.",
+    "decision_readiness": "Achha, theek hai. Ye decision aap khud lete hain, ya kisi partner ko bhi saath rakhna chahenge?",
+    "scheduling": "Bilkul. Ek chhoti si demo aapke liye set kar deti hoon — aapko kaunsa time theek rahega?",
+    "completed": "Bahut bahut shukriya aapke time ke liye — aapse baat karke bahut achha laga. Maine sab note kar liya hai, hamari team bahut jaldi aapse baat karegi. Apna khayal rakhiye!",
 }
 
 ENGLISH_QUESTIONS = {
     "opening_permission": ENGLISH_OPENING_PERMISSION,
     "confirm_enquiry": ENGLISH_OPENING_PERMISSION,
-    "business_understanding": "What is your business? Which city are you targeting?",
-    "need_discovery": "Do you need more leads, appointment booking, follow-up, or full marketing management?",
-    "current_process": "How are you handling leads and follow-up now? Do you already run ads or have a sales team?",
-    "pain_points": "What is the main problem: cold leads, slow follow-up, or low conversion?",
-    "volume_urgency": "About how many leads come in monthly? When would you like to start?",
-    "decision_readiness": "Are you the decision maker? Should we include anyone else on the next call?",
-    "scheduling": "What time works best for a quick demo or consultation?",
-    "completed": "Great, I have noted everything. Our team will connect with you shortly. Thanks for your time.",
+    "business_understanding": "I'd love to understand your business a little — what do you do, and which city are you in?",
+    "need_discovery": "Lovely, thank you. So I can help you the right way — are you mainly looking for more leads, more bookings and follow-up, or would you like us to handle the whole marketing for you?",
+    "current_process": "Got it. And how are you bringing in customers right now — running any ads, a small team, or mostly doing it yourself?",
+    "pain_points": "I understand. What's troubling you the most right now — leads going cold, follow-up being slow, or not enough of them turning into customers?",
+    "volume_urgency": "That really helps. Roughly how many leads come in a month — and when are you hoping to get started?",
+    "decision_readiness": "That's really helpful. Do you usually take these decisions yourself, or would you like to bring a partner along too?",
+    "scheduling": "Wonderful. I'd love to set up a quick demo at a time that suits you — when works best for you?",
+    "completed": "Thank you so much — it was really lovely speaking with you. I've noted everything down, and our team will reach out to you very soon. You take care!",
 }
 
 REPEAT_QUESTIONS = QUESTIONS
@@ -211,7 +215,7 @@ BOT1_BRAIN_DEFAULT_CONFIG: Dict[str, Any] = {
     "already_using_policy": "Achha, aapke ads pehle se chal rahe hain. Toh hamari team unhe dekh kar aur behtar banane mein madad kar degi.",
     "budget_issue_policy": "Bilkul samajh sakti hoon. Budget ke hisaab se kaam adjust ho jaata hai, hamari team aapko alag-alag tareeke bata degi.",
     "trust_scam_policy": "Hum ek registered marketing team hain aur poori imaandaari se kaam karte hain. Hamare customer reviews aur kaam ki jaankari team aapko de degi.",
-    "angry_lead_policy": "I am sorry for the inconvenience. Main team ko bolkar aapka number remove karwa deti hoon.",
+    "angry_lead_policy": "Maaf kijiye agar aapko pareshani hui. Main bilkul jaldi karungi, bas do chhoti baatein.",
     "process_question": "Pehle aapki zaroorat samajhte hain, phir hamari team ads, follow-up ya automation ka plan banati hai.",
     "demo_question": "Haan, ek chhota demo ya team se baat-cheet rakhi ja sakti hai. Team call par poori jaankari aapko de degi.",
     "timeline_setup_question": "Time aapki zaroorat aur kaam ke hisaab se lagta hai. Baat-cheet ke baad poora plan banta hai.",
@@ -899,7 +903,7 @@ FIXED_ANSWER_BANK = {
         "privacy": "Great that you asked. Your contact came to us only through your own marketing enquiry, and I'm simply calling to follow up on that. Your data is never misused or shared, that's a promise.",
         "local_market": "Yes, absolutely. We tailor the plan to your city and your market, because every area works a little differently. My team will guide you based on exactly where you are.",
         "related_unknown": "Our team can clarify the exact answer in a short consultation.",
-        "unrelated_redirect": "Our team can guide you on the remaining details. Let us complete the basic requirement first.",
+        "unrelated_redirect": "I can help with your marketing and how we bring you more customers. What would you like to know?",
     },
 }
 
@@ -951,8 +955,10 @@ def render_bot1_speech_text(text: str, speech_intent: str = "", max_words: int =
     # through to a TTS provider, even though state and fields were already kept
     # outside the API's control.
     value = re.sub(r"<[^>]*>", " ", value)
+    # Strip only exclamatory fake-enthusiasm ("Great!", "Perfect!"), never a word
+    # that simply begins a real sentence ("Great that you asked", "...that's great,").
     value = re.sub(
-        r"\b(?:Great|Awesome|Perfect(?:\s+sir)?|Excellent|Amazing|Bahut\s+badhiya)\b[,!\s]*",
+        r"\b(?:Great|Awesome|Perfect(?:\s+sir)?|Excellent|Amazing|Bahut\s+badhiya)\s*!+\s*",
         "",
         value,
         flags=re.IGNORECASE,
@@ -1201,14 +1207,16 @@ def nlu_model_name(provider: str = None) -> str:
 
 def nlu_timeout_ms() -> int:
     try:
-        # Voice calls must never wait through a multi-second semantic route.
-        # The controller falls back to deterministic/local business answers.
+        # The semantic tie-breaker only runs on genuinely ambiguous turns, where a
+        # short "let me think" pause is natural. A real LLM (gpt-4.1-mini ~1s)
+        # cannot answer inside 800ms, so allow up to ~3s (configurable); the
+        # controller still falls back to the deterministic answer on timeout.
         return min(
-            800,
-            max(100, int(os.getenv("BOT1_EXTERNAL_NLU_TIMEOUT_MS", "800"))),
+            4000,
+            max(100, int(os.getenv("BOT1_EXTERNAL_NLU_TIMEOUT_MS", "2500"))),
         )
     except ValueError:
-        return 800
+        return 2500
 
 
 def nlu_request_timed_out(timeout_or_error: str) -> bool:
@@ -1270,8 +1278,64 @@ def is_opening_permission_continue(text: str) -> bool:
         "\u0906\u0917\u0947 \u092c\u094b\u0932 \u0928\u093e", "\u092c\u094b\u0932 \u092d\u093e\u0908",
         "\u0920\u0940\u0915 \u0939\u0948 \u092c\u094b\u0932\u094b", "\u091a\u0932\u094b \u092c\u094b\u0932\u094b",
     ]
-    return any(term in value for term in roman_continue_terms) or any(
+    if any(term in value for term in roman_continue_terms) or any(
         term in raw for term in devanagari_continue_terms
+    ):
+        return True
+    # The lead is answering "is now a good time?" — almost any non-decline,
+    # non-question reply is a yes. Accept common spoken grants the lists miss
+    # (yeah, yep, fine, alright, "good time", "make it quick", "i have 2 minutes").
+    decline = includes_any(
+        value,
+        ["not now", "not interested", "busy", "baad me", "baad mein", "later",
+         "abhi nahi", "mat karo", "stop calling", "dont call", "do not call",
+         "call me later", "phir karna", "kaat do", "rakhta hu", "rakhti hu",
+         "no thanks", "no thank"],
+    )
+    has_question = "?" in raw or includes_any_word(
+        value,
+        ["kya", "kaun", "kyun", "kyu", "kaise", "kahan", "kaha", "kitna", "kitni",
+         "what", "who", "why", "how", "where", "which", "konsi", "konsa"],
+    )
+    tokens = value.split()
+    affirm = {
+        "yes", "yeah", "yah", "ya", "yep", "yup", "sure", "ok", "okay", "haan",
+        "ha", "han", "fine", "alright", "right", "cool", "good", "great",
+        "perfect", "bilkul", "theek", "thik", "ji", "sahi", "done", "absolutely",
+        "definitely", "sahi hai",
+    }
+    if tokens and not decline and not has_question:
+        if tokens[0] in affirm:
+            return True
+        if includes_any(
+            value,
+            ["good time", "make it quick", "be quick", "make it fast", "two minutes",
+             "2 minutes", "i have time", "thoda time", "time hai", "chalega",
+             "carry on", "fire away", "go for it", "sounds good", "kar lo",
+             "kar lijiye", "sun raha", "sun rahi", "bol sakte", "no problem"],
+        ):
+            return True
+    return False
+
+
+def is_opening_greeting_or_connection_check(text: str) -> bool:
+    """A bare 'hello' / 'are you there' at the opening is a line check, not noise."""
+    value = compact_text(text)
+    if not value:
+        return False
+    greet = {
+        "hello", "hello hello", "hello hello hello", "hi", "hii", "hey",
+        "ji", "haan ji", "hello ji", "yes hello", "hello are you there",
+        "suniye", "suno", "are you there", "you there", "is anyone there",
+        "anyone there", "can you hear me", "hear me", "sun rahe ho",
+        "sun rahe hain", "sun pa rahe ho", "awaaz aa rahi hai",
+    }
+    if value in greet:
+        return True
+    return word_count(value) <= 5 and includes_any(
+        value,
+        ["are you there", "you there", "can you hear", "hear me", "sun rahe",
+         "sun pa rahe", "awaaz aa rahi", "anyone there", "hello hello"],
     )
 
 
@@ -1446,8 +1510,6 @@ def external_nlu_is_eligible(text: str, current_state: str) -> bool:
         or is_acknowledgement_without_answer(text)
     ):
         return False
-    if not is_real_question_or_interruption(text, current_state):
-        return False
     business_terms = {
         "ad", "ads", "automation", "business", "campaign", "content", "package",
         "crm", "lead", "leads", "marketing", "price", "pricing", "funnel",
@@ -1455,7 +1517,22 @@ def external_nlu_is_eligible(text: str, current_state: str) -> bool:
         "competitor", "audience", "landing", "creative", "reporting",
         "service", "services", "seo", "website", "whatsapp",
     }
-    return bool(set(value.split()) & business_terms)
+    # A business-side question is always eligible for the semantic tie-breaker.
+    if is_real_question_or_interruption(text, current_state) and (
+        set(value.split()) & business_terms
+    ):
+        return True
+    # Also let the LLM help understand a messy, off-script ANSWER at a
+    # qualification state (this branch only runs when the local router is already
+    # uncertain, so clear answers stay fast and deterministic).
+    qualification_states = {
+        "business_understanding", "need_discovery", "current_process",
+        "current_lead_process", "pain_points", "volume_urgency",
+        "decision_readiness", "scheduling",
+    }
+    if current_state in qualification_states and len(value.split()) >= 2:
+        return True
+    return False
 
 
 def is_time_only_or_noise(text: str) -> bool:
@@ -1530,17 +1607,28 @@ def is_real_question_or_interruption(text: str, current_state: str = "") -> bool
     if not value or is_non_answer_noise(raw):
         return False
 
-    question_terms = [
-        "why", "what", "where", "which", "who", "how", "can you", "could you",
-        "do you", "does it", "is there", "are there", "will you", "kya", "kyu",
-        "kyun", "kaise", "kaisa", "kaisi", "kahan", "kahaan", "kitna", "kitne", "kaun", "kon",
-        "bata sakte", "bataoge", "samjhao", "explain", "tell me",
+    phrasal_terms = [
+        "can you", "could you", "do you", "does it", "is there", "are there",
+        "will you", "bata sakte", "bataoge", "samjhao", "explain", "tell me",
     ]
-    for term in question_terms:
-        if " " in term:
-            if term in value:
-                return True
-        elif re.search(r"\b" + re.escape(term) + r"\b", value):
+    if includes_any(value, phrasal_terms):
+        return True
+    # Hindi/romanized question words are reliably interrogative anywhere.
+    hindi_wh = [
+        "kya", "kyu", "kyun", "kaise", "kaisa", "kaisi", "kahan", "kahaan",
+        "kitna", "kitne", "kaun", "kon",
+    ]
+    if includes_any_word(value, hindi_wh):
+        return True
+    # English wh-words double as relative pronouns inside declaratives
+    # ("a person who handles calls", "we do it how we like"). Only treat them as
+    # a question when they lead the turn or the turn ends with a question mark.
+    english_wh = ["why", "what", "where", "which", "who", "how"]
+    head = " ".join(value.split()[:3])
+    ends_q = raw.rstrip().endswith("?")
+    for term in english_wh:
+        pat = r"\b" + re.escape(term) + r"\b"
+        if re.search(pat, head) or (ends_q and re.search(pat, value)):
             return True
     if re.search(
         r"[\u0915]\u094d?[\u092f]\u093e|"
@@ -1597,7 +1685,7 @@ def detect_question_only_intent(text: str) -> str:
         return "who_are_you"
     if includes_any(value, ["where are you calling from", "where calling from", "where are you from", "calling from where", "kaha se call", "kahan se call", "kaha se bol", "kahan se bol", "kaha se baat", "kahan se baat", "aap kaha se", "aap kahan se"]):
         return "where_from"
-    if includes_any(value, ["why did you call", "why are you calling", "what is this call about", "reason for calling", "call kyu", "call kyun", "kyu call", "kyun call", "kisliye call", "kis liye call", "call kisliye", "call ka reason"]):
+    if includes_any(value, ["why did you call", "why are you calling", "what is this call about", "reason for calling", "call kyu", "call kyun", "kyu call", "kyun call", "kisliye call", "kis liye call", "call kisliye", "call ka reason"]) or re.search(r"\bwhy\b[\w ]{0,25}\bcall(?:ing|ed)?\b", value):
         return "why_call"
     if includes_any(value, ["kis service", "kaunsi service", "kaun si service", "konsi service", "kaunsi sevice", "service ke baare", "service ke liye", "kya service", "service kya", "kis cheez ke liye", "kis baare me call", "what service is this", "which service is this", "what is this service"]):
         return "services"
@@ -1853,6 +1941,12 @@ def sanitize_nlu_fields(fields: Dict[str, Any], transcript: str, current_state: 
         and current_state == "business_understanding"
         and (clean.get("business_category") or clean.get("city_or_area"))
     )
+    at_volume_number = current_state == "volume_urgency" and bool(
+        detect_monthly_lead_volume(transcript, "volume_urgency")
+    )
+    at_decision_answer = current_state == "decision_readiness" and bool(
+        detect_decision_readiness_fields(transcript)
+    )
     if (
         (pure_question_without_answer or hard_question_only)
         and not preserve_mixed_basic_capture
@@ -1875,6 +1969,14 @@ def sanitize_nlu_fields(fields: Dict[str, Any], transcript: str, current_state: 
                 "callback_time",
                 "early_callback_time",
             ]:
+                # A bare number at volume_urgency only looks like a clock time;
+                # keep the captured volume/urgency instead of wiping it.
+                if at_volume_number and key in {"monthly_lead_volume", "urgency_timeline"}:
+                    continue
+                # A bare "yes"/"haan" at the decision gate is an ack AND the
+                # answer; keep the captured decision instead of wiping it.
+                if at_decision_answer and key in {"decision_maker_status", "include_other_person"}:
+                    continue
                 clean[key] = [] if isinstance(clean[key], list) else ""
     if business_faq_question and not pending_answer and current_state != "scheduling":
         preserve_business_context = bool(clean.get("business_category") or clean.get("city_or_area"))
@@ -1901,7 +2003,11 @@ def sanitize_nlu_fields(fields: Dict[str, Any], transcript: str, current_state: 
     if question_only_intent and current_state != "scheduling":
         clean["callback_time"] = ""
         clean["early_callback_time"] = ""
-    if clean.get("monthly_lead_volume") and not has_lead_volume_context(transcript):
+    if (
+        clean.get("monthly_lead_volume")
+        and not has_lead_volume_context(transcript)
+        and current_state != "volume_urgency"
+    ):
         clean["monthly_lead_volume"] = ""
     if current_state != "scheduling" and is_time_only_or_noise(transcript):
         clean["callback_time"] = ""
@@ -2226,7 +2332,7 @@ def detect_language(text: str) -> str:
     if re.search(r"[\u0900-\u097f]", str(text or "")):
         return "hindi"
     value = normalize(text)
-    if includes_any(value, ["hai", "haan", "nahi", "chahiye", "kaise", "karna"]):
+    if includes_any_word(value, ["hai", "hain", "haan", "han", "nahi", "nahin", "chahiye", "kaise", "karna", "hoon", "raha", "rahi", "rahe", "kya", "aap", "mujhe", "hum"]):
         return "hinglish"
     return "english"
 
@@ -2295,6 +2401,32 @@ def requested_language(text: str) -> str:
     return ""
 
 
+# Unambiguous Hindi content words (do not appear inside English words). A single
+# one of these is enough to switch an English call to Hindi.
+STRONG_HINDI_MARKERS = [
+    "chahiye", "chaiye", "kya", "kyun", "kyu", "kaise", "kaun", "kaunsa",
+    "kaunsi", "konsa", "konsi", "kaun si", "kaun sa", "nahi", "nahin",
+    "mujhe", "mera", "meri", "hum", "humein", "hamein", "karna", "karenge",
+    "karta", "karti", "karte", "raha", "rahe", "rahi", "hoon", "batao",
+    "bataiye", "boliye", "bolo", "kitna", "kitni", "mahine", "mahina",
+    "jaldi", "dukaan", "dukan", "kaam", "sheher", "dono", "bhej", "dijiye",
+    "lijiye", "samajh", "zyada", "thoda", "thodi", "bahut", "bilkul",
+    "kahan", "kab se", "jana hai", "jaanna hai", "sakta", "sakti", "sakte",
+    "hota", "main hi", "mai hi", "chalata", "chalati", "wala", "wali",
+    "milega", "likhte", "likhta", "kapde", "kapda", "kirana",
+    "bhai", "bhaiya", "bhaisaab", "arre", "yaar", "sahab", "saab",
+    "batao na", "bolo na", "suniye", "dekhiye", "haanji",
+]
+
+# Weak / ambiguous tokens (backchannel or STT homophones). On their own they must
+# NOT change an established call's language in either direction.
+LANGUAGE_BACKCHANNEL = {
+    "haan", "han", "haa", "ji", "hmm", "hm", "ok", "okay", "k", "yes",
+    "yeah", "yep", "yup", "accha", "acha", "achha", "theek", "thik",
+    "hai", "hain", "ho", "right", "haanji", "ya", "sure", "hello", "hi",
+}
+
+
 def response_language(text: str, current_language: str) -> str:
     requested = requested_language(text)
     if requested:
@@ -2307,7 +2439,7 @@ def response_language(text: str, current_language: str) -> str:
         return "hinglish"
     if includes_any(value, ["explain in english", "answer in english", "reply in english", "in english please"]):
         return "english"
-    if includes_any_word(
+    hindi_marker_hit = includes_any_word(
         value,
         [
             "kaun",
@@ -2384,8 +2516,7 @@ def response_language(text: str, current_language: str) -> str:
             "jana hai",
             "jaanna hai",
         ],
-    ):
-        return "hinglish"
+    )
     if value in {"yes please", "sure please", "go ahead"}:
         return "english"
     english_markers = [
@@ -2432,13 +2563,40 @@ def response_language(text: str, current_language: str) -> str:
     ]
     bare_wh_markers = ["what ", "which ", "where ", "who ", "how ", "why "]
     strong_english_markers = [m for m in english_markers if m not in bare_wh_markers]
-    if includes_any(value, strong_english_markers) and word_count(value) >= 2:
+    eng_strong_hits = sum(1 for m in strong_english_markers if includes_any_word(value, [m.strip()]))
+    eng_bare_wh = includes_any(value, bare_wh_markers)
+    wc = word_count(value)
+    cur = current_language or "english"
+    strong_hindi_hit = includes_any_word(value, STRONG_HINDI_MARKERS)
+
+    # A turn made only of backchannel / ambiguous tokens (haan, ji, ok, hai...)
+    # keeps the call in its current language — it is agreement, not a switch.
+    word_tokens = re.findall(r"[a-z']+", value)
+    if word_tokens and all(tok in LANGUAGE_BACKCHANNEL for tok in word_tokens):
+        return cur
+
+    english_signal = (
+        eng_strong_hits >= 2
+        or (eng_strong_hits >= 1 and wc >= 4)
+        or (eng_bare_wh and wc >= 4)
+    )
+
+    if cur == "english":
+        # Established/primary English: only a clear Hindi signal flips it. A lone
+        # weak token (hai/haan) or an STT homophone must never switch the call.
+        if strong_hindi_hit:
+            return "hinglish"
         return "english"
-    # A lone English WH-word should not flip an established Hinglish call on a
-    # short, ambiguous turn; only switch when the lead clearly stays in English.
-    if includes_any(value, bare_wh_markers) and word_count(value) >= 4:
+    # Established Hindi/Hinglish: only a clear, multi-word English sentence flips
+    # it; a single English brand word, a disfluent fragment, or a turn that still
+    # carries any Hindi marker (abhi/aati/hai) must not.
+    if english_signal and not strong_hindi_hit and not hindi_marker_hit:
         return "english"
-    return current_language or "english"
+    if hindi_marker_hit or strong_hindi_hit:
+        return "hinglish"
+    if english_signal:
+        return "english"
+    return "hinglish"
 
 
 HINGLISH_SAFE_ANSWER_BANK = {
@@ -2603,20 +2761,30 @@ def is_busy_lead(text: str) -> bool:
 
 def is_hold_intent(text: str) -> bool:
     value = compact_text(text)
-    return includes_any(
+    hold_terms = [
+        "ek minute", "one minute", "ek second", "one sec", "ek sec",
+        "ruko", "ruk jao", "zara ruko", "hold on", "hold", "wait",
+        "pehle suno", "pahle suno", "thoda ruko", "ek minute ruko",
+    ]
+    if not includes_any(value, hold_terms):
+        return False
+    # "wait, who are you?" / "ek minute, price kya hai" is a question with a
+    # filler, not a pure please-hold — do not swallow the real question.
+    if "?" in str(text):
+        return False
+    # "wait, actually no, I meant..." is a correction, not a please-hold.
+    if is_correction_or_challenge(text):
+        return False
+    if includes_any_word(
         value,
-        [
-            "ek minute",
-            "one minute",
-            "ruko",
-            "ruk jao",
-            "hold on",
-            "wait",
-            "pehle suno",
-            "pahle suno",
-            "thoda ruko",
-        ],
-    )
+        ["kya", "kaun", "kyun", "kyu", "kaise", "kitna", "kitni", "kahan",
+         "what", "who", "why", "how", "where", "which", "price", "cost",
+         "charge", "rate", "robot", "bot", "machine"],
+    ):
+        return False
+    if detect_faq_intent(value):
+        return False
+    return True
 
 
 def is_unclear_speech(text: str, current_state: str = "") -> bool:
@@ -2784,6 +2952,13 @@ def detect_faq_intent(text: str) -> str:
             "tell me about next in wave",
             "tell me about yourself",
             "are you a robot",
+            "am i talking to a robot",
+            "talking to a robot",
+            "am i talking to a machine",
+            "talking to a machine",
+            "am i speaking to a robot",
+            "am i talking to a person",
+            "am i talking to a human",
             "are you a bot",
             "are you ai",
             "are you a i",
@@ -2998,13 +3173,16 @@ def detect_off_flow_question_intent(text: str, current_state: str = "") -> str:
     if is_wrong_number(text):
         return "wrong_number"
         
-    if includes_any(value, ["irritate", "badtameez", "abuse", "time waste", "dont waste time", "gussa", "angry", "chutiya", "bakwas", "bakwaas"]):
+    if includes_any(value, ["irritate", "badtameez", "abuse", "time waste", "waste of time", "dont waste time", "gussa", "angry", "chutiya", "bakwas", "bakwaas", "stupid", "idiot", "useless", "get lost", "shut up", "nonsense", "rubbish", "bullshit", "bekaar", "faltu", "pareshan mat", "tang mat", "dimag mat", "fuck", "fucking", "fck", "wtf", "asshole", "bastard", "piss off", "go to hell", "bloody hell", "madarchod", "behenchod", "bhosdi", "gandu", "saala kutta", "kamine", "harami"]):
         return "angry_lead"
         
     if includes_any(value, ["already have an agency", "already agency", "already working with", "existing agency", "meri agency hai", "dusri agency", "agency kaam kar rahi", "agency hai"]):
         return "existing_agency"
         
-    if includes_any(value, ["talk to owner", "talk to manager", "owner se baat", "manager se baat", "boss se baat", "senior se baat", "director se baat"]):
+    if includes_any(value, ["talk to owner", "talk to manager", "owner se baat", "manager se baat", "boss se baat", "senior se baat", "director se baat"]) or re.search(
+        r"\b(?:talk|speak|connect|baat)\s+(?:me\s+|karni\s+|karna\s+)?(?:to\s+|hai\s+|se\s+)?(?:a\s+|the\s+|your\s+|any\s+|kisi\s+)?(?:manager|owner|senior|boss|director|incharge|head|maalik|malik)\b",
+        value,
+    ):
         return "talk_to_manager"
         
     if includes_any(value, ["already doing marketing", "already running ads", "ads chal rahe", "already using", "already run", "khud karte hain", "hum khud", "khud hi karte"]):
@@ -3278,6 +3456,7 @@ ENGLISH_BRAIN_REPLIES = {
     "ai_voice_concern": "I totally get that, and honestly I take it as a compliment that you noticed. I'm RIVA, Next In Wave's A I voice assistant, tuned to talk as naturally as possible. On the callback my team can show you the full setup in a quick demo, so you see how smooth it really feels.",
     "greeting": "Hello, this is Riva from Next In Wave.",
     "do_not_call_policy": "Understood. I'm noting your number for do-not-contact.",
+    "angry_lead": "I'm really sorry if I caught you at a bad moment. I'll be very quick, just a couple of small things.",
     "proposal_question": "A custom proposal is shared after the team understands your requirement. Let's confirm the basics first.",
     "commercial_terms": "Commercial terms depend on the scope. The team will share clear details in a short consultation.",
     "out_of_scope": "I can help with your marketing requirement and related services.",
@@ -3373,7 +3552,9 @@ def bot1_brain_reply(
         return "AI voice natural conversation ke liye tune hoti hai. Final setup team demo me dikha degi."
 
     service_key = detect_bot1_brain_service_key(text, brain, off_flow_intent)
-    if service_key:
+    if service_key and reply_language != "english":
+        # The brain's service_categories answers are Hindi-only; never serve them
+        # to an English lead. English leads fall through to the English fallback.
         answer = bot1_brain_service_answer(brain, service_key)
         if answer:
             return answer
@@ -3700,6 +3881,109 @@ def detect_business_category(text: str) -> str:
                 r"\bdecor\s+business\b",
                 r"\bdecoration\s+business\b",
                 r"\bgifting\s+business\b",
+            ],
+        ),
+        (
+            "grocery store",
+            [
+                r"\bkirana\b",
+                r"\bkiraana\b",
+                r"\bgeneral\s+store\b",
+                r"\bgrocery\b",
+                r"\bprovision\s+store\b",
+                r"\bration\s+(?:shop|store)\b",
+            ],
+        ),
+        (
+            "clothing store",
+            [
+                r"\bkapd[aeo]\b",
+                r"\bkapdo?n?\b",
+                r"\breadymade\b",
+                r"\bgarments?\b",
+                r"\bclothing\b",
+                r"\bcloth(?:es)?\s+(?:shop|store|business|dukaan|dukan)\b",
+                r"\bsaree\b",
+                r"\bgarment\s+(?:shop|store)\b",
+            ],
+        ),
+        (
+            "pharmacy",
+            [
+                r"\bmedical\s+store\b",
+                r"\bpharmacy\b",
+                r"\bchemist\b",
+                r"\bmedicine\s+(?:shop|store)\b",
+                r"\bdawai\b",
+                r"\bdawa\s+(?:shop|store)\b",
+            ],
+        ),
+        (
+            "education",
+            [
+                r"\bcoaching\b",
+                r"\btuition\b",
+                r"\btutorial\b",
+                r"\bclasses\b",
+                r"\bcoaching\s+institute\b",
+            ],
+        ),
+        (
+            "mobile shop",
+            [
+                r"\bmobile\s+(?:shop|store)\b",
+                r"\belectronics?\s+(?:shop|store)\b",
+                r"\brecharge\s+shop\b",
+            ],
+        ),
+        (
+            "jewellery store",
+            [
+                r"\bjewell?ery\b",
+                r"\bjewell?er\b",
+                r"\bsarafa\b",
+                r"\bgold\s+shop\b",
+            ],
+        ),
+        (
+            "bakery",
+            [
+                r"\bbakery\b",
+                r"\bsweet\s+shop\b",
+                r"\bmithai\b",
+                r"\bconfectionery\b",
+            ],
+        ),
+        (
+            "hardware store",
+            [
+                r"\bhardware\b",
+                r"\bsanitary\b",
+                r"\bpaint\s+(?:shop|store)\b",
+            ],
+        ),
+        (
+            "furniture store",
+            [
+                r"\bfurniture\b",
+                r"\bsofa\b",
+            ],
+        ),
+        (
+            "auto garage",
+            [
+                r"\bgarage\b",
+                r"\bworkshop\b",
+                r"\bcar\s+repair\b",
+                r"\bbike\s+repair\b",
+                r"\bservice\s+cent(?:er|re)\b",
+            ],
+        ),
+        (
+            "shop",
+            [
+                r"\bdukaan\b",
+                r"\bdukan\b",
             ],
         ),
     ]
@@ -4122,28 +4406,66 @@ def is_plausible_callback_time_fallback(text: str) -> bool:
 
 def detect_city(text: str) -> str:
     value = normalize(text)
+    # Multi-word names first so "navi mumbai" / "new delhi" win over "mumbai".
     cities = {
-        "ranchi": "Ranchi",
-        "pune": "Pune",
-        "navi mumbai": "Navi Mumbai",
-        "mumbai": "Mumbai",
-        "delhi": "Delhi",
-        "bangalore": "Bangalore",
-        "bengaluru": "Bengaluru",
-        "hyderabad": "Hyderabad",
-        "patna": "Patna",
-        "kolkata": "Kolkata",
-        "jaipur": "Jaipur",
-        "lucknow": "Lucknow",
-        "nagpur": "Nagpur",
-        "nasik": "Nasik",
-        "nashik": "Nasik",
-        "jamshedpur": "Jamshedpur",
+        "navi mumbai": "Navi Mumbai", "new delhi": "Delhi",
+        "greater noida": "Greater Noida", "hubli dharwad": "Hubli",
+        "ranchi": "Ranchi", "pune": "Pune", "mumbai": "Mumbai", "delhi": "Delhi",
+        "bangalore": "Bangalore", "bengaluru": "Bengaluru", "hyderabad": "Hyderabad",
+        "patna": "Patna", "kolkata": "Kolkata", "jaipur": "Jaipur",
+        "lucknow": "Lucknow", "nagpur": "Nagpur", "nasik": "Nasik",
+        "nashik": "Nasik", "jamshedpur": "Jamshedpur", "chennai": "Chennai",
+        "ahmedabad": "Ahmedabad", "surat": "Surat", "indore": "Indore",
+        "bhopal": "Bhopal", "kanpur": "Kanpur", "vadodara": "Vadodara",
+        "baroda": "Vadodara", "rajkot": "Rajkot", "coimbatore": "Coimbatore",
+        "kochi": "Kochi", "cochin": "Kochi", "visakhapatnam": "Visakhapatnam",
+        "vizag": "Visakhapatnam", "vijayawada": "Vijayawada", "thane": "Thane",
+        "faridabad": "Faridabad", "ghaziabad": "Ghaziabad", "ludhiana": "Ludhiana",
+        "agra": "Agra", "varanasi": "Varanasi", "banaras": "Varanasi",
+        "meerut": "Meerut", "amritsar": "Amritsar", "prayagraj": "Prayagraj",
+        "allahabad": "Prayagraj", "raipur": "Raipur", "jodhpur": "Jodhpur",
+        "gwalior": "Gwalior", "dhanbad": "Dhanbad", "bareilly": "Bareilly",
+        "aligarh": "Aligarh", "moradabad": "Moradabad", "mysore": "Mysuru",
+        "mysuru": "Mysuru", "gurgaon": "Gurugram", "gurugram": "Gurugram",
+        "noida": "Noida", "chandigarh": "Chandigarh", "guwahati": "Guwahati",
+        "bhubaneswar": "Bhubaneswar", "cuttack": "Cuttack", "siliguri": "Siliguri",
+        "dehradun": "Dehradun", "udaipur": "Udaipur", "ajmer": "Ajmer",
+        "kota": "Kota", "bhilai": "Bhilai", "jalandhar": "Jalandhar",
+        "madurai": "Madurai", "salem": "Salem", "trichy": "Tiruchirappalli",
+        "tiruchirappalli": "Tiruchirappalli", "warangal": "Warangal",
+        "guntur": "Guntur", "nellore": "Nellore", "belgaum": "Belgaum",
+        "mangalore": "Mangalore", "mangaluru": "Mangalore", "hubli": "Hubli",
+        "solapur": "Solapur", "aurangabad": "Aurangabad", "kolhapur": "Kolhapur",
+        "sangli": "Sangli", "amravati": "Amravati", "nanded": "Nanded",
+        "akola": "Akola", "latur": "Latur", "goa": "Goa", "panaji": "Panaji",
+        "shimla": "Shimla", "jammu": "Jammu", "srinagar": "Srinagar",
+        "thiruvananthapuram": "Thiruvananthapuram", "trivandrum": "Thiruvananthapuram",
+        "kozhikode": "Kozhikode", "calicut": "Kozhikode", "thrissur": "Thrissur",
+        "tirupati": "Tirupati", "tirupur": "Tirupur", "erode": "Erode",
+        "durgapur": "Durgapur", "asansol": "Asansol", "rourkela": "Rourkela",
+        "bokaro": "Bokaro", "muzaffarpur": "Muzaffarpur", "gaya": "Gaya",
+        "bhagalpur": "Bhagalpur", "gorakhpur": "Gorakhpur", "jhansi": "Jhansi",
+        "saharanpur": "Saharanpur", "panipat": "Panipat", "rohtak": "Rohtak",
+        "hisar": "Hisar", "karnal": "Karnal", "ambala": "Ambala",
+        "patiala": "Patiala", "bathinda": "Bathinda", "bikaner": "Bikaner",
+        "bareli": "Bareilly",
     }
     for city, normalized_city in cities.items():
-        if city in value:
+        if re.search(r"\b" + re.escape(city) + r"\b", value):
             return normalized_city
     return ""
+
+
+NON_CITY_FALLBACK_WORDS = {
+    "mahine", "mahina", "month", "months", "week", "hafte", "din", "saal",
+    "customer", "customers", "grahak", "leads", "lead", "sales", "patient",
+    "patients", "students", "student", "clients", "client", "business",
+    "kaam", "dukan", "dukaan", "shop", "store", "koi", "kuch", "nahi",
+    "haan", "ads", "marketing", "online", "website", "growth", "more",
+    "zyada", "this", "here", "there", "abhi", "jaldi", "yes", "okay",
+    "manual", "everything", "nothing", "kabhi", "jyada", "thoda", "bahut",
+    "owner", "myself", "khud", "team", "people", "log",
+}
 
 
 def detect_lead_process(text: str, current_state: str) -> str:
@@ -4255,7 +4577,9 @@ def detect_service_interest(text: str, current_state: str) -> List[str]:
         services.append("full marketing management")
     if explicit_need and includes_any(
         value,
-        ["appointment booking", "appointments", "booking chahiye"],
+        ["appointment booking", "appointments", "booking chahiye", "bookings",
+         "table booking", "table bookings", "reservation", "reservations",
+         "more bookings", "seats", "appointment", "zyada booking"],
     ):
         services.append("appointment booking")
     if explicit_need and includes_token_or_phrase(
@@ -4266,7 +4590,17 @@ def detect_service_interest(text: str, current_state: str) -> List[str]:
     if explicit_need and includes_any(value, ["dono", "dono mein", "both"]) and not includes_any(value, ["issue", "problem", "dikkat", "pareshani"]):
         services.extend(["ads", "automation"])
     if explicit_need and includes_token_or_phrase(
-        value, ["lead generation", "more leads", "zyada leads", "leads"]
+        value,
+        ["lead generation", "more leads", "zyada leads", "leads", "lead",
+         "customers", "customer", "more customers", "zyada customer",
+         "zyada customers", "naye customer", "new customers", "patients",
+         "more patients", "zyada patient", "clients", "more clients",
+         "sales", "more sales", "zyada sales", "enquiries", "enquiry",
+         "inquiries", "inquiry", "students", "more students", "zyada student",
+         "members", "orders", "more orders", "grahak", "zyada grahak",
+         "footfall", "walk ins", "walkins", "walk in", "business badhana", "growth",
+         "admissions", "admission", "revenue", "grow", "grow my business",
+         "more business", "more revenue", "more sales chahiye", "income"],
     ):
         services.append("lead_generation")
     if (
@@ -4298,6 +4632,9 @@ def is_incomplete_pending_answer(text: str, current_state: str) -> bool:
     value = compact_text(text)
     if not value or is_live_fragment(text, current_state):
         return True
+    # At volume_urgency a number (bare, range, or per-day) is a complete answer.
+    if current_state == "volume_urgency" and re.search(r"\d", value):
+        return False
     if current_state not in {
         "business_understanding",
         "need_discovery",
@@ -4355,7 +4692,7 @@ def is_answer_to_pending_question(text: str, current_state: str) -> bool:
         )
     if current_state == "volume_urgency":
         return bool(
-            detect_monthly_lead_volume(answer_text)
+            detect_monthly_lead_volume(answer_text, current_state)
             or detect_urgency(answer_text, current_state)
         ) and (not has_real_question or answer_text != sanitize_user_text(text))
     if current_state == "pain_points":
@@ -4470,6 +4807,18 @@ def detect_urgency(text: str, current_state: str) -> str:
             "tomorrow",
             "day after tomorrow",
             "as soon as possible",
+            "asap",
+            "a s a p",
+            "immediately",
+            "right away",
+            "right now",
+            "instantly",
+            "soon",
+            "turant",
+            "fatafat",
+            "jaldi se jaldi",
+            "jitna jaldi",
+            "abhi se",
             "monday",
             "tuesday",
             "wednesday",
@@ -4643,12 +4992,49 @@ def volume_scale_confirmation_reply(volume: str, english: bool = False) -> str:
     )
 
 
-def detect_monthly_lead_volume(text: str) -> str:
+def detect_monthly_lead_volume(text: str, current_state: str = "") -> str:
     value = normalize(text)
-    if is_time_only_or_noise(text) or not has_lead_volume_context(text):
+    at_volume = current_state == "volume_urgency"
+    if not at_volume and is_time_only_or_noise(text):
         return ""
-    if suspicious_monthly_lead_volume(text):
+    # At volume_urgency a bare number / range IS the answer, so don't require a
+    # volume keyword there; elsewhere keep requiring context to avoid stray digits.
+    if not at_volume and not has_lead_volume_context(text):
         return ""
+    if not at_volume and suspicious_monthly_lead_volume(text):
+        return ""
+    # Per-day / per-week phrasing ("din me 10-12", "roz ka 10", "hafte me 50").
+    has_day = bool(re.search(r"\b(roz|din|daily|pratidin|prati din)\b", value))
+    has_week = bool(re.search(r"\b(hafte|hafte|week|weekly|saptah)\b", value))
+    nums = re.findall(r"\d+", value)
+    if (has_day or has_week) and nums:
+        unit_word = "din" if has_day else "hafte"
+        rng = f"{nums[0]}-{nums[1]}" if len(nums) >= 2 else nums[0]
+        return f"{rng} per {unit_word}"
+    # Hindi number words ("das bees" = 10-20) when a number is the expected answer.
+    if at_volume and not nums:
+        hindi_nums = {"das": 10, "dus": 10, "pandrah": 15, "bees": 20, "bis": 20,
+                      "pachees": 25, "pachis": 25, "tees": 30, "chalis": 40,
+                      "pachas": 50, "pachaas": 50, "sattar": 70, "assi": 80,
+                      "nabbe": 90, "sau": 100}
+        found = [hindi_nums[w] for w in value.split() if w in hindi_nums]
+        if found:
+            if len(found) >= 2:
+                return f"{found[0]}-{found[1]} leads"
+            return f"{found[0]} leads"
+    # English number words ("around fifty", "twenty to thirty") at volume_urgency.
+    if at_volume and not nums:
+        eng_nums = {"five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+                    "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+                    "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
+                    "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30,
+                    "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70,
+                    "eighty": 80, "ninety": 90, "hundred": 100, "dozen": 12}
+        ef = [eng_nums[w] for w in value.split() if w in eng_nums]
+        if ef:
+            if len(ef) >= 2:
+                return f"{ef[0]}-{ef[1]} leads"
+            return f"{ef[0]} leads"
     scaled_match = re.search(
         r"\b(\d+(?:\.\d+)?)\s*(k|thousand|hazar|hazaar|lakh|lac)\s*(?:leads?|enquir(?:y|ies))?\b",
         value,
@@ -4703,7 +5089,15 @@ def detect_decision_readiness_fields(text: str) -> Dict[str, str]:
     if decision_response_is_ambiguous(text):
         return res
     
-    dm_yes = ["yes", "haan", "han", "ha", "ji", "owner", "boss", "myself", "i make", "me only", "decide", "decision maker", "owner hoon", "main hi", "mai hi", "main hoon", "mai hoon"]
+    dm_yes = ["yes", "yeah", "yep", "yup", "haan", "han", "ha", "ji", "owner",
+              "boss", "myself", "i make", "me only", "decide", "decision maker",
+              "owner hoon", "main hi", "mai hi", "main hoon", "mai hoon",
+              "me", "i am", "im", "i'm", "its me", "it's me", "thats me",
+              "that's me", "correct", "i do", "malik", "maalik", "main hu",
+              "mai hu", "mai khud", "main khud", "haan ji", "bilkul main",
+              "मैं ही", "मैं खुद",
+              "मालिक", "मैं हूं",
+              "हाँ मैं", "मैं ही हूं"]
     dm_no = ["no", "nahi", "nahin", "partner", "manager", "director", "boss decides", "not me", "partner decides"]
     
     is_negated = includes_any(value, ["nahi", "nahin", "nhi", "not ", "nope"])
@@ -5220,12 +5614,12 @@ def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], 
         if fields.get("busy_callback_requested"):
             return "Sure. "
         return {
-            "business_understanding": "Got it. ",
-            "need_discovery": "Got it. ",
-            "current_process": "Got it. ",
-            "pain_points": "Got it. ",
-            "volume_urgency": "Got it. ",
-            "decision_readiness": "Got it. ",
+            "business_understanding": "",
+            "need_discovery": "",
+            "current_process": "",
+            "pain_points": "",
+            "volume_urgency": "",
+            "decision_readiness": "",
         }.get(prev_state, "")
     if fields.get("busy_callback_requested"):
         return "Thik hai. "
@@ -5233,9 +5627,9 @@ def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], 
         # These next questions already contain the suitable acknowledgement.
         # Leave the prefix empty so a capture cannot produce two in a row.
         "business_understanding": "",
-        "need_discovery": "Got it. ",
-        "current_process": "Accha. ",
-        "pain_points": "Samajh gayi. ",
+        "need_discovery": "",
+        "current_process": "",
+        "pain_points": "",
         "volume_urgency": "",
         "decision_readiness": "",
     }.get(prev_state, "")
@@ -5292,10 +5686,14 @@ def question_for(state: str, fields: Dict[str, Any], _history: List[Dict[str, An
             if language == "english":
                 return "Which city are you targeting for {}?".format(fields["business_category"])
             return "{} ke liye aap kis city ko target karte hain?".format(fields["business_category"])
-        if fields.get("city_or_area") and not fields.get("business_category"):
+        city_val = str(fields.get("city_or_area") or "").strip()
+        city_is_place = bool(city_val) and word_count(city_val) <= 3 and (
+            bool(detect_city(city_val)) or word_count(city_val) <= 2
+        )
+        if city_val and city_is_place and not fields.get("business_category"):
             if language == "english":
-                return "What business are you running in {}?".format(fields["city_or_area"])
-            return "{} me aapka business kya hai?".format(fields["city_or_area"])
+                return "What business are you running in {}?".format(city_val)
+            return "{} me aapka business kya hai?".format(city_val)
             
     question = questions.get(state, "")
     if fields.get("early_callback_time") and not qualification_gate_complete(fields):
@@ -5422,10 +5820,17 @@ def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
         city_fallback = clean_city_answer(answer_text)
         if not extracted.get("city_or_area") and is_plausible_city_fallback(city_fallback) and not should_block_fallback_capture(answer_text):
             normalized_city = detect_city(city_fallback)
-            if normalized_city and (word_count(city_fallback) == 1 or bool(re.search(r"[\u0900-\u097f]", city_fallback))):
+            if normalized_city:
                 extracted["city_or_area"] = normalized_city
-            else:
-                extracted["city_or_area"] = city_fallback
+            elif (
+                word_count(city_fallback) == 1
+                and re.fullmatch(r"[A-Za-z][A-Za-z'-]{2,20}", str(city_fallback).strip())
+                and normalize(city_fallback) not in NON_CITY_FALLBACK_WORDS
+            ):
+                # Only a single clean proper-noun-like token may be a free-text
+                # city. Never an arbitrary sentence or a time/quantity word (which
+                # produced broken questions and wrong captures like "Is Mahine").
+                extracted["city_or_area"] = str(city_fallback).strip().title()
 
     # Extraction for need_discovery
     service_text = (
@@ -5501,7 +5906,7 @@ def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
 
     # Extraction for volume_urgency
     volume_text = "" if current_state == "volume_urgency" and pure_state_question else answer_text
-    volume = detect_monthly_lead_volume(volume_text)
+    volume = detect_monthly_lead_volume(volume_text, current_state)
     if volume:
         extracted["monthly_lead_volume"] = volume
 
@@ -5517,7 +5922,7 @@ def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
             and not should_block_fallback_capture(volume_text)
         ):
             if "monthly_lead_volume" not in extracted:
-                if volume and has_lead_volume_context(volume_text):
+                if volume and (has_lead_volume_context(volume_text) or current_state == "volume_urgency"):
                     extracted["monthly_lead_volume"] = volume
             if "urgency_timeline" not in extracted:
                 if not includes_any(normalize(volume_text), ["ads", "advertisement", "marketing", "campaign", "lead generation", "follow up"]):
@@ -5608,7 +6013,7 @@ def _local_nlu_intent_from_existing_routes(text: str, current_state: str) -> str
         "budget_issue": "budget_issue",
         "trust_scam": "trust_scam",
         "wrong_number": "wrong_number",
-        "angry_lead": "do_not_call",
+        "angry_lead": "angry_lead",
         "human_callback": "human_callback",
         "content_support": "content_support",
         "full_marketing_management": "full_marketing_management",
@@ -5659,6 +6064,13 @@ def _local_nlu_fields(text: str, current_state: str) -> Dict[str, Any]:
     extracted = extract_fields(text, current_state)
     fields = nlu_blank_fields()
     pending_answer = is_answer_to_pending_question(text, current_state)
+    # A bare affirmative at the decision gate ("yes", "haan", "me", "correct") is
+    # a valid "yes, I'm the decision maker" -- capture it even though it also
+    # looks like a resume token, so the last gate before booking never stalls.
+    if current_state == "decision_readiness" and not extracted.get("decision_maker_status"):
+        dm = detect_decision_readiness_fields(text)
+        if dm.get("decision_maker_status"):
+            extracted.update(dm)
     for key in NLU_FIELD_KEYS:
         if key in extracted:
             fields[key] = extracted[key]
@@ -6173,7 +6585,8 @@ def is_resume_intent(text: str) -> bool:
         "okay", "ok", "continue", "haan bolo", "haan boliye", "ji boliye", "bolo", "boliye",
         "theek hai", "thik hai", "yes", "go ahead", "aage bolo", "aage batao", "haan", "ha",
         "sure", "go on", "proceed", "tell me", "ji", "yes please", "please go ahead",
-        "aap bolo", "toh bolo", "to bolo"
+        "aap bolo", "toh bolo", "to bolo", "yeah", "yep", "yup", "alright", "fine",
+        "carry on", "ji haan", "yeah sure", "ok yes", "yes sure",
     ]
     words = value.split()
     if len(words) <= 4:
@@ -6245,6 +6658,8 @@ class Bot1StateController:
         self.current_state = "opening_permission"
         self.history: List[Dict[str, Any]] = []
         self.exact_next_question = opening_permission_for(self.lead_name, english=True)
+        self._stuck_state: Optional[str] = None
+        self._stuck_count = 0
             
         self.answer_metadata: Dict[str, Any] = {}
         self._reset_answer_metadata()
@@ -6581,6 +6996,23 @@ class Bot1StateController:
                     else OPENING_PERMISSION,
                     "repeat",
                 )
+            if is_opening_greeting_or_connection_check(text):
+                self._set_nlu_metadata(
+                    nlu_result=nlu_result_template(
+                        intent="greeting", confidence=1.0, provider="local_guard"
+                    ),
+                    raw_user_transcript=text,
+                    state_before=state_before,
+                    fields_before=fields_before,
+                )
+                reply = (
+                    "Namaste, main Riva bol rahi hoon Next In Wave se. Aap meri "
+                    "awaaz sun pa rahe hain? Kya abhi do minute baat kar sakte hain?"
+                    if self.fields.get("lead_language") == "hinglish"
+                    else "Hi, this is Riva from Next In Wave. Can you hear me okay? "
+                    "Is now a good time to talk?"
+                )
+                return self._record_and_return(text, reply, "greeting")
 
         # Caller identity, call-purpose, and lead-source questions must never
         # take the optional external-NLU route. They can arrive at any point
@@ -7669,7 +8101,118 @@ class Bot1StateController:
         return self._record_and_return(text, reply, "safe_fallback")
 
     def advance(self, user_text: str) -> Dict[str, Any]:
-        return self._advance_with_nlu(user_text)
+        state_before = self.current_state
+        prev_question = self.exact_next_question
+        result = self._advance_with_nlu(user_text)
+        result = self._guard_against_stuck_loop(user_text, state_before, result)
+        return self._guard_against_verbatim_repeat(user_text, prev_question, result)
+
+    def _guard_against_verbatim_repeat(self, user_text, prev_question, result):
+        """Never speak the byte-identical line three times in a row (filler like
+        'ok ok ok', abuse, or unparsable noise). After two identical repeats,
+        break the loop: move the flow on, or treat repeated filler at the opening
+        as permission to proceed."""
+        new_question = self.exact_next_question
+        if not new_question or new_question != prev_question:
+            self._repeat_count = 0
+            return result
+        self._repeat_count = getattr(self, "_repeat_count", 0) + 1
+        if self._repeat_count < 2:
+            return result
+        self._repeat_count = 0
+        if self.fields.get("conversation_completed"):
+            return result
+        state = self.current_state
+        text = sanitize_user_text(user_text)
+        if state in FIELD_BY_STATE:
+            self._force_capture_field(state, "")
+            nxt = earliest_missing_state(self.fields)
+            self.current_state = nxt
+            if nxt == "completed":
+                self.fields["conversation_completed"] = True
+            return self._record_and_return(
+                text, question_for(nxt, self.fields, self.history), "continue"
+            )
+        if state in {"opening_permission", "confirm_enquiry"}:
+            self.fields["enquiry_confirmed"] = True
+            self.current_state = "business_understanding"
+            return self._record_and_return(
+                text, question_for("business_understanding", self.fields, self.history),
+                "continue",
+            )
+        return result
+
+    def _force_capture_field(self, state: str, text: str) -> None:
+        """Accept the lead's own words for a field so the flow can move on."""
+        clean = sanitize_user_text(text).strip(" .,!?")
+        if state == "business_understanding":
+            if not self.fields.get("business_category"):
+                self.fields["business_category"] = clean[:40] or "general business"
+            elif not self.fields.get("city_or_area"):
+                self.fields["city_or_area"] = clean[:30] or "not specified"
+        elif state == "need_discovery":
+            self.fields["service_interest"] = ["lead_generation"]
+        elif state == "current_process":
+            self.fields["current_lead_process"] = clean[:60] or "not specified"
+        elif state == "pain_points":
+            self.fields["pain_points"] = ["other stated pain"]
+        elif state == "volume_urgency":
+            if not self.fields.get("monthly_lead_volume"):
+                self.fields["monthly_lead_volume"] = (
+                    clean[:40] if re.search(r"\d", clean) else "not specified"
+                )
+            if not self.fields.get("urgency_timeline"):
+                self.fields["urgency_timeline"] = "flexible"
+        elif state == "decision_readiness":
+            self.fields["decision_maker_status"] = "decision_maker"
+        elif state == "scheduling":
+            self.fields["callback_time"] = clean[:40] or "flexible"
+
+    def _guard_against_stuck_loop(self, user_text, state_before, result):
+        """Never loop the same qualification question forever. After the lead has
+        given two genuine answer attempts that we failed to parse, accept their
+        words for that field and advance instead of re-asking a third time."""
+        field_before = FIELD_BY_STATE.get(state_before)
+        if (
+            not field_before
+            or result.get("current_state") != state_before
+            or self.fields.get("conversation_completed")
+        ):
+            self._stuck_state = result.get("current_state")
+            self._stuck_count = 0
+            return result
+        text = sanitize_user_text(user_text)
+        genuine = (
+            meaningful_text(text)
+            and not is_real_question_or_interruption(text, state_before)
+            and not detect_faq_intent(text)
+            and not detect_off_flow_question_intent(text)
+            and not is_busy_lead(text)
+            and not is_hold_intent(text)
+            and not is_not_interested(text)
+            and not is_do_not_contact(text)
+            and not is_wrong_number(text)
+        )
+        still_missing = earliest_missing_state(self.fields) == state_before
+        if not (genuine and still_missing):
+            self._stuck_state = state_before
+            self._stuck_count = 0
+            return result
+        if getattr(self, "_stuck_state", None) == state_before:
+            self._stuck_count = getattr(self, "_stuck_count", 0) + 1
+        else:
+            self._stuck_state = state_before
+            self._stuck_count = 1
+        if self._stuck_count < 2:
+            return result
+        self._stuck_count = 0
+        self._force_capture_field(state_before, text)
+        next_state = earliest_missing_state(self.fields)
+        self.current_state = next_state
+        if next_state == "completed":
+            self.fields["conversation_completed"] = True
+        bot_text = question_for(next_state, self.fields, self.history)
+        return self._record_and_return(text, bot_text, "continue")
 
     def trace_advance(self, user_text: str) -> Dict[str, Any]:
         """Return local routing evidence for tests and dry-runs without secrets."""
@@ -7774,7 +8317,10 @@ class Bot1StateController:
         is_wrong = is_wrong_number(text)
         is_not_int = is_not_interested(text)
 
-        if is_dnc or off_flow_intent == "angry_lead":
+        # Only an explicit opt-out ends the call. Mere frustration / a sharp word
+        # ("time waste", "you idiot") must de-escalate and continue, not drop an
+        # otherwise-engaged lead.
+        if is_dnc:
             self.fields["disposition"] = "do_not_contact"
             self.fields["do_not_contact"] = True
             self.fields["conversation_completed"] = True
@@ -7791,7 +8337,7 @@ class Bot1StateController:
                         "speaker": "bot",
                         "text": next_question,
                         "state": "completed",
-                        "intent": "angry_lead" if off_flow_intent == "angry_lead" else "dnc",
+                        "intent": "dnc",
                     },
                 ]
             )
