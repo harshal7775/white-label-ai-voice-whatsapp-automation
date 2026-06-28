@@ -1508,8 +1508,6 @@ def external_nlu_is_eligible(text: str, current_state: str) -> bool:
         or is_acknowledgement_without_answer(text)
     ):
         return False
-    if not is_real_question_or_interruption(text, current_state):
-        return False
     business_terms = {
         "ad", "ads", "automation", "business", "campaign", "content", "package",
         "crm", "lead", "leads", "marketing", "price", "pricing", "funnel",
@@ -1517,7 +1515,22 @@ def external_nlu_is_eligible(text: str, current_state: str) -> bool:
         "competitor", "audience", "landing", "creative", "reporting",
         "service", "services", "seo", "website", "whatsapp",
     }
-    return bool(set(value.split()) & business_terms)
+    # A business-side question is always eligible for the semantic tie-breaker.
+    if is_real_question_or_interruption(text, current_state) and (
+        set(value.split()) & business_terms
+    ):
+        return True
+    # Also let the LLM help understand a messy, off-script ANSWER at a
+    # qualification state (this branch only runs when the local router is already
+    # uncertain, so clear answers stay fast and deterministic).
+    qualification_states = {
+        "business_understanding", "need_discovery", "current_process",
+        "current_lead_process", "pain_points", "volume_urgency",
+        "decision_readiness", "scheduling",
+    }
+    if current_state in qualification_states and len(value.split()) >= 2:
+        return True
+    return False
 
 
 def is_time_only_or_noise(text: str) -> bool:
