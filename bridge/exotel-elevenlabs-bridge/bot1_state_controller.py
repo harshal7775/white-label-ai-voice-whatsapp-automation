@@ -903,7 +903,7 @@ FIXED_ANSWER_BANK = {
         "privacy": "Great that you asked. Your contact came to us only through your own marketing enquiry, and I'm simply calling to follow up on that. Your data is never misused or shared, that's a promise.",
         "local_market": "Yes, absolutely. We tailor the plan to your city and your market, because every area works a little differently. My team will guide you based on exactly where you are.",
         "related_unknown": "Our team can clarify the exact answer in a short consultation.",
-        "unrelated_redirect": "Our team can guide you on the remaining details. Let us complete the basic requirement first.",
+        "unrelated_redirect": "I can help with your marketing and how we bring you more customers. What would you like to know?",
     },
 }
 
@@ -1207,14 +1207,16 @@ def nlu_model_name(provider: str = None) -> str:
 
 def nlu_timeout_ms() -> int:
     try:
-        # Voice calls must never wait through a multi-second semantic route.
-        # The controller falls back to deterministic/local business answers.
+        # The semantic tie-breaker only runs on genuinely ambiguous turns, where a
+        # short "let me think" pause is natural. A real LLM (gpt-4.1-mini ~1s)
+        # cannot answer inside 800ms, so allow up to ~3s (configurable); the
+        # controller still falls back to the deterministic answer on timeout.
         return min(
-            800,
-            max(100, int(os.getenv("BOT1_EXTERNAL_NLU_TIMEOUT_MS", "800"))),
+            4000,
+            max(100, int(os.getenv("BOT1_EXTERNAL_NLU_TIMEOUT_MS", "2500"))),
         )
     except ValueError:
-        return 800
+        return 2500
 
 
 def nlu_request_timed_out(timeout_or_error: str) -> bool:
@@ -2769,6 +2771,9 @@ def is_hold_intent(text: str) -> bool:
     # "wait, who are you?" / "ek minute, price kya hai" is a question with a
     # filler, not a pure please-hold — do not swallow the real question.
     if "?" in str(text):
+        return False
+    # "wait, actually no, I meant..." is a correction, not a please-hold.
+    if is_correction_or_challenge(text):
         return False
     if includes_any_word(
         value,
