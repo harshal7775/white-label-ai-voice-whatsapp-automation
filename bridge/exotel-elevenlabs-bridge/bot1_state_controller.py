@@ -1270,9 +1270,44 @@ def is_opening_permission_continue(text: str) -> bool:
         "\u0906\u0917\u0947 \u092c\u094b\u0932 \u0928\u093e", "\u092c\u094b\u0932 \u092d\u093e\u0908",
         "\u0920\u0940\u0915 \u0939\u0948 \u092c\u094b\u0932\u094b", "\u091a\u0932\u094b \u092c\u094b\u0932\u094b",
     ]
-    return any(term in value for term in roman_continue_terms) or any(
+    if any(term in value for term in roman_continue_terms) or any(
         term in raw for term in devanagari_continue_terms
+    ):
+        return True
+    # The lead is answering "is now a good time?" — almost any non-decline,
+    # non-question reply is a yes. Accept common spoken grants the lists miss
+    # (yeah, yep, fine, alright, "good time", "make it quick", "i have 2 minutes").
+    decline = includes_any(
+        value,
+        ["not now", "not interested", "busy", "baad me", "baad mein", "later",
+         "abhi nahi", "mat karo", "stop calling", "dont call", "do not call",
+         "call me later", "phir karna", "kaat do", "rakhta hu", "rakhti hu",
+         "no thanks", "no thank"],
     )
+    has_question = "?" in raw or includes_any_word(
+        value,
+        ["kya", "kaun", "kyun", "kyu", "kaise", "kahan", "kaha", "kitna", "kitni",
+         "what", "who", "why", "how", "where", "which", "konsi", "konsa"],
+    )
+    tokens = value.split()
+    affirm = {
+        "yes", "yeah", "yah", "ya", "yep", "yup", "sure", "ok", "okay", "haan",
+        "ha", "han", "fine", "alright", "right", "cool", "good", "great",
+        "perfect", "bilkul", "theek", "thik", "ji", "sahi", "done", "absolutely",
+        "definitely", "sahi hai",
+    }
+    if tokens and not decline and not has_question:
+        if tokens[0] in affirm:
+            return True
+        if includes_any(
+            value,
+            ["good time", "make it quick", "be quick", "make it fast", "two minutes",
+             "2 minutes", "i have time", "thoda time", "time hai", "chalega",
+             "carry on", "fire away", "go for it", "sounds good", "kar lo",
+             "kar lijiye", "sun raha", "sun rahi", "bol sakte", "no problem"],
+        ):
+            return True
+    return False
 
 
 def is_correction_or_challenge(text: str) -> bool:
@@ -1530,17 +1565,28 @@ def is_real_question_or_interruption(text: str, current_state: str = "") -> bool
     if not value or is_non_answer_noise(raw):
         return False
 
-    question_terms = [
-        "why", "what", "where", "which", "who", "how", "can you", "could you",
-        "do you", "does it", "is there", "are there", "will you", "kya", "kyu",
-        "kyun", "kaise", "kaisa", "kaisi", "kahan", "kahaan", "kitna", "kitne", "kaun", "kon",
-        "bata sakte", "bataoge", "samjhao", "explain", "tell me",
+    phrasal_terms = [
+        "can you", "could you", "do you", "does it", "is there", "are there",
+        "will you", "bata sakte", "bataoge", "samjhao", "explain", "tell me",
     ]
-    for term in question_terms:
-        if " " in term:
-            if term in value:
-                return True
-        elif re.search(r"\b" + re.escape(term) + r"\b", value):
+    if includes_any(value, phrasal_terms):
+        return True
+    # Hindi/romanized question words are reliably interrogative anywhere.
+    hindi_wh = [
+        "kya", "kyu", "kyun", "kaise", "kaisa", "kaisi", "kahan", "kahaan",
+        "kitna", "kitne", "kaun", "kon",
+    ]
+    if includes_any_word(value, hindi_wh):
+        return True
+    # English wh-words double as relative pronouns inside declaratives
+    # ("a person who handles calls", "we do it how we like"). Only treat them as
+    # a question when they lead the turn or the turn ends with a question mark.
+    english_wh = ["why", "what", "where", "which", "who", "how"]
+    head = " ".join(value.split()[:3])
+    ends_q = raw.rstrip().endswith("?")
+    for term in english_wh:
+        pat = r"\b" + re.escape(term) + r"\b"
+        if re.search(pat, head) or (ends_q and re.search(pat, value)):
             return True
     if re.search(
         r"[\u0915]\u094d?[\u092f]\u093e|"
@@ -1901,7 +1947,11 @@ def sanitize_nlu_fields(fields: Dict[str, Any], transcript: str, current_state: 
     if question_only_intent and current_state != "scheduling":
         clean["callback_time"] = ""
         clean["early_callback_time"] = ""
-    if clean.get("monthly_lead_volume") and not has_lead_volume_context(transcript):
+    if (
+        clean.get("monthly_lead_volume")
+        and not has_lead_volume_context(transcript)
+        and current_state != "volume_urgency"
+    ):
         clean["monthly_lead_volume"] = ""
     if current_state != "scheduling" and is_time_only_or_noise(transcript):
         clean["callback_time"] = ""
@@ -2226,7 +2276,7 @@ def detect_language(text: str) -> str:
     if re.search(r"[\u0900-\u097f]", str(text or "")):
         return "hindi"
     value = normalize(text)
-    if includes_any(value, ["hai", "haan", "nahi", "chahiye", "kaise", "karna"]):
+    if includes_any_word(value, ["hai", "hain", "haan", "han", "nahi", "nahin", "chahiye", "kaise", "karna", "hoon", "raha", "rahi", "rahe", "kya", "aap", "mujhe", "hum"]):
         return "hinglish"
     return "english"
 
@@ -2295,6 +2345,30 @@ def requested_language(text: str) -> str:
     return ""
 
 
+# Unambiguous Hindi content words (do not appear inside English words). A single
+# one of these is enough to switch an English call to Hindi.
+STRONG_HINDI_MARKERS = [
+    "chahiye", "chaiye", "kya", "kyun", "kyu", "kaise", "kaun", "kaunsa",
+    "kaunsi", "konsa", "konsi", "kaun si", "kaun sa", "nahi", "nahin",
+    "mujhe", "mera", "meri", "hum", "humein", "hamein", "karna", "karenge",
+    "karta", "karti", "karte", "raha", "rahe", "rahi", "hoon", "batao",
+    "bataiye", "boliye", "bolo", "kitna", "kitni", "mahine", "mahina",
+    "jaldi", "dukaan", "dukan", "kaam", "sheher", "dono", "bhej", "dijiye",
+    "lijiye", "samajh", "zyada", "thoda", "thodi", "bahut", "bilkul",
+    "kahan", "kab se", "jana hai", "jaanna hai", "sakta", "sakti", "sakte",
+    "hota", "main hi", "mai hi", "chalata", "chalati", "wala", "wali",
+    "milega", "likhte", "likhta", "kapde", "kapda", "kirana",
+]
+
+# Weak / ambiguous tokens (backchannel or STT homophones). On their own they must
+# NOT change an established call's language in either direction.
+LANGUAGE_BACKCHANNEL = {
+    "haan", "han", "haa", "ji", "hmm", "hm", "ok", "okay", "k", "yes",
+    "yeah", "yep", "yup", "accha", "acha", "achha", "theek", "thik",
+    "hai", "hain", "ho", "right", "haanji", "ya", "sure", "hello", "hi",
+}
+
+
 def response_language(text: str, current_language: str) -> str:
     requested = requested_language(text)
     if requested:
@@ -2307,7 +2381,7 @@ def response_language(text: str, current_language: str) -> str:
         return "hinglish"
     if includes_any(value, ["explain in english", "answer in english", "reply in english", "in english please"]):
         return "english"
-    if includes_any_word(
+    hindi_marker_hit = includes_any_word(
         value,
         [
             "kaun",
@@ -2384,8 +2458,7 @@ def response_language(text: str, current_language: str) -> str:
             "jana hai",
             "jaanna hai",
         ],
-    ):
-        return "hinglish"
+    )
     if value in {"yes please", "sure please", "go ahead"}:
         return "english"
     english_markers = [
@@ -2432,13 +2505,39 @@ def response_language(text: str, current_language: str) -> str:
     ]
     bare_wh_markers = ["what ", "which ", "where ", "who ", "how ", "why "]
     strong_english_markers = [m for m in english_markers if m not in bare_wh_markers]
-    if includes_any(value, strong_english_markers) and word_count(value) >= 2:
+    eng_strong_hits = sum(1 for m in strong_english_markers if m in value)
+    eng_bare_wh = includes_any(value, bare_wh_markers)
+    wc = word_count(value)
+    cur = current_language or "english"
+    strong_hindi_hit = includes_any_word(value, STRONG_HINDI_MARKERS)
+
+    # A turn made only of backchannel / ambiguous tokens (haan, ji, ok, hai...)
+    # keeps the call in its current language — it is agreement, not a switch.
+    word_tokens = re.findall(r"[a-z']+", value)
+    if word_tokens and all(tok in LANGUAGE_BACKCHANNEL for tok in word_tokens):
+        return cur
+
+    english_signal = (
+        eng_strong_hits >= 2
+        or (eng_strong_hits >= 1 and wc >= 4)
+        or (eng_bare_wh and wc >= 4)
+    )
+
+    if cur == "english":
+        # Established/primary English: only a clear Hindi signal flips it. A lone
+        # weak token (hai/haan) or an STT homophone must never switch the call.
+        if strong_hindi_hit:
+            return "hinglish"
         return "english"
-    # A lone English WH-word should not flip an established Hinglish call on a
-    # short, ambiguous turn; only switch when the lead clearly stays in English.
-    if includes_any(value, bare_wh_markers) and word_count(value) >= 4:
+    # Established Hindi/Hinglish: only a clear, multi-word English sentence flips
+    # it; a single English brand word or a disfluent fragment must not.
+    if english_signal and not strong_hindi_hit:
         return "english"
-    return current_language or "english"
+    if hindi_marker_hit or strong_hindi_hit:
+        return "hinglish"
+    if english_signal:
+        return "english"
+    return "hinglish"
 
 
 HINGLISH_SAFE_ANSWER_BANK = {
@@ -2603,20 +2702,27 @@ def is_busy_lead(text: str) -> bool:
 
 def is_hold_intent(text: str) -> bool:
     value = compact_text(text)
-    return includes_any(
+    hold_terms = [
+        "ek minute", "one minute", "ek second", "one sec", "ek sec",
+        "ruko", "ruk jao", "zara ruko", "hold on", "hold", "wait",
+        "pehle suno", "pahle suno", "thoda ruko", "ek minute ruko",
+    ]
+    if not includes_any(value, hold_terms):
+        return False
+    # "wait, who are you?" / "ek minute, price kya hai" is a question with a
+    # filler, not a pure please-hold — do not swallow the real question.
+    if "?" in str(text):
+        return False
+    if includes_any_word(
         value,
-        [
-            "ek minute",
-            "one minute",
-            "ruko",
-            "ruk jao",
-            "hold on",
-            "wait",
-            "pehle suno",
-            "pahle suno",
-            "thoda ruko",
-        ],
-    )
+        ["kya", "kaun", "kyun", "kyu", "kaise", "kitna", "kitni", "kahan",
+         "what", "who", "why", "how", "where", "which", "price", "cost",
+         "charge", "rate", "robot", "bot", "machine"],
+    ):
+        return False
+    if detect_faq_intent(value):
+        return False
+    return True
 
 
 def is_unclear_speech(text: str, current_state: str = "") -> bool:
@@ -3702,6 +3808,109 @@ def detect_business_category(text: str) -> str:
                 r"\bgifting\s+business\b",
             ],
         ),
+        (
+            "grocery store",
+            [
+                r"\bkirana\b",
+                r"\bkiraana\b",
+                r"\bgeneral\s+store\b",
+                r"\bgrocery\b",
+                r"\bprovision\s+store\b",
+                r"\bration\s+(?:shop|store)\b",
+            ],
+        ),
+        (
+            "clothing store",
+            [
+                r"\bkapd[aeo]\b",
+                r"\bkapdo?n?\b",
+                r"\breadymade\b",
+                r"\bgarments?\b",
+                r"\bclothing\b",
+                r"\bcloth(?:es)?\s+(?:shop|store|business|dukaan|dukan)\b",
+                r"\bsaree\b",
+                r"\bgarment\s+(?:shop|store)\b",
+            ],
+        ),
+        (
+            "pharmacy",
+            [
+                r"\bmedical\s+store\b",
+                r"\bpharmacy\b",
+                r"\bchemist\b",
+                r"\bmedicine\s+(?:shop|store)\b",
+                r"\bdawai\b",
+                r"\bdawa\s+(?:shop|store)\b",
+            ],
+        ),
+        (
+            "education",
+            [
+                r"\bcoaching\b",
+                r"\btuition\b",
+                r"\btutorial\b",
+                r"\bclasses\b",
+                r"\bcoaching\s+institute\b",
+            ],
+        ),
+        (
+            "mobile shop",
+            [
+                r"\bmobile\s+(?:shop|store)\b",
+                r"\belectronics?\s+(?:shop|store)\b",
+                r"\brecharge\s+shop\b",
+            ],
+        ),
+        (
+            "jewellery store",
+            [
+                r"\bjewell?ery\b",
+                r"\bjewell?er\b",
+                r"\bsarafa\b",
+                r"\bgold\s+shop\b",
+            ],
+        ),
+        (
+            "bakery",
+            [
+                r"\bbakery\b",
+                r"\bsweet\s+shop\b",
+                r"\bmithai\b",
+                r"\bconfectionery\b",
+            ],
+        ),
+        (
+            "hardware store",
+            [
+                r"\bhardware\b",
+                r"\bsanitary\b",
+                r"\bpaint\s+(?:shop|store)\b",
+            ],
+        ),
+        (
+            "furniture store",
+            [
+                r"\bfurniture\b",
+                r"\bsofa\b",
+            ],
+        ),
+        (
+            "auto garage",
+            [
+                r"\bgarage\b",
+                r"\bworkshop\b",
+                r"\bcar\s+repair\b",
+                r"\bbike\s+repair\b",
+                r"\bservice\s+cent(?:er|re)\b",
+            ],
+        ),
+        (
+            "shop",
+            [
+                r"\bdukaan\b",
+                r"\bdukan\b",
+            ],
+        ),
     ]
     for category, patterns in category_aliases:
         if any(re.search(pattern, value) for pattern in patterns):
@@ -4122,28 +4331,66 @@ def is_plausible_callback_time_fallback(text: str) -> bool:
 
 def detect_city(text: str) -> str:
     value = normalize(text)
+    # Multi-word names first so "navi mumbai" / "new delhi" win over "mumbai".
     cities = {
-        "ranchi": "Ranchi",
-        "pune": "Pune",
-        "navi mumbai": "Navi Mumbai",
-        "mumbai": "Mumbai",
-        "delhi": "Delhi",
-        "bangalore": "Bangalore",
-        "bengaluru": "Bengaluru",
-        "hyderabad": "Hyderabad",
-        "patna": "Patna",
-        "kolkata": "Kolkata",
-        "jaipur": "Jaipur",
-        "lucknow": "Lucknow",
-        "nagpur": "Nagpur",
-        "nasik": "Nasik",
-        "nashik": "Nasik",
-        "jamshedpur": "Jamshedpur",
+        "navi mumbai": "Navi Mumbai", "new delhi": "Delhi",
+        "greater noida": "Greater Noida", "hubli dharwad": "Hubli",
+        "ranchi": "Ranchi", "pune": "Pune", "mumbai": "Mumbai", "delhi": "Delhi",
+        "bangalore": "Bangalore", "bengaluru": "Bengaluru", "hyderabad": "Hyderabad",
+        "patna": "Patna", "kolkata": "Kolkata", "jaipur": "Jaipur",
+        "lucknow": "Lucknow", "nagpur": "Nagpur", "nasik": "Nasik",
+        "nashik": "Nasik", "jamshedpur": "Jamshedpur", "chennai": "Chennai",
+        "ahmedabad": "Ahmedabad", "surat": "Surat", "indore": "Indore",
+        "bhopal": "Bhopal", "kanpur": "Kanpur", "vadodara": "Vadodara",
+        "baroda": "Vadodara", "rajkot": "Rajkot", "coimbatore": "Coimbatore",
+        "kochi": "Kochi", "cochin": "Kochi", "visakhapatnam": "Visakhapatnam",
+        "vizag": "Visakhapatnam", "vijayawada": "Vijayawada", "thane": "Thane",
+        "faridabad": "Faridabad", "ghaziabad": "Ghaziabad", "ludhiana": "Ludhiana",
+        "agra": "Agra", "varanasi": "Varanasi", "banaras": "Varanasi",
+        "meerut": "Meerut", "amritsar": "Amritsar", "prayagraj": "Prayagraj",
+        "allahabad": "Prayagraj", "raipur": "Raipur", "jodhpur": "Jodhpur",
+        "gwalior": "Gwalior", "dhanbad": "Dhanbad", "bareilly": "Bareilly",
+        "aligarh": "Aligarh", "moradabad": "Moradabad", "mysore": "Mysuru",
+        "mysuru": "Mysuru", "gurgaon": "Gurugram", "gurugram": "Gurugram",
+        "noida": "Noida", "chandigarh": "Chandigarh", "guwahati": "Guwahati",
+        "bhubaneswar": "Bhubaneswar", "cuttack": "Cuttack", "siliguri": "Siliguri",
+        "dehradun": "Dehradun", "udaipur": "Udaipur", "ajmer": "Ajmer",
+        "kota": "Kota", "bhilai": "Bhilai", "jalandhar": "Jalandhar",
+        "madurai": "Madurai", "salem": "Salem", "trichy": "Tiruchirappalli",
+        "tiruchirappalli": "Tiruchirappalli", "warangal": "Warangal",
+        "guntur": "Guntur", "nellore": "Nellore", "belgaum": "Belgaum",
+        "mangalore": "Mangalore", "mangaluru": "Mangalore", "hubli": "Hubli",
+        "solapur": "Solapur", "aurangabad": "Aurangabad", "kolhapur": "Kolhapur",
+        "sangli": "Sangli", "amravati": "Amravati", "nanded": "Nanded",
+        "akola": "Akola", "latur": "Latur", "goa": "Goa", "panaji": "Panaji",
+        "shimla": "Shimla", "jammu": "Jammu", "srinagar": "Srinagar",
+        "thiruvananthapuram": "Thiruvananthapuram", "trivandrum": "Thiruvananthapuram",
+        "kozhikode": "Kozhikode", "calicut": "Kozhikode", "thrissur": "Thrissur",
+        "tirupati": "Tirupati", "tirupur": "Tirupur", "erode": "Erode",
+        "durgapur": "Durgapur", "asansol": "Asansol", "rourkela": "Rourkela",
+        "bokaro": "Bokaro", "muzaffarpur": "Muzaffarpur", "gaya": "Gaya",
+        "bhagalpur": "Bhagalpur", "gorakhpur": "Gorakhpur", "jhansi": "Jhansi",
+        "saharanpur": "Saharanpur", "panipat": "Panipat", "rohtak": "Rohtak",
+        "hisar": "Hisar", "karnal": "Karnal", "ambala": "Ambala",
+        "patiala": "Patiala", "bathinda": "Bathinda", "bikaner": "Bikaner",
+        "bareli": "Bareilly",
     }
     for city, normalized_city in cities.items():
-        if city in value:
+        if re.search(r"\b" + re.escape(city) + r"\b", value):
             return normalized_city
     return ""
+
+
+NON_CITY_FALLBACK_WORDS = {
+    "mahine", "mahina", "month", "months", "week", "hafte", "din", "saal",
+    "customer", "customers", "grahak", "leads", "lead", "sales", "patient",
+    "patients", "students", "student", "clients", "client", "business",
+    "kaam", "dukan", "dukaan", "shop", "store", "koi", "kuch", "nahi",
+    "haan", "ads", "marketing", "online", "website", "growth", "more",
+    "zyada", "this", "here", "there", "abhi", "jaldi", "yes", "okay",
+    "manual", "everything", "nothing", "kabhi", "jyada", "thoda", "bahut",
+    "owner", "myself", "khud", "team", "people", "log",
+}
 
 
 def detect_lead_process(text: str, current_state: str) -> str:
@@ -4255,7 +4502,9 @@ def detect_service_interest(text: str, current_state: str) -> List[str]:
         services.append("full marketing management")
     if explicit_need and includes_any(
         value,
-        ["appointment booking", "appointments", "booking chahiye"],
+        ["appointment booking", "appointments", "booking chahiye", "bookings",
+         "table booking", "table bookings", "reservation", "reservations",
+         "more bookings", "seats", "appointment", "zyada booking"],
     ):
         services.append("appointment booking")
     if explicit_need and includes_token_or_phrase(
@@ -4266,7 +4515,15 @@ def detect_service_interest(text: str, current_state: str) -> List[str]:
     if explicit_need and includes_any(value, ["dono", "dono mein", "both"]) and not includes_any(value, ["issue", "problem", "dikkat", "pareshani"]):
         services.extend(["ads", "automation"])
     if explicit_need and includes_token_or_phrase(
-        value, ["lead generation", "more leads", "zyada leads", "leads"]
+        value,
+        ["lead generation", "more leads", "zyada leads", "leads", "lead",
+         "customers", "customer", "more customers", "zyada customer",
+         "zyada customers", "naye customer", "new customers", "patients",
+         "more patients", "zyada patient", "clients", "more clients",
+         "sales", "more sales", "zyada sales", "enquiries", "enquiry",
+         "inquiries", "inquiry", "students", "more students", "zyada student",
+         "members", "orders", "more orders", "grahak", "zyada grahak",
+         "footfall", "walk ins", "walkins", "business badhana", "growth"],
     ):
         services.append("lead_generation")
     if (
@@ -4298,6 +4555,9 @@ def is_incomplete_pending_answer(text: str, current_state: str) -> bool:
     value = compact_text(text)
     if not value or is_live_fragment(text, current_state):
         return True
+    # At volume_urgency a number (bare, range, or per-day) is a complete answer.
+    if current_state == "volume_urgency" and re.search(r"\d", value):
+        return False
     if current_state not in {
         "business_understanding",
         "need_discovery",
@@ -4355,7 +4615,7 @@ def is_answer_to_pending_question(text: str, current_state: str) -> bool:
         )
     if current_state == "volume_urgency":
         return bool(
-            detect_monthly_lead_volume(answer_text)
+            detect_monthly_lead_volume(answer_text, current_state)
             or detect_urgency(answer_text, current_state)
         ) and (not has_real_question or answer_text != sanitize_user_text(text))
     if current_state == "pain_points":
@@ -4643,12 +4903,36 @@ def volume_scale_confirmation_reply(volume: str, english: bool = False) -> str:
     )
 
 
-def detect_monthly_lead_volume(text: str) -> str:
+def detect_monthly_lead_volume(text: str, current_state: str = "") -> str:
     value = normalize(text)
-    if is_time_only_or_noise(text) or not has_lead_volume_context(text):
+    at_volume = current_state == "volume_urgency"
+    if not at_volume and is_time_only_or_noise(text):
         return ""
-    if suspicious_monthly_lead_volume(text):
+    # At volume_urgency a bare number / range IS the answer, so don't require a
+    # volume keyword there; elsewhere keep requiring context to avoid stray digits.
+    if not at_volume and not has_lead_volume_context(text):
         return ""
+    if not at_volume and suspicious_monthly_lead_volume(text):
+        return ""
+    # Per-day / per-week phrasing ("din me 10-12", "roz ka 10", "hafte me 50").
+    has_day = bool(re.search(r"\b(roz|din|daily|pratidin|prati din)\b", value))
+    has_week = bool(re.search(r"\b(hafte|hafte|week|weekly|saptah)\b", value))
+    nums = re.findall(r"\d+", value)
+    if (has_day or has_week) and nums:
+        unit_word = "din" if has_day else "hafte"
+        rng = f"{nums[0]}-{nums[1]}" if len(nums) >= 2 else nums[0]
+        return f"{rng} per {unit_word}"
+    # Hindi number words ("das bees" = 10-20) when a number is the expected answer.
+    if at_volume and not nums:
+        hindi_nums = {"das": 10, "dus": 10, "pandrah": 15, "bees": 20, "bis": 20,
+                      "pachees": 25, "pachis": 25, "tees": 30, "chalis": 40,
+                      "pachas": 50, "pachaas": 50, "sattar": 70, "assi": 80,
+                      "nabbe": 90, "sau": 100}
+        found = [hindi_nums[w] for w in value.split() if w in hindi_nums]
+        if found:
+            if len(found) >= 2:
+                return f"{found[0]}-{found[1]} leads"
+            return f"{found[0]} leads"
     scaled_match = re.search(
         r"\b(\d+(?:\.\d+)?)\s*(k|thousand|hazar|hazaar|lakh|lac)\s*(?:leads?|enquir(?:y|ies))?\b",
         value,
@@ -5292,10 +5576,14 @@ def question_for(state: str, fields: Dict[str, Any], _history: List[Dict[str, An
             if language == "english":
                 return "Which city are you targeting for {}?".format(fields["business_category"])
             return "{} ke liye aap kis city ko target karte hain?".format(fields["business_category"])
-        if fields.get("city_or_area") and not fields.get("business_category"):
+        city_val = str(fields.get("city_or_area") or "").strip()
+        city_is_place = bool(city_val) and word_count(city_val) <= 3 and (
+            bool(detect_city(city_val)) or word_count(city_val) <= 2
+        )
+        if city_val and city_is_place and not fields.get("business_category"):
             if language == "english":
-                return "What business are you running in {}?".format(fields["city_or_area"])
-            return "{} me aapka business kya hai?".format(fields["city_or_area"])
+                return "What business are you running in {}?".format(city_val)
+            return "{} me aapka business kya hai?".format(city_val)
             
     question = questions.get(state, "")
     if fields.get("early_callback_time") and not qualification_gate_complete(fields):
@@ -5422,10 +5710,17 @@ def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
         city_fallback = clean_city_answer(answer_text)
         if not extracted.get("city_or_area") and is_plausible_city_fallback(city_fallback) and not should_block_fallback_capture(answer_text):
             normalized_city = detect_city(city_fallback)
-            if normalized_city and (word_count(city_fallback) == 1 or bool(re.search(r"[\u0900-\u097f]", city_fallback))):
+            if normalized_city:
                 extracted["city_or_area"] = normalized_city
-            else:
-                extracted["city_or_area"] = city_fallback
+            elif (
+                word_count(city_fallback) == 1
+                and re.fullmatch(r"[A-Za-z][A-Za-z'-]{2,20}", str(city_fallback).strip())
+                and normalize(city_fallback) not in NON_CITY_FALLBACK_WORDS
+            ):
+                # Only a single clean proper-noun-like token may be a free-text
+                # city. Never an arbitrary sentence or a time/quantity word (which
+                # produced broken questions and wrong captures like "Is Mahine").
+                extracted["city_or_area"] = str(city_fallback).strip().title()
 
     # Extraction for need_discovery
     service_text = (
@@ -5501,7 +5796,7 @@ def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
 
     # Extraction for volume_urgency
     volume_text = "" if current_state == "volume_urgency" and pure_state_question else answer_text
-    volume = detect_monthly_lead_volume(volume_text)
+    volume = detect_monthly_lead_volume(volume_text, current_state)
     if volume:
         extracted["monthly_lead_volume"] = volume
 
@@ -5517,7 +5812,7 @@ def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
             and not should_block_fallback_capture(volume_text)
         ):
             if "monthly_lead_volume" not in extracted:
-                if volume and has_lead_volume_context(volume_text):
+                if volume and (has_lead_volume_context(volume_text) or current_state == "volume_urgency"):
                     extracted["monthly_lead_volume"] = volume
             if "urgency_timeline" not in extracted:
                 if not includes_any(normalize(volume_text), ["ads", "advertisement", "marketing", "campaign", "lead generation", "follow up"]):
@@ -6173,7 +6468,8 @@ def is_resume_intent(text: str) -> bool:
         "okay", "ok", "continue", "haan bolo", "haan boliye", "ji boliye", "bolo", "boliye",
         "theek hai", "thik hai", "yes", "go ahead", "aage bolo", "aage batao", "haan", "ha",
         "sure", "go on", "proceed", "tell me", "ji", "yes please", "please go ahead",
-        "aap bolo", "toh bolo", "to bolo"
+        "aap bolo", "toh bolo", "to bolo", "yeah", "yep", "yup", "alright", "fine",
+        "carry on", "ji haan", "yeah sure", "ok yes", "yes sure",
     ]
     words = value.split()
     if len(words) <= 4:
@@ -6245,6 +6541,8 @@ class Bot1StateController:
         self.current_state = "opening_permission"
         self.history: List[Dict[str, Any]] = []
         self.exact_next_question = opening_permission_for(self.lead_name, english=True)
+        self._stuck_state: Optional[str] = None
+        self._stuck_count = 0
             
         self.answer_metadata: Dict[str, Any] = {}
         self._reset_answer_metadata()
@@ -7669,7 +7967,81 @@ class Bot1StateController:
         return self._record_and_return(text, reply, "safe_fallback")
 
     def advance(self, user_text: str) -> Dict[str, Any]:
-        return self._advance_with_nlu(user_text)
+        state_before = self.current_state
+        result = self._advance_with_nlu(user_text)
+        return self._guard_against_stuck_loop(user_text, state_before, result)
+
+    def _force_capture_field(self, state: str, text: str) -> None:
+        """Accept the lead's own words for a field so the flow can move on."""
+        clean = sanitize_user_text(text).strip(" .,!?")
+        if state == "business_understanding":
+            if not self.fields.get("business_category"):
+                self.fields["business_category"] = clean[:40] or "general business"
+            elif not self.fields.get("city_or_area"):
+                self.fields["city_or_area"] = clean[:30] or "not specified"
+        elif state == "need_discovery":
+            self.fields["service_interest"] = ["lead_generation"]
+        elif state == "current_process":
+            self.fields["current_lead_process"] = clean[:60] or "not specified"
+        elif state == "pain_points":
+            self.fields["pain_points"] = ["other stated pain"]
+        elif state == "volume_urgency":
+            if not self.fields.get("monthly_lead_volume"):
+                self.fields["monthly_lead_volume"] = (
+                    clean[:40] if re.search(r"\d", clean) else "not specified"
+                )
+            if not self.fields.get("urgency_timeline"):
+                self.fields["urgency_timeline"] = "flexible"
+        elif state == "decision_readiness":
+            self.fields["decision_maker_status"] = "decision_maker"
+        elif state == "scheduling":
+            self.fields["callback_time"] = clean[:40] or "flexible"
+
+    def _guard_against_stuck_loop(self, user_text, state_before, result):
+        """Never loop the same qualification question forever. After the lead has
+        given two genuine answer attempts that we failed to parse, accept their
+        words for that field and advance instead of re-asking a third time."""
+        field_before = FIELD_BY_STATE.get(state_before)
+        if (
+            not field_before
+            or result.get("current_state") != state_before
+            or self.fields.get("conversation_completed")
+        ):
+            self._stuck_state = result.get("current_state")
+            self._stuck_count = 0
+            return result
+        text = sanitize_user_text(user_text)
+        genuine = (
+            meaningful_text(text)
+            and not is_real_question_or_interruption(text, state_before)
+            and not detect_faq_intent(text)
+            and not detect_off_flow_question_intent(text)
+            and not is_busy_lead(text)
+            and not is_hold_intent(text)
+            and not is_not_interested(text)
+            and not is_do_not_contact(text)
+            and not is_wrong_number(text)
+        )
+        still_missing = earliest_missing_state(self.fields) == state_before
+        if not (genuine and still_missing):
+            self._stuck_state = state_before
+            self._stuck_count = 0
+            return result
+        if getattr(self, "_stuck_state", None) == state_before:
+            self._stuck_count = getattr(self, "_stuck_count", 0) + 1
+        else:
+            self._stuck_state = state_before
+            self._stuck_count = 1
+        if self._stuck_count < 2:
+            return result
+        self._stuck_count = 0
+        self._force_capture_field(state_before, text)
+        next_state = earliest_missing_state(self.fields)
+        self.current_state = next_state
+        if next_state == "completed":
+            self.fields["conversation_completed"] = True
+        bot_text = question_for(next_state, self.fields, self.history)
+        return self._record_and_return(text, bot_text, "continue")
 
     def trace_advance(self, user_text: str) -> Dict[str, Any]:
         """Return local routing evidence for tests and dry-runs without secrets."""
