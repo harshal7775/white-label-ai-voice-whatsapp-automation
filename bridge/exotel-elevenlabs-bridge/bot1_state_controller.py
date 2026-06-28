@@ -108,30 +108,36 @@ def opening_permission_for(lead_name: str = "", english: bool = False) -> str:
     )
 
 
-HOLD_REPLY = "Sure, main line par hu."
+HOLD_REPLY = "Theek hai, main line par hi hoon."
 ENGLISH_HOLD_REPLY = "Sure, I'm on the line."
-UNCLEAR_REPLY = "Sorry, clear nahi hua. Aap ek baar dobara bolenge?"
-BUSY_CALLBACK_QUESTION = "Sure, kaunsa callback time best rahega?"
+UNCLEAR_REPLY = "Maaf kijiye, theek se samajh nahi paayi. Aap ek baar dobara bolenge?"
+BUSY_CALLBACK_QUESTION = "Theek hai. Callback ke liye aapko kaunsa time theek rahega?"
 ENGLISH_BUSY_CALLBACK_QUESTION = "Sure, what callback time would work best?"
-VOLUME_PARTIAL_CONTINUATION_REPLY = "Aap apni baat complete kar dijiye."
-VOLUME_RANGE_CONFIRMATION_REPLY = "Aap 15-16 leads bol rahe hain ya 15-16 days me start?"
-VOLUME_SIMPLIFIED_QUESTION = "Monthly lagbhag kitni leads aati hain? Aur aap kab se start karna chahte hain?"
-PARTIAL_CONTINUATION_REPLY = "Aap apni baat complete kar dijiye."
+ENGLISH_UNCLEAR_REPLY = "Sorry, that wasn't clear. Could you please say that again?"
+ENGLISH_PARTIAL_CONTINUATION_REPLY = "Please go ahead and finish what you were saying."
+ENGLISH_VOLUME_PARTIAL_CONTINUATION_REPLY = "Please go ahead and finish what you were saying."
+ENGLISH_VOLUME_RANGE_CONFIRMATION_REPLY = "Did you mean 15-16 leads, or starting in 15-16 days?"
+ENGLISH_VOLUME_SIMPLIFIED_QUESTION = "About how many leads come in monthly? When would you like to start?"
+ENGLISH_DECISION_NOT_READY_REPLY = "Understood, no problem at all. Our team will guide you through it."
+VOLUME_PARTIAL_CONTINUATION_REPLY = "Aap apni baat poori kar dijiye, main sun rahi hoon."
+VOLUME_RANGE_CONFIRMATION_REPLY = "Aap 15-16 leads keh rahe hain, ya 15-16 din me start karne ki baat kar rahe hain?"
+VOLUME_SIMPLIFIED_QUESTION = "Mahine me lagbhag kitni leads aati hain? Aur aap kab se start karna chahenge?"
+PARTIAL_CONTINUATION_REPLY = "Aap apni baat poori kar dijiye, main sun rahi hoon."
 OPENING_PERMISSION_CONFIRMED_REPLY = (
-    "Thik hai. Aapka business kya hai aur aap kis city ya area me kaam karte hain?"
+    "Theek hai. Aapka business kya hai, aur aap kis sheher ya area me kaam karte hain?"
 )
 
 QUESTIONS = {
     "opening_permission": OPENING_PERMISSION,
     "confirm_enquiry": OPENING_PERMISSION,
-    "business_understanding": "Pehle ye bataiye, aapka business kya hai aur aap kis city ya area me kaam karte hain?",
-    "need_discovery": "Samajh gayi. Aapko mainly zyada leads chahiye, ya appointment booking aur follow-up, ya phir poori marketing hum sambhaal lein?",
-    "current_process": "Abhi leads aur follow-up aap kaise manage karte hain? Koi ads ya sales team hai, ya sab khud hi dekhte hain?",
-    "pain_points": "Samajh gayi. Abhi main problem kya hai? Leads cold hain, follow-up slow hai, ya conversion kam hai?",
+    "business_understanding": "Pehle ye bataiye, aapka business kya hai, aur aap kis sheher ya area me kaam karte hain?",
+    "need_discovery": "Samajh gayi. Aapko zyada leads chahiye, ya appointment aur follow-up ka kaam, ya phir poori marketing hum sambhaal lein?",
+    "current_process": "Abhi leads aur follow-up aap kaise sambhaalte hain? Koi ads ya sales team hai, ya sab aap khud hi dekhte hain?",
+    "pain_points": "Samajh gayi. Abhi sabse badi dikkat kya hai? Leads thandi hain, follow-up dheema hai, ya conversion kam hai?",
     "volume_urgency": VOLUME_SIMPLIFIED_QUESTION,
     "decision_readiness": "Accha. Ye decision aap khud lete hain, ya kisi partner ko bhi saath rakhna chahenge?",
-    "scheduling": "Accha. Ek chhoti demo set kar dete hain, aapke liye kaunsa time theek rahega?",
-    "completed": "Bilkul, sab note kar liya hai. Hamari team jaldi aapse connect karegi. Aapka time dene ke liye shukriya.",
+    "scheduling": "Accha. Ek chhoti demo set kar deti hoon, aapke liye kaunsa time theek rahega?",
+    "completed": "Bilkul, maine sab note kar liya hai. Hamari team jaldi aapse baat karegi. Aapka time dene ke liye shukriya.",
 }
 
 ENGLISH_QUESTIONS = {
@@ -151,11 +157,11 @@ REPEAT_QUESTIONS = QUESTIONS
 ENGLISH_REPEAT_QUESTIONS = ENGLISH_QUESTIONS
 
 CONTINUATION_QUESTIONS = {
-    "business_understanding": "Bas itna bata dijiye, aapka business kya hai aur kis city ya area me?",
+    "business_understanding": "Bas itna bata dijiye, aapka business kya hai aur kis sheher ya area me?",
     "need_discovery": "Aapko zyada leads chahiye, follow-up, ya poori marketing hum sambhaal lein?",
-    "current_process": "Abhi leads aur follow-up aap kaise manage karte hain?",
-    "pain_points": "Abhi sabse badi dikkat kya aa rahi hai, conversion kam hai, follow-up slow hai, ya leads cold hain?",
-    "volume_urgency": "Mahine me roughly kitni leads aati hain, aur start kab karna chahenge?",
+    "current_process": "Abhi leads aur follow-up aap kaise sambhaalte hain?",
+    "pain_points": "Abhi sabse badi dikkat kya aa rahi hai, conversion kam hai, follow-up dheema hai, ya leads thandi hain?",
+    "volume_urgency": "Mahine me lagbhag kitni leads aati hain, aur start kab karna chahenge?",
     "decision_readiness": "Ye decision aap khud lete hain, ya kisi partner ko bhi saath rakhna chahenge?",
     "scheduling": "Callback ke liye aapko kaunsa time theek rahega?",
 }
@@ -179,177 +185,177 @@ BOT1_BRAIN_DEFAULT_CONFIG: Dict[str, Any] = {
         "automation and follow up systems."
     ),
     "call_purpose": (
-        "Aapne marketing help ke liye request bheji thi. Isi follow-up ke liye call kiya hai."
+        "Aapne marketing ke liye madad maangi thi, isi baare mein baat karne ke liye call kiya hai."
     ),
-    "location_or_identity_answer": "Main Next In Wave team se bol rahi hoon. Aapki marketing help request ke liye call hai.",
-    "who_are_you_answer": "Main Next In Wave team se bol rahi hoon. Aapki marketing help request ke liye call hai.",
+    "location_or_identity_answer": "Main Next In Wave team se bol rahi hoon. Aapko marketing mein madad ke liye call kiya hai.",
+    "who_are_you_answer": "Main Next In Wave team se bol rahi hoon. Aapko marketing mein madad ke liye call kiya hai.",
     "services_summary": (
-        "Hum ads, lead generation, website, C R M follow-up, WhatsApp automation aur A I calling setup me help karte hain."
+        "Hum ads, lead generation, website, C R M follow-up, WhatsApp aur A I calling sab me aapki madad karte hain."
     ),
-    "pricing_policy": "Pricing requirement aur scope par depend karti hai. Team short consultation me guide kar degi.",
-    "guarantee_policy": "Result budget, offer, market aur follow up setup par depend karta hai. Team realistic plan consultation me guide kar degi.",
-    "callback_policy": "Team aapko callback par properly guide kar degi.",
+    "pricing_policy": "Pricing aapki zaroorat aur kaam ke hisaab se tay hoti hai. Hamari team baat-cheet mein aapko sab bata degi.",
+    "guarantee_policy": "Result aapke budget, offer, market aur follow-up ke hisaab se hota hai. Hamari team baat-cheet mein aapko sahi plan samjha degi.",
+    "callback_policy": "Hamari team callback par aapko sab achhe se samjha degi.",
     "whatsapp_policy": (
-        "Team relevant details WhatsApp par share kar sakti hai after confirming your requirement."
+        "Aapki zaroorat samajhne ke baad hamari team zaroori jaankari WhatsApp par bhej degi."
     ),
     "unknown_business_fallback": (
-        "Ye exact setup aapke business aur current process ke according depend karega. Team callback par properly guide kar degi."
+        "Ye aapke business aur abhi ke tareeke ke hisaab se hota hai. Hamari team callback par aapko achhe se samjha degi."
     ),
-    "unrelated_redirect": "Main aapki marketing request aur related services me help kar sakti hu.",
+    "unrelated_redirect": "Main aapki marketing aur usse judi cheezon mein madad kar sakti hoon.",
     "greeting_policy": "Namaste, main Next In Wave team se bol rahi hoon.",
-    "lead_source_policy": "Aapka contact marketing request ke through mila tha. Main basic requirement confirm kar rahi hoon.",
-    "competitor_policy": "Hum targeting, automation aur C R M setup par focus karte hain. Team consultation me work details share kar degi.",
-    "existing_agency_policy": "Accha. Hum aapka existing setup review karke gaps nikalne me help kar sakte hain, team callback par guide karegi.",
-    "talk_to_manager_policy": "Main team ko inform kar deti hoon. Custom requirement ke liye senior manager callback par connect karenge.",
+    "lead_source_policy": "Aapka number marketing mein interest ke through aaya tha. Main bas aapki zaroorat samajhna chahti hoon.",
+    "competitor_policy": "Hum sahi targeting, automation aur C R M par dhyaan dete hain. Hamari team baat-cheet mein kaam ki poori jaankari de degi.",
+    "existing_agency_policy": "Achha. Hum aapka abhi ka setup dekh kar kahan kami hai woh nikalne mein madad kar sakte hain, baaki hamari team callback par samjha degi.",
+    "talk_to_manager_policy": "Main team ko bata deti hoon. Aapki khaas zaroorat ke liye senior manager callback par baat kar lenge.",
     "wrong_number_policy": "Oh, sorry! Lagta hai galat number dial ho gaya.",
-    "already_using_policy": "Accha, already ads chal rahe hain. Toh team audit aur optimization par guide kar degi.",
-    "budget_issue_policy": "Bilkul samajh sakti hu. Budget ke hisaab se scope customize ho jaata hai, team aapko options bata degi.",
-    "trust_scam_policy": "Hum registered marketing team hain aur transparency se kaam karte hain. Humare customer reviews aur work details team share kar degi.",
+    "already_using_policy": "Achha, aapke ads pehle se chal rahe hain. Toh hamari team unhe dekh kar aur behtar banane mein madad kar degi.",
+    "budget_issue_policy": "Bilkul samajh sakti hoon. Budget ke hisaab se kaam adjust ho jaata hai, hamari team aapko alag-alag tareeke bata degi.",
+    "trust_scam_policy": "Hum ek registered marketing team hain aur poori imaandaari se kaam karte hain. Hamare customer reviews aur kaam ki jaankari team aapko de degi.",
     "angry_lead_policy": "I am sorry for the inconvenience. Main team ko bolkar aapka number remove karwa deti hoon.",
-    "process_question": "Pehle requirement samajhte hain. Phir team ads, follow up ya automation ka plan suggest karti hai.",
-    "demo_question": "Haan, quick demo ya consultation schedule ho sakta hai. Team call par exact setup explain kar degi.",
-    "timeline_setup_question": "Timeline requirement aur setup ke scope par depend karti hai. Basic setup consultation ke baad plan hota hai.",
-    "human_callback_faq": "Sure, main note kar rahi hoon. Team aapko callback par guide karegi.",
-    "data_privacy": "Aapka contact marketing request ke through mila hai. Hum sirf requirement follow-up ke liye call kar rahe hain.",
-    "agency_experience": "Team local businesses ke liye leads, ads, website aur follow up systems par kaam karti hai.",
-    "local_market": "Haan, city aur market ke according plan ban sakta hai. Team aapke location ke hisab se guide karegi.",
+    "process_question": "Pehle aapki zaroorat samajhte hain, phir hamari team ads, follow-up ya automation ka plan banati hai.",
+    "demo_question": "Haan, ek chhota demo ya team se baat-cheet rakhi ja sakti hai. Team call par poori jaankari aapko de degi.",
+    "timeline_setup_question": "Time aapki zaroorat aur kaam ke hisaab se lagta hai. Baat-cheet ke baad poora plan banta hai.",
+    "human_callback_faq": "Theek hai, main likh rahi hoon. Hamari team aapko callback par samjha degi.",
+    "data_privacy": "Aapka number marketing mein interest ke through aaya hai. Hum sirf isi baare mein baat karne ke liye call kar rahe hain.",
+    "agency_experience": "Hamari team local businesses ke liye leads, ads, website aur follow-up par kaam karti hai.",
+    "local_market": "Haan, aapke sheher aur market ke hisaab se plan ban sakta hai. Hamari team aapke area ke hisaab se aapko samjha degi.",
     "do_not_call_policy": "Understood. Main do not contact note kar rahi hoon.",
     "service_categories": {
         "paid_ads": {
             "answer": (
-                "Paid ads sahi audience tak pahunch kar relevant enquiries generate karne mein help karte hain."
+                "Paid ads sahi logon tak pahunch kar achhi enquiries laane mein madad karte hain."
             ),
             "aliases": ["ads", "paid ads", "advertising"],
         },
         "google_ads": {
             "answer": (
-                "Google Ads local search aur Google Search par customers ko connect karne mein help karte hain."
+                "Google Ads aapko un logon tak pahunchate hain jo Google par aapke jaisa kaam search kar rahe hote hain."
             ),
             "aliases": ["google ads", "google ad", "google adwords"],
         },
         "meta_ads": {
             "answer": (
-                "Meta ads target audience ko Facebook aur Instagram par lead forms ke through connect karne mein help karte hain."
+                "Meta ads sahi logon tak Facebook aur Instagram par pahunch kar unse enquiries laane mein madad karte hain."
             ),
             "aliases": ["meta ads", "facebook ads", "instagram ads", "fb ads", "insta ads"],
         },
         "lead_generation": {
             "answer": (
-                "Lead generation relevant prospects ko attract karke unke interest ko business enquiries mein convert karne mein help karta hai."
+                "Lead generation sahi logon ko aapke business ki taraf laakar unhe enquiries mein badalne mein madad karta hai."
             ),
             "aliases": ["lead generation", "generate leads", "more leads", "leads"],
         },
         "crm_followup": {
             "answer": (
-                "CRM leads ko organize karne, status track karne aur timely follow-up maintain karne mein help karta hai."
+                "C R M aapke leads ko ek jagah rakhne, unka status dekhne aur sahi samay par follow-up karne mein madad karta hai."
             ),
             "aliases": ["crm", "follow-up", "follow up", "lead followup"],
         },
         "ai_calling": {
             "answer": (
-                "AI calling leads ko contact, qualify aur follow-up kar sakti hai, aur team ko update rakhti hai."
+                "A I calling aapke leads ko call karke unse baat kar sakti hai, follow-up le sakti hai aur team ko update deti rehti hai."
             ),
             "aliases": ["ai calling", "voice bot", "calling bot", "ai call"],
         },
         "whatsapp_automation": {
             "answer": (
-                "WhatsApp automation details sharing, demo confirmation, reminders aur missed-call follow-up mein help karta hai."
+                "WhatsApp automation jaankari bhejne, demo confirm karne, reminder dene aur miss call ke baad follow-up karne mein madad karta hai."
             ),
             "aliases": ["whatsapp automation", "whatsapp", "whatsapp follow-up"],
         },
         "website_landing_page": {
             "answer": (
-                "Website ya landing page customer ko business clearly samjhata hai aur enquiry capture karne mein help karta hai."
+                "Website ya landing page aapke business ko customer ko saaf samjhata hai aur unki enquiry lene mein madad karta hai."
             ),
             "aliases": ["website", "landing page", "web page"],
         },
         "website_chatbot": {
             "answer": (
-                "Website chatbot common questions answer karke visitor details capture karne mein help karta hai."
+                "Website chatbot logon ke aam sawaalon ka jawaab de kar unki details lene mein madad karta hai."
             ),
             "aliases": ["website chatbot", "chatbot", "site chatbot"],
         },
         "social_media_content": {
             "answer": (
-                "Social media, branding aur content online visibility, engagement aur customer trust improve karne mein help karte hain."
+                "Social media, branding aur content aapke business ki online pehchaan, logon ka jurav aur unka bharosa badhane mein madad karte hain."
             ),
             "aliases": ["social media", "branding", "content", "instagram"],
         },
         "online_reputation": {
             "answer": (
-                "Reviews aur online reputation customer trust build karne aur business ki online image improve karne mein help karte hain."
+                "Reviews aur online image customer ka bharosa badhane aur aapke business ki online pehchaan behtar karne mein madad karte hain."
             ),
             "aliases": ["reviews", "google reviews", "online reputation", "reputation"],
         },
         "seo": {
             "answer": (
-                "SEO website ki search visibility improve karke relevant organic enquiries laane mein help karta hai."
+                "S E O aapki website ko Google par upar laata hai jisse aapke paas khud achhi enquiries aati hain."
             ),
             "aliases": ["seo", "search engine optimization", "seo strategy"],
         },
         "local_seo_gbp": {
             "answer": (
-                "Local SEO aur Google Business Profile nearby customers ko aapka business discover karne mein help karte hain."
+                "Local S E O aur Google Business Profile aaspaas ke customers ko aapka business dhoondhne mein madad karte hain."
             ),
             "aliases": ["local seo", "google business profile", "gbp", "google listing"],
         },
         "performance_marketing": {
             "answer": (
-                "Performance marketing mein campaigns ko measurable leads, cost and conversion data ke basis par optimize kiya jata hai."
+                "Performance marketing mein har campaign ko leads, kharch aur result ke aankdon ke hisaab se behtar banaya jaata hai."
             ),
             "aliases": ["performance marketing", "performance campaign"],
         },
         "retargeting": {
             "answer": (
-                "Retargeting interested visitors ko dobara reach karke conversion chance improve karne mein help karta hai."
+                "Retargeting un logon tak dobara pahunchta hai jo pehle interested the, jisse woh customer ban-ne ke chance badh jaate hain."
             ),
             "aliases": ["retargeting", "remarketing"],
         },
         "ad_creatives": {
             "answer": (
-                "Ad creatives offer ko clearly present karke audience ka attention aur enquiry quality improve karne mein help karte hain."
+                "Ad creatives aapke offer ko achhe se dikha kar logon ka dhyaan kheenchte hain aur behtar enquiries laate hain."
             ),
             "aliases": ["ad creatives", "creative", "creatives", "ad design"],
         },
         "landing_page_optimization": {
             "answer": (
-                "Landing page optimization form, copy and layout ko improve karke more enquiries capture karne mein help karta hai."
+                "Landing page ko behtar banane se form, likhaai aur design sudhar jaate hain, jisse zyada enquiries milti hain."
             ),
             "aliases": ["landing page optimization", "page optimization", "conversion page"],
         },
         "analytics_tracking": {
             "answer": (
-                "Analytics aur tracking se pata chalta hai ki leads kahan se aa rahi hain aur campaigns ka performance kaisa hai."
+                "Analytics aur tracking se pata chalta hai ki aapke leads kahan se aa rahe hain aur har campaign kaisa chal raha hai."
             ),
             "aliases": ["analytics", "tracking", "pixel", "conversion tracking"],
         },
         "marketing_funnel": {
             "answer": (
-                "Marketing funnel awareness se enquiry aur follow-up tak ka process organize karta hai."
+                "Marketing funnel shuruaat se le kar enquiry aur follow-up tak ka poora kaam tarteeb se chalata hai."
             ),
             "aliases": ["marketing funnel", "funnel", "sales funnel"],
         },
         "lead_quality": {
             "answer": (
-                "Lead quality improvement targeting, offer, forms and follow-up process ko better karke serious enquiries badhane mein help karta hai."
+                "Sahi targeting, offer, form aur follow-up ko behtar karke serious enquiries badhane mein madad milti hai."
             ),
             "aliases": ["lead quality", "quality leads", "better leads"],
         },
         "conversion_improvement": {
             "answer": (
-                "Conversion improvement mein page, message and follow-up ko tune karke enquiries ko customers mein convert karne par focus hota hai."
+                "Conversion behtar karne mein page, message aur follow-up ko sudhaar kar enquiries ko customers banane par dhyaan diya jaata hai."
             ),
             "aliases": ["conversion improvement", "conversion", "convert leads"],
         },
         "branding": {
             "answer": (
-                "Branding business ko professional, memorable aur trustworthy dikhane mein help karti hai."
+                "Branding aapke business ko professional, yaad rehne wala aur bharosemand dikhane mein madad karti hai."
             ),
             "aliases": ["branding", "brand", "brand awareness"],
         },
         "email_sms_automation": {
             "answer": (
-                "Email/SMS automation timely reminders, updates and follow-ups bhejne mein help karti hai."
+                "Email aur S M S automation sahi samay par reminder, updates aur follow-up bhejne mein madad karti hai."
             ),
             "aliases": ["email automation", "sms automation", "email sms", "sms"],
         },
@@ -494,7 +500,7 @@ def empty_fields() -> Dict[str, Any]:
         "do_not_contact": False,
         "disposition": "",
         "conversation_completed": False,
-        "lead_language": "hinglish",
+        "lead_language": "english",
         "awaiting_resume_after_brain": False,
         "pending_state_before_brain": "",
         "last_brain_intent": "",
@@ -673,6 +679,22 @@ def includes_any(text: str, terms: List[str]) -> bool:
     return any(term in text for term in terms)
 
 
+def includes_any_word(text: str, terms: List[str]) -> bool:
+    """Like includes_any but single-token terms must match a whole word.
+
+    Plain substring matching makes short Hindi markers fire inside English
+    words (e.g. "han" inside "than", "ho" inside "host"), which wrongly flips
+    an English call to Hindi. Multi-word terms keep substring behaviour.
+    """
+    for term in terms:
+        if " " in term:
+            if term in text:
+                return True
+        elif re.search(r"\b" + re.escape(term) + r"\b", text):
+            return True
+    return False
+
+
 def includes_token_or_phrase(text: str, terms: List[str]) -> bool:
     return any(
         term in text if " " in term else bool(re.search(r"\b" + re.escape(term) + r"\b", text))
@@ -822,42 +844,42 @@ BUSINESS_FAQ_INTENTS = {
 
 FIXED_ANSWER_BANK = {
     "hinglish": {
-        "who_are_you": "Main RIVA bol rahi hoon, Next In Wave ki AI voice assistant.",
+        "who_are_you": "Hello, main RIVA bol rahi hoon, Next In Wave ki A I voice assistant. Hum ek A I sales aur marketing agency hain jo business ko zyada leads dilane, turant follow-up karne aur zyada sales close karne mein madad karte hain. Main bas yeh dekhne ke liye call kar rahi hoon ki aapke business ko aage badhane mein kaise madad kar sakte hain.",
         "where_from": "Main Next In Wave se call kar rahi hoon.",
-        "why_call": "Aapne marketing help maangi thi, usi ka quick follow-up hai.",
-        "lead_source": "Aapka number aapki marketing request se hi mila tha.",
-        "services": "Hum ads, leads, website aur WhatsApp automation me help karte hain.",
-        "pricing": "Pricing scope pe depend karti hai. Ads, website, automation aur lead volume ke hisaab se. Requirement clear hone ke baad team exact package suggest karegi.",
-        "process_question": "Pehle requirement samajhte hain. Phir team business ke hisab se plan suggest karti hai.",
-        "content_support": "Content ke liye hum posts, reels ideas aur ad creatives plan karte hain.",
-        "full_marketing_management": "Full marketing management me strategy, ads, content, lead tracking aur reporting cover hota hai. Exact plan business aur city ke hisaab se decide hota hai.",
-        "ads_management": "Ads se enquiries aa sakti hain, lekin result targeting, creative, offer, landing page aur follow-up speed par depend karta hai.",
-        "lead_generation_explanation": "Lead generation me ads, landing page aur follow-up system milkar kaam karte hain. Goal better quality enquiries lana hota hai.",
-        "crm_followup_explanation": "Follow-up ke liye lead ka status, reminder aur next action track hota hai. Isse lead miss hone ke chances kam ho jaate hain.",
-        "ai_calling_explanation": "A I calling lead ko jaldi call karke basic qualification kar sakti hai. Serious leads ko team tak route kiya ja sakta hai.",
-        "whatsapp_automation_explanation": "WhatsApp automation se lead follow-up, reminders aur updates automatic jaate hain.",
-        "website_chatbot_explanation": "Website ya landing page lead capture ke liye important hota hai. Agar page clear ho, toh enquiry aur conversion dono improve ho sakte hain.",
-        "seo_explanation": "SEO me hum website ko Google search ke liye improve karte hain. Ye long term visibility aur organic leads ke liye useful hota hai.",
-        "reporting_explanation": "Reporting me aapko leads, spend, response aur conversion ka clear view milta hai. Isse pata chalta hai kya kaam kar raha hai.",
-        "creative_content_explanation": "Creatives me hum ad images, captions, reels ideas aur content angles plan karte hain. Goal hota hai audience ka attention aur trust dono build karna.",
-        "marketing_strategy_explanation": "Strategy me hum business, city, audience, offer aur budget samajhte hain. Phir decide karte hain kaunsa channel best rahega.",
-        "results_tracking_explanation": "Results tracking me hum leads, calls, follow up aur conversion ko measure karte hain. Sirf ads run nahi karte, performance bhi dekhte hain.",
-        "demo_question": "Haan, quick demo ya consultation schedule ho sakta hai. Team call par exact setup explain kar degi.",
-        "timeline_question": "Timeline requirement aur setup ke scope par depend karti hai. Team consultation me guide kar degi.",
-        "human_callback": "Sure, main note kar rahi hoon. Team aapko callback par properly guide karegi.",
-        "privacy": "Aapka contact marketing request ke through mila hai. Hum sirf requirement follow-up ke liye call kar rahe hain.",
-        "local_market": "Haan, city aur market ke according plan ban sakta hai. Team aapke location ke hisab se guide karegi.",
-        "related_unknown": "Iska exact answer hamari team aapko properly guide karke clear karegi.",
-        "unrelated_redirect": "Is sawal ke liye hamari team aapko properly guide kar degi. Pehle basic requirement complete kar lete hain.",
+        "why_call": "Main bas aapne jo marketing enquiry ki thi, uska follow-up kar rahi hoon. Bilkul short rakhungi, sirf yeh samajhna tha ki aapko kya chahiye taaki meri team aapki madad kar sake.",
+        "lead_source": "Aapka number aapki hi marketing services wali enquiry se aaya hai. Aapne interest dikhaya tha, toh main bas uska follow-up kar rahi hoon.",
+        "services": "Hum A I se aapko zyada leads dilate hain aur unhe sales mein badalte hain. Matlab ads se lead generation, har nayi lead ko turant A I call, automatic follow-up aur closing, aur saath mein WhatsApp automation, website aur online reviews. Aasaan shabdon mein, customer laane ka pura kaam, aur koi bhi lead thandi nahi padne dete.",
+        "pricing": "Kitne kaam ki zaroorat hai, ads, website aur kitne leads chahiye, usi ke hisaab se rate tay hota hai. Aapki zaroorat samajhne ke baad team aapko sahi package bata degi.",
+        "process_question": "Yeh kaafi simple hai. Pehle hum samajhte hain ki aapko theek-theek kya chahiye, phir meri team ek plan suggest karti hai, woh ads ho sakta hai, follow-up ya automation, jo bhi aapke business ke liye best ho.",
+        "content_support": "Content ke liye hum posts, reels aur ads ke creatives bana dete hain.",
+        "full_marketing_management": "Poore marketing me strategy, ads, content, leads par nazar aur reporting sab shaamil hota hai. Sahi plan aapke business aur city ke hisaab se banta hai.",
+        "ads_management": "Ads se nayi enquiries aa sakti hain, par result sahi audience, achhe creative, offer aur jaldi follow-up par tikta hai.",
+        "lead_generation_explanation": "Lead generation me ads, page aur follow-up milkar kaam karte hain. Maksad yahi hota hai ki achhi quality ki enquiries aayein.",
+        "crm_followup_explanation": "Follow-up ke liye har lead ka status aur agla kaam yaad rakha jaata hai, taaki koi bhi lead chhoot na jaaye.",
+        "ai_calling_explanation": "A I calling lead ko turant call karke uski basic jaankari le leti hai, aur serious leads ko team tak pahuncha deti hai.",
+        "whatsapp_automation_explanation": "WhatsApp par lead ko follow-up, reminder aur update apne aap chale jaate hain.",
+        "website_chatbot_explanation": "Website ya page lead lene ke liye zaroori hota hai. Agar page saaf-saaf samajh aaye, to enquiry bhi badhti hai aur kaam bhi banta hai.",
+        "seo_explanation": "S E O me hum aapki website ko Google par upar laane ke liye behtar karte hain. Isse aage chalke aapko muft me leads milti rehti hain.",
+        "reporting_explanation": "Reporting me aapko saaf-saaf dikhta hai ki kitne leads aaye, kitna kharch hua aur kya result mila. Isse pata chalta hai ki kya kaam aa raha hai.",
+        "creative_content_explanation": "Creatives me hum ads ki images, captions aur reels bana dete hain. Maksad yahi hota hai ki log aapko notice karein aur aap par bharosa karein.",
+        "marketing_strategy_explanation": "Strategy me hum aapka business, city, customer, offer aur budget samajhte hain, phir tay karte hain ki kaunsa tareeka sabse achha rahega.",
+        "results_tracking_explanation": "Hum leads, calls aur follow-up sab par nazar rakhte hain. Sirf ads chala kar nahi chhodte, result bhi dekhte rehte hain.",
+        "demo_question": "Haan, ek chhota demo ya team se baat-cheet rakhi ja sakti hai. Team call par poori jaankari aapko de degi.",
+        "timeline_question": "Yeh aapki zaroorat aur setup kitna bada hai, us par depend karta hai, toh thoda alag hota hai. Ek chhoti baat-cheet ke baad, meri team ek clear timeline bata degi taaki aapko sab pata ho.",
+        "human_callback": "Bilkul, main aapke liye yeh arrange kar deti hoon. Main abhi note kar rahi hoon, aur meri team aapko callback karke aaraam se sab kuch sahi guide kar degi. Aapko kis time call karna theek rahega?",
+        "privacy": "Aapka number marketing mein interest ke through aaya hai. Hum sirf isi baare mein baat karne ke liye call kar rahe hain.",
+        "local_market": "Haan, aapke sheher aur market ke hisaab se plan ban sakta hai. Hamari team aapke area ke hisaab se aapko samjha degi.",
+        "related_unknown": "Iska sahi jawaab hamari team aapko achhe se samjha degi.",
+        "unrelated_redirect": "Is baat ke liye hamari team aapko achhe se bata degi. Pehle aapki basic zaroorat samajh lete hain.",
     },
     "english": {
-        "who_are_you": "I'm RIVA, Next In Wave's AI voice assistant.",
+        "who_are_you": "Hi, I'm RIVA, the A I voice assistant from Next In Wave. We're an A I sales and marketing agency, so we help businesses get more leads, follow up instantly, and close more sales. I'm just reaching out to see how we can help your business grow.",
         "where_from": "I'm calling from Next In Wave.",
-        "why_call": "You'd asked for marketing help, so this is a quick follow-up.",
-        "lead_source": "Your number came from your marketing enquiry.",
-        "services": "We help with ads, leads, websites, and WhatsApp automation.",
-        "pricing": "Pricing depends on the requirement and scope. The team can guide you in a short consultation.",
-        "process_question": "The team first understands your requirement, then suggests the right marketing and follow up setup.",
+        "why_call": "I'm just following up on the marketing enquiry you made with us. I'll keep it really short, I just wanted to understand what you're looking for so my team can help.",
+        "lead_source": "Your number came through from your own enquiry about our marketing services. You'd shown interest, so I'm just following up on that.",
+        "services": "We use A I to get you more leads and turn them into sales. So that's lead generation with ads, instant A I calling for every new lead, automatic follow-up and closing, plus WhatsApp automation, websites, and online reviews. Basically everything to bring in customers and never let a lead go cold.",
+        "pricing": "It really depends on what you need, so I won't throw a random number at you. After a short talk, my team will share the right package for your business. Would that work for you?",
+        "process_question": "It's pretty simple. First we understand exactly what you need, then my team suggests a plan, that could be ads, follow-up, or automation, whatever fits your business best.",
         "content_support": "For content, we plan posts, reel ideas, and ad creatives.",
         "full_marketing_management": "We manage ads, leads, follow up, content, and reporting in one flow.",
         "ads_management": "We target the right audience and generate relevant leads through ads.",
@@ -871,11 +893,11 @@ FIXED_ANSWER_BANK = {
         "creative_content_explanation": "For creatives, we plan ad images, captions, reel ideas, and content angles. The goal is attention and trust.",
         "marketing_strategy_explanation": "For strategy, we understand the business, city, audience, offer, and budget. Then we decide the best channel.",
         "results_tracking_explanation": "For results tracking, we measure leads, calls, follow up, and conversion. We do not just run ads, we watch performance.",
-        "demo_question": "Yes, a quick demo or consultation can be scheduled. The team can explain the setup on the call.",
-        "timeline_question": "The timeline depends on the requirement and setup scope. The team can guide you in consultation.",
-        "human_callback": "Sure, I will note that. The team can guide you properly on a callback.",
-        "privacy": "Your contact came through an inquiry. We are only calling to follow up on the requirement.",
-        "local_market": "Yes, the plan can be made according to your city and market.",
+        "demo_question": "Absolutely, we can set up a quick demo for you. My team will walk you through how everything works and how we'd set it up for your business.",
+        "timeline_question": "It depends on what you need and how big the setup is, so it varies a little. After a short talk, my team will share a clear timeline so you know exactly what to expect.",
+        "human_callback": "Absolutely, I'll arrange that for you. I'm noting it down now, and my team will call you back and guide you properly at a time that suits you. When would be a good time to reach you?",
+        "privacy": "Great that you asked. Your contact came to us only through your own marketing enquiry, and I'm simply calling to follow up on that. Your data is never misused or shared, that's a promise.",
+        "local_market": "Yes, absolutely. We tailor the plan to your city and your market, because every area works a little differently. My team will guide you based on exactly where you are.",
         "related_unknown": "Our team can clarify the exact answer in a short consultation.",
         "unrelated_redirect": "Our team can guide you on the remaining details. Let us complete the basic requirement first.",
     },
@@ -907,7 +929,7 @@ SPEECH_PRONUNCIATION_DICTIONARY = {
 }
 
 
-def render_bot1_speech_text(text: str, speech_intent: str = "", max_words: int = 22) -> str:
+def render_bot1_speech_text(text: str, speech_intent: str = "", max_words: int = 32) -> str:
     """Render a controller reply as calm, pronunciation-friendly plain text.
 
     This is deliberately a text-only SSML-like layer. The ElevenLabs request
@@ -986,14 +1008,19 @@ def render_bot1_speech_text(text: str, speech_intent: str = "", max_words: int =
             paced.append(" ".join(words) + ending)
             continue
         chunks = [
-            " ".join(words[index:index + max_words])
+            " ".join(words[index:index + max_words]).rstrip(", ")
             for index in range(0, len(words), max_words)
         ]
         paced.append(", ".join(chunks) + ending)
-    return " ".join(paced)
+    result = " ".join(paced)
+    # Long answers can stack commas (chunk joins meeting existing commas, plus a
+    # second render pass). Collapse any run of commas back to a single pause.
+    result = re.sub(r"\s+([,.!?])", r"\1", result)
+    result = re.sub(r"(?:,\s*){2,}", ", ", result)
+    return result
 
 
-def calm_tts_text(text: str, max_words: int = 22) -> str:
+def calm_tts_text(text: str, max_words: int = 32) -> str:
     """Compatibility wrapper for the controller's final speech renderer."""
     return render_bot1_speech_text(text, max_words=max_words)
 
@@ -1042,21 +1069,33 @@ def fixed_or_brain_answer(
     if fixed:
         return fixed
     if as_off_flow:
-        return bot1_brain_reply(off_flow_intent=answer_intent, text=text, brain=brain)
-    return bot1_brain_reply(faq_intent=answer_intent or intent, text=text, brain=brain)
+        return bot1_brain_reply(off_flow_intent=answer_intent, text=text, brain=brain, language=language)
+    return bot1_brain_reply(faq_intent=answer_intent or intent, text=text, brain=brain, language=language)
 
-CLARIFICATION_REPLY = "Sorry, clear nahi hua. Aap ek baar dobara bolenge?"
-BUSINESS_CATEGORY_CLARIFICATION_REPLY = "Business type clear nahi hua. Aapka business kis category ka hai?"
-DECISION_NOT_READY_REPLY = "Samjhi, koi issue nahi. Team aapko guide kar degi."
-DECISION_CLARIFICATION_REPLY = "Aap final decision lete hain, ya partner ko include karna hoga?"
-DECISION_MAKER_CALLBACK_REPLY = (
-    "Thik hai. Decision maker ke saath connect karna zaroori rahega. "
-    "Unke liye callback ka best time kya rahega?"
-)
-PRICING_SCHEDULING_REPLY = (
-    "Pricing scope pe depend karti hai. Requirement note ho gayi hai, "
-    "team exact package suggest karegi. Quick demo ke liye kaunsa time best rahega?"
-)
+CLARIFICATION_REPLY = "Maaf kijiye, theek se samajh nahi paayi. Aap ek baar dobara bolenge?"
+BUSINESS_CATEGORY_CLARIFICATION_REPLY = "Aapka business kis tarah ka hai, ye thoda aur bata dijiye?"
+DECISION_NOT_READY_REPLY = "Samajh gayi, koi baat nahi. Hamari team aapko sab samjha degi."
+DECISION_CLARIFICATION_REPLY = "Ye decision aap khud lete hain, ya kisi partner ko bhi saath rakhna chahenge?"
+DECISION_MAKER_CALLBACK_REPLY = "Theek hai. Jo final decision lete hain, unse baat karna achha rahega. Unke liye callback ka kaunsa time theek rahega?"
+PRICING_SCHEDULING_REPLY = "Pricing aapki zaroorat ke hisaab se tay hoti hai. Aapki baat note kar li hai, hamari team aapke liye sahi package bata degi. Ek chhoti demo ke liye kaunsa time theek rahega?"
+ENGLISH_CLARIFICATION_REPLY = "Sorry, that wasn't clear. Could you please say that again?"
+ENGLISH_BUSINESS_CATEGORY_CLARIFICATION_REPLY = "Could you tell me a little more about what your business does?"
+ENGLISH_DECISION_CLARIFICATION_REPLY = "Do you make this decision yourself, or would you like to include a partner as well?"
+ENGLISH_DECISION_MAKER_CALLBACK_REPLY = "Got it. It's best to speak with whoever makes the final decision. What callback time works for them?"
+ENGLISH_PRICING_SCHEDULING_REPLY = "Pricing depends on your requirement. I've noted your details and our team will suggest the right package. What time works for a quick demo?"
+ENGLISH_UNKNOWN_FALLBACK_REPLY = "Our team will guide you on the details. First, let's quickly understand your requirement."
+
+
+def clarification_reply_for(state: str, language: str = "english") -> str:
+    """Language-aware clarification line (English-primary, clean Hindi on Hindi)."""
+    english = language == "english"
+    if state == "business_understanding":
+        return (
+            ENGLISH_BUSINESS_CATEGORY_CLARIFICATION_REPLY
+            if english
+            else BUSINESS_CATEGORY_CLARIFICATION_REPLY
+        )
+    return ENGLISH_CLARIFICATION_REPLY if english else CLARIFICATION_REPLY
 ENGLISH_PRICING_SCHEDULING_REPLY = (
     "Pricing depends on the scope. The team will suggest the right package. "
     "What time works for a quick demo?"
@@ -2263,12 +2302,12 @@ def response_language(text: str, current_language: str) -> str:
     raw = sanitize_user_text(text)
     value = normalize(raw)
     if not value:
-        return current_language or "hinglish"
+        return current_language or "english"
     if re.search(r"[\u0900-\u097f]", raw):
         return "hinglish"
     if includes_any(value, ["explain in english", "answer in english", "reply in english", "in english please"]):
         return "english"
-    if includes_any(
+    if includes_any_word(
         value,
         [
             "kaun",
@@ -2310,6 +2349,26 @@ def response_language(text: str, current_language: str) -> str:
             "kyun",
             "hota",
             "hai",
+            "hain",
+            "hoon",
+            "hu",
+            "raha",
+            "rahe",
+            "rahi",
+            "karta",
+            "karti",
+            "karte",
+            "kiya",
+            "sakta",
+            "sakti",
+            "sakte",
+            "tha",
+            "thi",
+            "hua",
+            "hui",
+            "chal",
+            "thandi",
+            "thande",
             "dono",
             "abhi",
             "kal",
@@ -2379,20 +2438,20 @@ def response_language(text: str, current_language: str) -> str:
     # short, ambiguous turn; only switch when the lead clearly stays in English.
     if includes_any(value, bare_wh_markers) and word_count(value) >= 4:
         return "english"
-    return current_language or "hinglish"
+    return current_language or "english"
 
 
 HINGLISH_SAFE_ANSWER_BANK = {
-    "full_marketing_management": "Full marketing management me strategy, ads, content, lead tracking aur reporting cover hota hai. Exact plan business aur city ke hisaab se decide hota hai.",
-    "crm_followup_explanation": "Follow-up ke liye lead ka status, reminder aur next action track hota hai. Isse lead miss hone ke chances kam ho jaate hain.",
-    "conversion_explanation": "Conversion improve karne ke liye lead quality, offer, follow-up speed aur landing page sab check karte hain. Pehle current process samajhna zaroori hai.",
-    "pricing": "Pricing scope pe depend karti hai. Ads, website, automation aur lead volume ke hisaab se. Requirement clear hone ke baad team exact package suggest karegi.",
-    "lead_generation_explanation": "Lead generation me ads, landing page aur follow-up system milkar kaam karte hain. Goal better quality enquiries lana hota hai.",
-    "ads_management": "Ads se enquiries aa sakti hain, lekin result targeting, creative, offer, landing page aur follow-up speed par depend karta hai.",
-    "website_chatbot_explanation": "Website ya landing page lead capture ke liye important hota hai. Agar page clear ho, toh enquiry aur conversion dono improve ho sakte hain.",
-    "whatsapp_automation_explanation": "WhatsApp automation me lead ko timely message, reminder aur update milta hai. Isse follow-up consistent rehta hai.",
-    "ai_calling_explanation": "A I calling lead ko jaldi call karke basic qualification kar sakti hai. Serious leads ko team tak route kiya ja sakta hai.",
-    "services": "Hum ads, lead generation, website, C R M follow-up, WhatsApp automation aur A I calling setup me help karte hain.",
+    "full_marketing_management": "Poore marketing me strategy, ads, content, leads par nazar aur reporting sab shaamil hota hai. Sahi plan aapke business aur city ke hisaab se banta hai.",
+    "crm_followup_explanation": "Follow-up ke liye har lead ka status aur agla kaam yaad rakha jaata hai, taaki koi bhi lead chhoot na jaaye.",
+    "conversion_explanation": "Zyada kaam banane ke liye hum lead ki quality, offer, jaldi follow-up aur page sab dekhte hain. Pehle aapka abhi ka tareeka samajhna zaroori hai.",
+    "pricing": "Kitne kaam ki zaroorat hai, ads, website aur kitne leads chahiye, usi ke hisaab se rate tay hota hai. Aapki zaroorat samajhne ke baad team aapko sahi package bata degi.",
+    "lead_generation_explanation": "Lead generation me ads, page aur follow-up milkar kaam karte hain. Maksad yahi hota hai ki achhi quality ki enquiries aayein.",
+    "ads_management": "Ads se nayi enquiries aa sakti hain, par result sahi audience, achhe creative, offer aur jaldi follow-up par tikta hai.",
+    "website_chatbot_explanation": "Website ya page lead lene ke liye zaroori hota hai. Agar page saaf-saaf samajh aaye, to enquiry bhi badhti hai aur kaam bhi banta hai.",
+    "whatsapp_automation_explanation": "WhatsApp par lead ko sahi samay par message, reminder aur update milte rehte hain, jisse follow-up barabar chalta rehta hai.",
+    "ai_calling_explanation": "A I calling lead ko turant call karke uski basic jaankari le leti hai, aur serious leads ko team tak pahuncha deti hai.",
+    "services": "Hum ads, lead generation, website, C R M follow-up, WhatsApp aur A I calling sab me aapki madad karte hain.",
 }
 
 
@@ -2717,6 +2776,27 @@ def detect_faq_intent(text: str) -> str:
             "kaun bol raha",
             "aap kaun ho",
             "ap kaun ho",
+            "what is next in wave",
+            "what's next in wave",
+            "who is next in wave",
+            "next in wave kya hai",
+            "next in wave kaun",
+            "tell me about next in wave",
+            "tell me about yourself",
+            "are you a robot",
+            "are you a bot",
+            "are you ai",
+            "are you a i",
+            "are you an ai",
+            "are you a real person",
+            "are you a machine",
+            "is this a recording",
+            "kya aap robot ho",
+            "aap robot ho",
+            "robot ho kya",
+            "aap insaan ho",
+            "aap asli ho",
+            "ai ho kya",
         ],
     ):
         return "who_are_you"
@@ -2936,7 +3016,7 @@ def detect_off_flow_question_intent(text: str, current_state: str = "") -> str:
     if includes_any(value, ["scam", "fake", "fraud", "fake call", "spam"]):
         return "trust_scam"
 
-    if includes_any(value, ["competitor", "competitors", "how are you different", "baaki agency", "dusri agency se alag", "different from others", "why choose you", "why you", "dusri company"]):
+    if includes_any(value, ["competitor", "competitors", "how are you different", "baaki agency", "dusri agency se alag", "different from others", "why choose you", "why you", "dusri company", "better than", "how are you better", "why are you better", "what makes you different", "what makes you better", "why should i choose", "kyun chunu", "aap behtar kaise", "dusro se behtar"]):
         return "competitor_comparison"
 
     if includes_any(value, ["proposal", "custom proposal", "quotation", "quote bana", "proposal bana"]):
@@ -3171,14 +3251,61 @@ def bot1_brain_service_answer(
     return ""
 
 
+ENGLISH_BRAIN_REPLIES = {
+    "who_are_you": "Hi, I'm RIVA, the A I voice assistant from Next In Wave. We're an A I sales and marketing agency, so we help businesses get more leads, follow up instantly, and close more sales. I'm just reaching out to see how we can help your business grow.",
+    "company": "Hi, I'm RIVA, the A I voice assistant from Next In Wave. We're an A I sales and marketing agency, so we help businesses get more leads, follow up instantly, and close more sales. I'm just reaching out to see how we can help your business grow.",
+    "where_from": "Hi, I'm RIVA, the A I voice assistant from Next In Wave. We're an A I sales and marketing agency, so we help businesses get more leads, follow up instantly, and close more sales. I'm just reaching out to see how we can help your business grow.",
+    "services": "We use A I to get you more leads and turn them into sales. So that's lead generation with ads, instant A I calling for every new lead, automatic follow-up and closing, plus WhatsApp automation, websites, and online reviews. Basically everything to bring in customers and never let a lead go cold.",
+    "why_call": "I'm just following up on the marketing enquiry you made with us. I'll keep it really short, I just wanted to understand what you're looking for so my team can help.",
+    "lead_source": "Your number came through from your own enquiry about our marketing services. You'd shown interest, so I'm just following up on that.",
+    "pricing": "It really depends on what you need, so I won't throw a random number at you. After a short talk, my team will share the right package for your business. Would that work for you?",
+    "results_expectation": "I won't give you a false guarantee, that wouldn't be fair. Results depend on your budget, your offer, the market, and how well we follow up. After understanding your business, my team will share a realistic plan you can count on.",
+    "whatsapp_details": "Of course, my team will send you all the details on WhatsApp right after this call, so you can go through everything comfortably.",
+    "process_question": "It's pretty simple. First we understand exactly what you need, then my team suggests a plan, that could be ads, follow-up, or automation, whatever fits your business best.",
+    "demo_question": "Absolutely, we can set up a quick demo for you. My team will walk you through how everything works and how we'd set it up for your business.",
+    "timeline_setup_question": "It depends on what you need and how big the setup is, so it varies a little. After a short talk, my team will share a clear timeline so you know exactly what to expect.",
+    "existing_agency": "That's totally fine, no problem at all. If you ever feel there's a gap in your leads or follow-up, my team is happy to give you an honest second opinion, no pressure.",
+    "already_using": "That's great to hear, it means you already value growth. If there's ever a gap between the leads you get and the sales you actually close, my team can quickly review it and guide you. No pressure at all.",
+    "trust_scam": "I completely understand the caution, it's a fair question. This is only a follow-up call from Next In Wave, I'll never ask for any payment or sensitive details on the phone. A senior person from my team simply guides you on the next call.",
+    "talk_to_manager": "Of course, that's no problem at all. I'll note that down, and a senior manager from Next In Wave will connect with you on the callback to understand your custom needs. Would that work for you?",
+    "budget_issue": "That's totally fine, we always work around the budget. Our plan stays flexible, so the team can suggest a suitable option that fits comfortably within what you have in mind. Nothing is fixed.",
+    "competitor_comparison": "Fair question. Our real strength is proper targeting plus automation and a solid C R M, so the leads you get are never wasted and every one is followed up. On the callback my team can share a few real examples for you.",
+    "data_privacy": "Great that you asked. Your contact came to us only through your own marketing enquiry, and I'm simply calling to follow up on that. Your data is never misused or shared, that's a promise.",
+    "agency_experience": "Good question. My team works on leads, ads, websites and follow-up for local businesses every day, so we understand this work well. Whether it's the right fit for you is something we decide together in a short, honest talk.",
+    "local_market": "Yes, absolutely. We tailor the plan to your city and your market, because every area works a little differently. My team will guide you based on exactly where you are.",
+    "human_callback": "Absolutely, I'll arrange that for you. I'm noting it down now, and my team will call you back and guide you properly at a time that suits you. When would be a good time to reach you?",
+    "delivery_timeline": "Absolutely, I'll arrange that for you. I'm noting it down now, and my team will call you back and guide you properly at a time that suits you. When would be a good time to reach you?",
+    "ai_voice_concern": "I totally get that, and honestly I take it as a compliment that you noticed. I'm RIVA, Next In Wave's A I voice assistant, tuned to talk as naturally as possible. On the callback my team can show you the full setup in a quick demo, so you see how smooth it really feels.",
+    "greeting": "Hello, this is Riva from Next In Wave.",
+    "do_not_call_policy": "Understood. I'm noting your number for do-not-contact.",
+    "proposal_question": "A custom proposal is shared after the team understands your requirement. Let's confirm the basics first.",
+    "commercial_terms": "Commercial terms depend on the scope. The team will share clear details in a short consultation.",
+    "out_of_scope": "I can help with your marketing requirement and related services.",
+    "unrelated_redirect": "I can help with your marketing requirement and related services.",
+}
+
+
 def bot1_brain_reply(
     *,
     faq_intent: str = "",
     off_flow_intent: str = "",
     text: str = "",
     brain: Dict[str, Any],
+    language: str = "",
 ) -> str:
     brand = _brain_text(brain, "brand_name")
+    # English-primary: when the lead is speaking English, never fall through to a
+    # Hindi brain policy. Trust the established lead language first; only fall back
+    # to detecting from this turn when the caller did not pass one (detect_language
+    # alone misreads short Hindi turns like "whatsapp pe details bhejo" as English).
+    reply_language = language or detect_language(text)
+    if reply_language == "english":
+        english_reply = (
+            ENGLISH_BRAIN_REPLIES.get(faq_intent)
+            or ENGLISH_BRAIN_REPLIES.get(off_flow_intent)
+        )
+        if english_reply:
+            return english_reply
     if faq_intent == "why_call":
         return _brain_text(brain, "call_purpose")
     if faq_intent == "where_from":
@@ -3251,6 +3378,8 @@ def bot1_brain_reply(
         if answer:
             return answer
     if off_flow_intent:
+        if reply_language == "english":
+            return ENGLISH_UNKNOWN_FALLBACK_REPLY
         return _brain_text(brain, "unknown_business_fallback")
     return ""
 
@@ -3445,7 +3574,7 @@ def resume_question_after_faq(
     fields: Dict[str, Any],
     history: List[Dict[str, Any]],
 ) -> str:
-    language = str(fields.get("lead_language") or "hinglish")
+    language = str(fields.get("lead_language") or "english")
     if state in {"opening_permission", "confirm_enquiry"}:
         if language == "english":
             return "Is this a good time to talk?"
@@ -4506,7 +4635,9 @@ def suspicious_monthly_lead_volume(text: str) -> str:
     return match.group(0) if match else ""
 
 
-def volume_scale_confirmation_reply(volume: str) -> str:
+def volume_scale_confirmation_reply(volume: str, english: bool = False) -> str:
+    if english:
+        return f"Did you mean around {volume} leads, or closer to 50-60 leads?"
     return (
         f"Aap around {volume} leads bol rahe hain, ya 50-60 leads ke around?"
     )
@@ -5039,12 +5170,12 @@ def is_compound_answer_question(text: str) -> bool:
 
 
 def service_interest_question(fields: Dict[str, Any]) -> str:
-    questions = questions_for_language(str(fields.get("lead_language") or "hinglish"))
+    questions = questions_for_language(str(fields.get("lead_language") or "english"))
     return questions["service_interest"]
 
 
 def callback_question(fields: Dict[str, Any]) -> str:
-    questions = questions_for_language(str(fields.get("lead_language") or "hinglish"))
+    questions = questions_for_language(str(fields.get("lead_language") or "english"))
     return questions["callback_or_demo"]
 
 
@@ -5084,7 +5215,7 @@ def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], 
         return ""
     if next_state in {"call_summary", "completed"}:
         return ""
-    language = str(fields.get("lead_language") or "hinglish")
+    language = str(fields.get("lead_language") or "english")
     if language == "english":
         if fields.get("busy_callback_requested"):
             return "Sure. "
@@ -5130,11 +5261,11 @@ def combine_answer_and_question(answer: str, question: str) -> str:
 
 def question_for(state: str, fields: Dict[str, Any], _history: List[Dict[str, Any]]) -> str:
     if state in {"opening_permission", "confirm_enquiry"}:
-        language = str(fields.get("lead_language") or "hinglish")
+        language = str(fields.get("lead_language") or "english")
         if language == "english":
             return ENGLISH_OPENING_PERMISSION
         return OPENING_PERMISSION
-    language = str(fields.get("lead_language") or "hinglish")
+    language = str(fields.get("lead_language") or "english")
     questions = questions_for_language(language)
     if state == "completed":
         disp = fields.get("disposition")
@@ -5175,7 +5306,7 @@ def question_for(state: str, fields: Dict[str, Any], _history: List[Dict[str, An
 
 
 def repeat_question_for(state: str, fields: Dict[str, Any], history: List[Dict[str, Any]]) -> str:
-    language = str(fields.get("lead_language") or "hinglish")
+    language = str(fields.get("lead_language") or "english")
     if state in {"opening_permission", "confirm_enquiry"}:
         return "Is this a good time to talk?" if language == "english" else "Kya abhi baat kar sakte hain?"
     questions = questions_for_language(language)
@@ -5183,7 +5314,7 @@ def repeat_question_for(state: str, fields: Dict[str, Any], history: List[Dict[s
 
 
 def continuation_question_for(state: str, fields: Dict[str, Any]) -> str:
-    language = str(fields.get("lead_language") or "hinglish")
+    language = str(fields.get("lead_language") or "english")
     questions = (
         ENGLISH_CONTINUATION_QUESTIONS
         if language == "english"
@@ -5728,7 +5859,7 @@ def nlu_request_context(
     captured_fields: Dict[str, Any],
     pending_priority: str,
 ) -> Dict[str, Any]:
-    current_language = str(captured_fields.get("lead_language") or "hinglish")
+    current_language = str(captured_fields.get("lead_language") or "english")
     reply_language = response_language(transcript, current_language)
     pending_question = question_for(current_state, captured_fields, [])
     return {
@@ -6113,7 +6244,7 @@ class Bot1StateController:
 
         self.current_state = "opening_permission"
         self.history: List[Dict[str, Any]] = []
-        self.exact_next_question = opening_permission_for(self.lead_name)
+        self.exact_next_question = opening_permission_for(self.lead_name, english=True)
             
         self.answer_metadata: Dict[str, Any] = {}
         self._reset_answer_metadata()
@@ -6402,7 +6533,7 @@ class Bot1StateController:
             if is_opening_permission_continue(text):
                 self.fields["enquiry_confirmed"] = True
                 self.fields["lead_language"] = response_language(
-                    text, str(self.fields.get("lead_language") or "hinglish")
+                    text, str(self.fields.get("lead_language") or "english")
                 )
                 self.fields["awaiting_continue_after_interruption"] = False
                 self.fields["awaiting_resume_after_brain"] = False
@@ -6444,7 +6575,11 @@ class Bot1StateController:
                     fields_before=fields_before,
                 )
                 return self._record_and_return(
-                    text, OPENING_PERMISSION, "repeat"
+                    text,
+                    ENGLISH_OPENING_PERMISSION
+                    if self.fields.get("lead_language") == "english"
+                    else OPENING_PERMISSION,
+                    "repeat",
                 )
 
         # Caller identity, call-purpose, and lead-source questions must never
@@ -6464,7 +6599,7 @@ class Bot1StateController:
             local_fields = _local_nlu_fields(text, self.current_state)
             has_local_fields = nlu_fields_have_value(local_fields)
             language = response_language(
-                text, str(self.fields.get("lead_language") or "hinglish")
+                text, str(self.fields.get("lead_language") or "english")
             )
             self.fields["lead_language"] = language
 
@@ -6625,7 +6760,13 @@ class Bot1StateController:
                 state_before=state_before,
                 fields_before=fields_before,
             )
-            return self._record_and_return(text, UNCLEAR_REPLY, "repeat")
+            return self._record_and_return(
+                text,
+                ENGLISH_UNCLEAR_REPLY
+                if self.fields.get("lead_language") == "english"
+                else UNCLEAR_REPLY,
+                "repeat",
+            )
 
         if is_incomplete_speech_turn(text):
             prompted = bool(self.fields.get("pending_partial_prompted"))
@@ -6646,8 +6787,13 @@ class Bot1StateController:
                 state_before=state_before,
                 fields_before=fields_before,
             )
+            partial_reply = "" if prompted else (
+                ENGLISH_PARTIAL_CONTINUATION_REPLY
+                if self.fields.get("lead_language") == "english"
+                else PARTIAL_CONTINUATION_REPLY
+            )
             return self._record_and_return(
-                text, "" if prompted else PARTIAL_CONTINUATION_REPLY, "partial"
+                text, partial_reply, "partial"
             )
 
         self.fields["pending_partial_prompted"] = False
@@ -6675,7 +6821,12 @@ class Bot1StateController:
                     fields_before=fields_before,
                 )
                 return self._record_and_return(
-                    text, volume_scale_confirmation_reply(suspicious_volume), "repeat"
+                    text,
+                    volume_scale_confirmation_reply(
+                        suspicious_volume,
+                        english=self.fields.get("lead_language") == "english",
+                    ),
+                    "repeat",
                 )
             if is_volume_partial_fragment(text):
                 self.fields["pending_volume_urgency_partial"] = volume_partial_with_context(
@@ -6699,7 +6850,11 @@ class Bot1StateController:
                     state_before=state_before,
                     fields_before=fields_before,
                 )
-                reply = "" if prompted else VOLUME_PARTIAL_CONTINUATION_REPLY
+                reply = "" if prompted else (
+                    ENGLISH_VOLUME_PARTIAL_CONTINUATION_REPLY
+                    if self.fields.get("lead_language") == "english"
+                    else VOLUME_PARTIAL_CONTINUATION_REPLY
+                )
                 return self._record_and_return(text, reply, "partial")
 
             if has_unsupported_script(text) or is_invalid_volume_urgency_input(text):
@@ -6712,13 +6867,24 @@ class Bot1StateController:
                         f"{_nums[0]}-{_nums[1]}" if len(_nums) >= 2
                         else (_nums[0] if _nums else "")
                     )
-                    reply = (
-                        f"Aap {_rng} leads bol rahe hain ya {_rng} din me start karna chahte hain?"
-                        if _rng
-                        else VOLUME_RANGE_CONFIRMATION_REPLY
-                    )
+                    if self.fields.get("lead_language") == "english":
+                        reply = (
+                            f"Did you mean around {_rng} leads, or starting in {_rng} days?"
+                            if _rng
+                            else ENGLISH_VOLUME_RANGE_CONFIRMATION_REPLY
+                        )
+                    else:
+                        reply = (
+                            f"Aap {_rng} leads bol rahe hain ya {_rng} din me start karna chahte hain?"
+                            if _rng
+                            else VOLUME_RANGE_CONFIRMATION_REPLY
+                        )
                 else:
-                    reply = VOLUME_SIMPLIFIED_QUESTION
+                    reply = (
+                        ENGLISH_VOLUME_SIMPLIFIED_QUESTION
+                        if self.fields.get("lead_language") == "english"
+                        else VOLUME_SIMPLIFIED_QUESTION
+                    )
                 nlu_result = nlu_result_template(
                     intent="repeat",
                     is_question=True,
@@ -6748,7 +6914,7 @@ class Bot1StateController:
             and is_explicit_service_selection(text, explicit_service_intent)
         ):
             language = response_language(
-                text, str(self.fields.get("lead_language") or "hinglish")
+                text, str(self.fields.get("lead_language") or "english")
             )
             self.fields["service_interest"] = selected_services
             self.fields["lead_language"] = language
@@ -6805,7 +6971,7 @@ class Bot1StateController:
 
         service_question_intent = ""
         if is_hindi_script_turn and response_language(
-            text, str(self.fields.get("lead_language") or "hinglish")
+            text, str(self.fields.get("lead_language") or "english")
         ) != "english":
             service_question_intent = deterministic_hinglish_service_question(
                 text, self.current_state
@@ -6903,7 +7069,11 @@ class Bot1StateController:
                     fields_before=fields_before,
                 )
                 return self._record_and_return(
-                    text, DECISION_CLARIFICATION_REPLY, "unclear"
+                    text,
+                    ENGLISH_DECISION_CLARIFICATION_REPLY
+                    if self.fields.get("lead_language") == "english"
+                    else DECISION_CLARIFICATION_REPLY,
+                    "unclear",
                 )
             if (
                 self.current_state == "scheduling"
@@ -6953,7 +7123,9 @@ class Bot1StateController:
                 fields_before=fields_before,
             )
             decision_reply = combine_answer_and_question(
-                DECISION_NOT_READY_REPLY,
+                ENGLISH_DECISION_NOT_READY_REPLY
+                if self.fields.get("lead_language") == "english"
+                else DECISION_NOT_READY_REPLY,
                 continuation_question_for(self.current_state, self.fields),
             )
             return self._record_and_return(text, decision_reply, "decision_not_ready")
@@ -6987,7 +7159,7 @@ class Bot1StateController:
         has_fields = nlu_fields_have_value(nlu_fields)
         question_language = response_language(
             text,
-            str(self.fields.get("lead_language") or "hinglish"),
+            str(self.fields.get("lead_language") or "english"),
         )
         pure_question = intent in QUESTION_ONLY_INTENTS and not has_fields
         nlu_answer_source = (
@@ -7018,7 +7190,13 @@ class Bot1StateController:
                 state_before=state_before,
                 fields_before=fields_before,
             )
-            return self._record_and_return(text, UNCLEAR_REPLY, "repeat")
+            return self._record_and_return(
+                text,
+                ENGLISH_UNCLEAR_REPLY
+                if self.fields.get("lead_language") == "english"
+                else UNCLEAR_REPLY,
+                "repeat",
+            )
 
         external_answer = language_safe_short_answer(
             str(nlu_result.get("suggested_short_answer") or ""),
@@ -7135,7 +7313,7 @@ class Bot1StateController:
             "not_interested",
             "decision_not_ready",
         }:
-            reply = BUSINESS_CATEGORY_CLARIFICATION_REPLY if self.current_state == "business_understanding" else CLARIFICATION_REPLY
+            reply = clarification_reply_for(self.current_state, self.fields.get("lead_language") or "english")
             return self._record_and_return(text, reply, "unclear")
 
         if intent == "do_not_call":
@@ -7183,7 +7361,9 @@ class Bot1StateController:
         if intent == "decision_not_ready":
             self.fields["awaiting_continue_after_interruption"] = False
             decision_reply = combine_answer_and_question(
-                DECISION_NOT_READY_REPLY,
+                ENGLISH_DECISION_NOT_READY_REPLY
+                if self.fields.get("lead_language") == "english"
+                else DECISION_NOT_READY_REPLY,
                 continuation_question_for(self.current_state, self.fields),
             )
             return self._record_and_return(text, decision_reply, intent)
@@ -7207,7 +7387,7 @@ class Bot1StateController:
         if intent == "continue" and self.current_state in {"opening_permission", "confirm_enquiry"}:
             self.fields["lead_language"] = response_language(
                 text,
-                str(self.fields.get("lead_language") or "hinglish"),
+                str(self.fields.get("lead_language") or "english"),
             )
             next_state = earliest_missing_state(self.fields)
             self.current_state = next_state
@@ -7362,7 +7542,7 @@ class Bot1StateController:
         if has_fields and nlu_result.get("should_advance"):
             self.fields["lead_language"] = response_language(
                 text,
-                str(self.fields.get("lead_language") or "hinglish"),
+                str(self.fields.get("lead_language") or "english"),
             )
             self.fields = merge_fields(self.fields, nlu_fields)
             if state_before == "volume_urgency":
@@ -7408,7 +7588,7 @@ class Bot1StateController:
                     legacy_faq_intent or legacy_off_flow_intent
                 )
             if intent in QUESTION_ONLY_INTENTS or compound_question_intent:
-                language = str(self.fields.get("lead_language") or "hinglish")
+                language = str(self.fields.get("lead_language") or "english")
                 if compound_question_intent:
                     answer_intent = compound_question_intent
                     answer = fixed_or_brain_answer(
@@ -7482,10 +7662,10 @@ class Bot1StateController:
             return self._record_and_return(text, next_question, intent)
 
         if intent == "unclear":
-            reply = BUSINESS_CATEGORY_CLARIFICATION_REPLY if self.current_state == "business_understanding" else CLARIFICATION_REPLY
+            reply = clarification_reply_for(self.current_state, self.fields.get("lead_language") or "english")
             return self._record_and_return(text, reply, intent)
 
-        reply = BUSINESS_CATEGORY_CLARIFICATION_REPLY if self.current_state == "business_understanding" else CLARIFICATION_REPLY
+        reply = clarification_reply_for(self.current_state, self.fields.get("lead_language") or "english")
         return self._record_and_return(text, reply, "safe_fallback")
 
     def advance(self, user_text: str) -> Dict[str, Any]:
@@ -7586,7 +7766,7 @@ class Bot1StateController:
         if not faq_intent and not off_flow_intent:
             self.fields["lead_language"] = response_language(
                 text,
-                str(self.fields.get("lead_language") or "hinglish"),
+                str(self.fields.get("lead_language") or "english"),
             )
 
         # --- PRIORITY 1: Hard Stop / Wrong Number / Do Not Call / Not Interested ---
@@ -7645,7 +7825,7 @@ class Bot1StateController:
         if is_not_int:
             if not self.fields.get("soft_save_attempted") and self.current_state not in {"completed", "call_summary"}:
                 self.fields["soft_save_attempted"] = True
-                language = str(self.fields.get("lead_language") or "hinglish")
+                language = str(self.fields.get("lead_language") or "english")
                 if language == "english":
                     answer = "I understand. Bas website aur basic campaign details WhatsApp par share kar sakte hain, free comparison ke liye. Kya basic requirement confirm kar sakte hain?"
                 else:
@@ -7899,6 +8079,7 @@ class Bot1StateController:
                 off_flow_intent=off_flow_intent,
                 text=text,
                 brain=self.brain,
+                language=str(self.fields.get("lead_language") or "english"),
             )
             resume_question = ""
             if not self.fields.get("conversation_completed"):
