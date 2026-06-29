@@ -5827,6 +5827,8 @@ def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
                 word_count(city_fallback) == 1
                 and re.fullmatch(r"[A-Za-z][A-Za-z'-]{2,20}", str(city_fallback).strip())
                 and normalize(city_fallback) not in NON_CITY_FALLBACK_WORDS
+                and not is_non_answer_noise(city_fallback)
+                and not re.fullmatch(r"(?:u+h+|h+m+|u+m+|e+r+|a+h+|o+h+|mm+|hu+h)", normalize(city_fallback))
             ):
                 # Only a single clean proper-noun-like token may be a free-text
                 # city. Never an arbitrary sentence or a time/quantity word (which
