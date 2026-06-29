@@ -121,11 +121,11 @@ ENGLISH_UNCLEAR_REPLY = "Sorry, I didn't quite catch that — could you say it o
 ENGLISH_PARTIAL_CONTINUATION_REPLY = "Please go ahead and finish what you were saying."
 ENGLISH_VOLUME_PARTIAL_CONTINUATION_REPLY = "Please go ahead and finish what you were saying."
 ENGLISH_VOLUME_RANGE_CONFIRMATION_REPLY = "Did you mean 15-16 leads, or starting in 15-16 days?"
-ENGLISH_VOLUME_SIMPLIFIED_QUESTION = "That really helps. Roughly how many leads come in a month, and when would you like to get started?"
+ENGLISH_VOLUME_SIMPLIFIED_QUESTION = "Roughly how many leads come in a month, and when would you like to get started?"
 ENGLISH_DECISION_NOT_READY_REPLY = "Understood, no problem at all. Our team will guide you through it."
 VOLUME_PARTIAL_CONTINUATION_REPLY = "Aap apni baat poori kar dijiye, main sun rahi hoon."
 VOLUME_RANGE_CONFIRMATION_REPLY = "Aap 15-16 leads keh rahe hain, ya 15-16 din me start karne ki baat kar rahe hain?"
-VOLUME_SIMPLIFIED_QUESTION = "Isse kaafi madad mili. Mahine mein lagbhag kitni leads aati hain, aur aap kab se shuru karna chahenge?"
+VOLUME_SIMPLIFIED_QUESTION = "Mahine mein lagbhag kitni leads aati hain, aur aap kab se shuru karna chahenge?"
 PARTIAL_CONTINUATION_REPLY = "Haan haan, aap aaraam se boliye — main sun rahi hoon."
 OPENING_PERMISSION_CONFIRMED_REPLY = (
     "Bahut achha. Pehle thoda aapke business ke baare mein bata dijiye — aap karte kya hain, aur kis sheher ya area mein?"
@@ -135,12 +135,12 @@ QUESTIONS = {
     "opening_permission": OPENING_PERMISSION,
     "confirm_enquiry": OPENING_PERMISSION,
     "business_understanding": "Pehle thoda aapke business ke baare mein bata dijiye — aap karte kya hain, aur kis sheher ya area mein?",
-    "need_discovery": "Bahut achha, shukriya. Taaki main sahi tarah madad kar sakoon — aapko mainly zyada leads chahiye, ya appointment aur follow-up ka kaam, ya phir poori marketing hum sambhaal lein?",
-    "current_process": "Samajh gayi. Abhi customers aap kaise laate hain — koi ads chalte hain, chhoti si team hai, ya zyadatar aap khud hi dekhte hain?",
-    "pain_points": "Samajh sakti hoon. Abhi sabse zyada pareshani kis baat ki hai — leads thandi pad jaati hain, follow-up dheema hai, ya kaam ban nahi paata?",
+    "need_discovery": "Taaki main sahi tarah madad kar sakoon — aapko mainly zyada leads chahiye, ya appointment aur follow-up ka kaam, ya phir poori marketing hum sambhaal lein?",
+    "current_process": "Abhi customers aap kaise laate hain — koi ads chalte hain, chhoti si team hai, ya zyadatar aap khud hi dekhte hain?",
+    "pain_points": "Abhi sabse zyada pareshani kis baat ki hai — leads thandi pad jaati hain, follow-up dheema hai, ya kaam ban nahi paata?",
     "volume_urgency": VOLUME_SIMPLIFIED_QUESTION,
-    "decision_readiness": "Achha, theek hai. Ye decision aap khud lete hain, ya kisi partner ko bhi saath rakhna chahenge?",
-    "scheduling": "Bilkul. Ek chhoti si demo aapke liye set kar deti hoon — aapko kaunsa time theek rahega?",
+    "decision_readiness": "Ye decision aap khud lete hain, ya kisi partner ko bhi saath rakhna chahenge?",
+    "scheduling": "Ek chhoti si demo aapke liye set kar deti hoon — aapko kaunsa time theek rahega?",
     "completed": "Bahut bahut shukriya aapke time ke liye — aapse baat karke bahut achha laga. Maine sab note kar liya hai, hamari team bahut jaldi aapse baat karegi. Apna khayal rakhiye!",
 }
 
@@ -148,12 +148,12 @@ ENGLISH_QUESTIONS = {
     "opening_permission": ENGLISH_OPENING_PERMISSION,
     "confirm_enquiry": ENGLISH_OPENING_PERMISSION,
     "business_understanding": "I'd love to understand your business a little — what do you do, and which city are you in?",
-    "need_discovery": "Lovely, thank you. So I can help you the right way — are you mainly looking for more leads, more bookings and follow-up, or would you like us to handle the whole marketing for you?",
-    "current_process": "Got it. And how are you bringing in customers right now — running any ads, a small team, or mostly doing it yourself?",
-    "pain_points": "I understand. What's troubling you the most right now — leads going cold, follow-up being slow, or not enough of them turning into customers?",
-    "volume_urgency": "That really helps. Roughly how many leads come in a month — and when are you hoping to get started?",
-    "decision_readiness": "That's really helpful. Do you usually take these decisions yourself, or would you like to bring a partner along too?",
-    "scheduling": "Wonderful. I'd love to set up a quick demo at a time that suits you — when works best for you?",
+    "need_discovery": "So I can help you the right way — are you mainly looking for more leads, more bookings and follow-up, or would you like us to handle the whole marketing for you?",
+    "current_process": "And how are you bringing in customers right now — running any ads, a small team, or mostly doing it yourself?",
+    "pain_points": "What's troubling you the most right now — leads going cold, follow-up being slow, or not enough of them turning into customers?",
+    "volume_urgency": "Roughly how many leads come in a month — and when are you hoping to get started?",
+    "decision_readiness": "Do you usually take these decisions yourself, or would you like to bring a partner along too?",
+    "scheduling": "Let's set up a quick demo at a time that suits you — when works best for you?",
     "completed": "Thank you so much — it was really lovely speaking with you. I've noted everything down, and our team will reach out to you very soon. You take care!",
 }
 
@@ -5592,34 +5592,48 @@ def clean_city_for_reply(city: Any) -> str:
 
 
 def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], user_text: str) -> str:
-    if prev_state == next_state:
+    """A warm, human acknowledgement of what the lead just said, before the next
+    question. Echoes their actual business/city/volume where we have it, and
+    varies naturally step to step so RIVA never sounds like a form."""
+    if prev_state == next_state or next_state in {"call_summary", "completed"}:
         return ""
-    if next_state in {"call_summary", "completed"}:
-        return ""
-    language = str(fields.get("lead_language") or "english")
-    if language == "english":
-        if fields.get("busy_callback_requested"):
-            return "Sure. "
-        return {
-            "business_understanding": "",
-            "need_discovery": "",
-            "current_process": "",
-            "pain_points": "",
-            "volume_urgency": "",
-            "decision_readiness": "",
-        }.get(prev_state, "")
+    english = str(fields.get("lead_language") or "english") == "english"
     if fields.get("busy_callback_requested"):
-        return "Thik hai. "
-    return {
-        # These next questions already contain the suitable acknowledgement.
-        # Leave the prefix empty so a capture cannot produce two in a row.
-        "business_understanding": "",
-        "need_discovery": "",
-        "current_process": "",
-        "pain_points": "",
-        "volume_urgency": "",
-        "decision_readiness": "",
-    }.get(prev_state, "")
+        return "Sure. " if english else "Theek hai. "
+
+    def _clean(key, junk):
+        v = str(fields.get(key) or "").strip()
+        return "" if v.lower() in junk else v
+
+    biz = _clean("business_category", {"", "general business", "unknown"})
+    city = _clean("city_or_area", {"", "not specified", "unknown"})
+    vol = _clean("monthly_lead_volume", {"", "not specified"})
+
+    if prev_state == "business_understanding":
+        if english:
+            if biz and city:
+                return f"Oh, {biz} in {city} — that's lovely! "
+            if biz:
+                return f"Oh, {biz} — that's lovely! "
+            return "Lovely! "
+        if biz and city:
+            return f"Achha, {city} me {biz}! "
+        if biz:
+            return f"Achha, {biz}! "
+        return "Achha. "
+    if prev_state == "need_discovery":
+        return "That's really helpful, thank you. " if english else "Bahut achha, shukriya. "
+    if prev_state == "current_process":
+        return "Got it. " if english else "Samajh gayi. "
+    if prev_state == "pain_points":
+        return "I hear you. " if english else "Samajh sakti hoon. "
+    if prev_state == "volume_urgency":
+        if vol:
+            return f"Okay, around {vol}. " if english else f"Theek hai, lagbhag {vol}. "
+        return "Okay. " if english else "Theek hai. "
+    if prev_state == "decision_readiness":
+        return "Wonderful. " if english else "Sahi hai. "
+    return ""
 
 
 def combine_prefix_and_question(prefix: str, question: str) -> str:
@@ -5813,6 +5827,8 @@ def extract_fields(user_text: str, current_state: str) -> Dict[str, Any]:
                 word_count(city_fallback) == 1
                 and re.fullmatch(r"[A-Za-z][A-Za-z'-]{2,20}", str(city_fallback).strip())
                 and normalize(city_fallback) not in NON_CITY_FALLBACK_WORDS
+                and not is_non_answer_noise(city_fallback)
+                and not re.fullmatch(r"(?:u+h+|h+m+|u+m+|e+r+|a+h+|o+h+|mm+|hu+h)", normalize(city_fallback))
             ):
                 # Only a single clean proper-noun-like token may be a free-text
                 # city. Never an arbitrary sentence or a time/quantity word (which
