@@ -2338,66 +2338,46 @@ def detect_language(text: str) -> str:
 
 
 def requested_language(text: str) -> str:
+    """Recognise a language-switch request in the many ways people phrase it,
+    including a bare 'Hindi.' / 'English.' answer to 'which language?'."""
     value = normalize(text)
-    if includes_any(
+    tokens = re.findall(r"[a-z]+", value)
+    if not tokens:
+        return ""
+    has_hindi = "hindi" in tokens or bool(re.search(r"[ऀ-ॿ]", str(text)))
+    has_english = "english" in tokens or "angrezi" in tokens or "angreji" in tokens
+    if not (has_hindi or has_english):
+        return ""
+    # Filler words that surround a switch request; if nothing meaningful is left
+    # besides the language word, it is a bare switch ("Hindi", "in hindi please").
+    filler = {
+        "please", "i", "want", "wanna", "to", "can", "we", "could", "let", "us",
+        "lets", "in", "me", "mein", "only", "kar", "do", "karo", "switch", "talk",
+        "speak", "chat", "reply", "continue", "prefer", "would", "be", "better",
+        "baat", "bol", "bolo", "language", "the", "a", "an", "na", "ji", "sir",
+        "maam", "madam", "just", "actually", "ok", "okay", "ho", "jaaye", "jaye",
+        "karenge", "kare", "karna", "lo", "convert", "change", "pe", "par",
+        "hum", "aap", "mujhe", "k,", "and", "is", "it",
+    }
+    content = [t for t in tokens if t not in filler and t not in {"hindi", "english", "angrezi", "angreji"}]
+    bare = len(content) == 0
+    explicit = includes_any(
         value,
         [
-            "can we speak in english",
-            "can you speak in english",
-            "could we speak in english",
-            "can we continue in english",
-            "please speak in english",
-            "speak in english",
-            "speak english",
-            "english please",
-            "english only",
-            "talk in english",
-            "talk to me in english",
-            "reply in english",
-            "continue in english",
-            "switch to english",
-            "i prefer english",
-            "english would be better",
-            "let us speak in english",
-            "lets speak in english",
-            "english mein baat",
-            "english me baat",
-            "english mein continue",
-            "english me continue",
+            "in hindi", "in english", "hindi me", "hindi mein", "english me",
+            "english mein", "hindi please", "english please", "speak hindi",
+            "speak english", "talk hindi", "talk english", "chat in", "switch to",
+            "prefer", "hindi only", "english only", "hindi bol", "english bol",
+            "baat hindi", "baat english", "convert to", "change to", "reply in",
+            "continue in", "want to chat", "let us speak", "lets speak",
+            "can we speak", "can you speak", "could we speak", "would be better",
+            "hindi mein bol", "hindi me bol", "talk in", "speak in",
         ],
-    ):
-        return "english"
-    if includes_any(
-        value,
-        [
-            "can we speak in hindi",
-            "can you speak in hindi",
-            "can we continue in hindi",
-            "please speak in hindi",
-            "speak in hindi",
-            "speak hindi",
-            "hindi please",
-            "hindi only",
-            "talk in hindi",
-            "talk to me in hindi",
-            "reply in hindi",
-            "continue in hindi",
-            "switch to hindi",
-            "i prefer hindi",
-            "hindi would be better",
-            "let us speak in hindi",
-            "lets speak in hindi",
-            "hindi mein baat",
-            "hindi me baat",
-            "hindi mein bolo",
-            "hindi me bolo",
-            "hindi mein bol",
-            "hindi me bol",
-            "hindi mein continue",
-            "hindi me continue",
-        ],
-    ):
+    )
+    if has_hindi and not has_english and (bare or explicit):
         return "hinglish"
+    if has_english and not has_hindi and (bare or explicit):
+        return "english"
     return ""
 
 
@@ -5142,6 +5122,13 @@ def is_repeat_intent(text: str) -> bool:
         "pichla question", "previous question", "pichla sawal", "pucha hi nahi",
         "ask again", "dobara", "ek baar fir", "ek baar phir", "say again", "pardon",
         "aapne abhi kya pucha", "aapne kya pucha", "mujhe samjha nahi",
+        # audio / connection issues -> just re-deliver the question
+        "louder", "speak louder", "talk louder", "speak up", "speak loud",
+        "bolo zor se", "zor se bolo", "thodi zor se", "awaaz", "aawaz",
+        "voice low", "low voice", "voice is low", "cant hear", "can't hear",
+        "cannot hear", "not audible", "no sound", "sound nahi", "hear you",
+        "are you there", "you there", "anyone there", "no one", "hello hello",
+        "kuch sunai", "sunai nahi", "thik se nahi", "break ho raha",
     ]
     if includes_any(norm, repeat_terms):
         return True
@@ -8108,22 +8095,43 @@ class Bot1StateController:
         return self._guard_against_verbatim_repeat(user_text, prev_question, result)
 
     def _guard_against_verbatim_repeat(self, user_text, prev_question, result):
-        """Never speak the byte-identical line three times in a row (filler like
-        'ok ok ok', abuse, or unparsable noise). After two identical repeats,
-        break the loop: move the flow on, or treat repeated filler at the opening
-        as permission to proceed."""
-        new_question = self.exact_next_question
-        if not new_question or new_question != prev_question:
-            self._repeat_count = 0
+        """Never repeat essentially the same line three times. Compares NORMALISED
+        text (whitespace/punctuation/case-insensitive) over a short history, so
+        production TTS rendering jitter cannot defeat the guard. After three
+        near-identical replies, break the loop: move the flow on, or treat
+        repeated filler at the opening as permission to proceed."""
+        def _norm(s):
+            return re.sub(r"[^a-z0-9ऀ-ॿ]+", " ", str(s or "").lower()).strip()
+        new_norm = _norm(self.exact_next_question)
+        history = getattr(self, "_recent_replies", [])
+        if new_norm:
+            history = (history + [new_norm])[-6:]
+        self._recent_replies = history
+        if not new_norm or sum(1 for h in history if h == new_norm) < 3:
             return result
-        self._repeat_count = getattr(self, "_repeat_count", 0) + 1
-        if self._repeat_count < 2:
-            return result
-        self._repeat_count = 0
+        self._recent_replies = []
         if self.fields.get("conversation_completed"):
             return result
         state = self.current_state
         text = sanitize_user_text(user_text)
+        if is_repeat_intent(text):
+            # The lead keeps signalling they can't hear/catch us -- it's an audio
+            # or line problem, not a qualification answer. Close warmly with a
+            # callback instead of capturing junk and ploughing ahead.
+            self.fields["conversation_completed"] = True
+            self.current_state = "completed"
+            if self.fields.get("lead_language") == "hinglish":
+                msg = (
+                    "Lagta hai line thodi clear nahi hai. Koi baat nahi — main team "
+                    "se bolti hoon ki aapko thodi der me dobara call karein. Apna "
+                    "khayal rakhiye!"
+                )
+            else:
+                msg = (
+                    "It seems the line isn't very clear right now. No problem — I'll "
+                    "have my team call you back shortly. You take care!"
+                )
+            return self._record_and_return(text, msg, "completed")
         if state in FIELD_BY_STATE:
             self._force_capture_field(state, "")
             nxt = earliest_missing_state(self.fields)
