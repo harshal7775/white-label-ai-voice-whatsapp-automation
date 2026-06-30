@@ -62,6 +62,15 @@ BOT1_SESSION_TTL_SECONDS = 20 * 60
 EXOTEL_PLAYBACK_FRAME_DURATION_S = 0.02
 ELEVENLABS_DIRECT_STT_SAMPLE_RATE = 16000
 ELEVENLABS_DIRECT_STT_MODEL = "scribe_v2_realtime"
+# Force the realtime STT input language. Without this, scribe auto-detect locks
+# onto English on phone-quality audio and DROPS every Hindi word (logs showed
+# Hindi turns arriving as blanks plus a few English tokens like "leads"/"30 40").
+# RIVA greets in Hindi/Hinglish, so "hi" is the right default — it makes Hindi
+# transcribe correctly in Devanagari. Set BOT1_DIRECT_STT_LANGUAGE_CODE to "en"
+# for an English-primary deployment, or "" to fall back to auto-detect.
+ELEVENLABS_DIRECT_STT_LANGUAGE_CODE = os.getenv(
+    "BOT1_DIRECT_STT_LANGUAGE_CODE", "hi"
+).strip()
 ELEVENLABS_DIRECT_STT_KEYTERMS = [
     "interior designing",
     "interior design",
@@ -1583,6 +1592,8 @@ class ElevenLabsRealtimeSTTClient:
             "min_silence_duration_ms": 100,
             "keyterms": ELEVENLABS_DIRECT_STT_KEYTERMS,
         }
+        if ELEVENLABS_DIRECT_STT_LANGUAGE_CODE:
+            query_params["language_code"] = ELEVENLABS_DIRECT_STT_LANGUAGE_CODE
         query = urllib.parse.urlencode(query_params, doseq=True)
         return f"{self.base_url}/v1/speech-to-text/realtime?{query}"
 
@@ -1608,6 +1619,7 @@ class ElevenLabsRealtimeSTTClient:
                     "Connected to ElevenLabs realtime STT "
                     f"base_url={base_url} "
                     f"model={ELEVENLABS_DIRECT_STT_MODEL} "
+                    f"language_code={ELEVENLABS_DIRECT_STT_LANGUAGE_CODE or 'auto'} "
                     f"silence_seconds={self.silence_seconds}"
                 )
                 if self.call_logger:
