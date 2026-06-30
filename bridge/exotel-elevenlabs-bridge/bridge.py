@@ -71,13 +71,19 @@ ELEVENLABS_DIRECT_STT_MODEL = "scribe_v2_realtime"
 ELEVENLABS_DIRECT_STT_LANGUAGE_CODE = os.getenv(
     "BOT1_DIRECT_STT_LANGUAGE_CODE", "hi"
 ).strip()
+# Realtime STT keyterms must stay SHORT. Over-long phrases have historically
+# tripped ElevenLabs realtime STT with a 1008 invalid_request (call cut), so
+# every keyterm here is kept <= 20 chars AND the ws_url builder filters
+# defensively (drops blanks / duplicates / over-length) so a long term can
+# never reach the wire again. Long phrases below are covered by shorter stems
+# ("digital marketing agency" -> "digital marketing"; "social media marketing"
+# -> "social media").
+ELEVENLABS_DIRECT_STT_KEYTERM_MAX_LEN = 20
 ELEVENLABS_DIRECT_STT_KEYTERMS = [
     "interior designing",
     "interior design",
     "digital marketing",
-    "digital marketing agency",
-    "social media marketing",
-    "performance marketing",
+    "social media",
     "salon",
     "beauty parlour",
     "clinic",
@@ -93,6 +99,26 @@ ELEVENLABS_DIRECT_STT_KEYTERMS = [
     "architecture",
     "furniture",
 ]
+
+
+def _safe_stt_keyterms(terms):
+    """STT keyterms safe for the realtime websocket: stripped, de-duplicated, and
+    with any phrase longer than ELEVENLABS_DIRECT_STT_KEYTERM_MAX_LEN dropped, so
+    an over-long keyterm can never re-trigger a 1008 invalid_request / call cut."""
+    seen = set()
+    safe = []
+    for term in terms or []:
+        cleaned = str(term or "").strip()
+        if not cleaned or len(cleaned) > ELEVENLABS_DIRECT_STT_KEYTERM_MAX_LEN:
+            continue
+        marker = cleaned.lower()
+        if marker in seen:
+            continue
+        seen.add(marker)
+        safe.append(cleaned)
+    return safe
+
+
 ELEVENLABS_DIRECT_TTS_FALLBACK_MODEL = "eleven_flash_v2_5"
 BOT1_TOOL_UNCLEAR_AUDIO_REPLY = "Sorry जी, audio clear नहीं आया। एक बार repeat करेंगे?"
 BOT1_TOOL_COMPLETED_REPLY = "Thank you."
@@ -1590,7 +1616,7 @@ class ElevenLabsRealtimeSTTClient:
             "vad_threshold": 0.5,
             "min_speech_duration_ms": 100,
             "min_silence_duration_ms": 100,
-            "keyterms": ELEVENLABS_DIRECT_STT_KEYTERMS,
+            "keyterms": _safe_stt_keyterms(ELEVENLABS_DIRECT_STT_KEYTERMS),
         }
         if ELEVENLABS_DIRECT_STT_LANGUAGE_CODE:
             query_params["language_code"] = ELEVENLABS_DIRECT_STT_LANGUAGE_CODE
