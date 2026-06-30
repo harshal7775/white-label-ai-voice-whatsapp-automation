@@ -8,7 +8,7 @@ import time
 import urllib.error
 import urllib.request
 from copy import deepcopy
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 
 logger = logging.getLogger("bot1_state_controller")
@@ -164,7 +164,7 @@ CONTINUATION_QUESTIONS = {
     "business_understanding": "Bas itna bata dijiye, aapka business kya hai aur kis sheher ya area me?",
     "need_discovery": "Aapko zyada leads chahiye, follow-up, ya poori marketing hum sambhaal lein?",
     "current_process": "Abhi leads aur follow-up aap kaise sambhaalte hain?",
-    "pain_points": "Abhi sabse badi dikkat kya aa rahi hai, conversion kam hai, follow-up dheema hai, ya leads thandi hain?",
+    "pain_points": "Abhi sabse badi dikkat kya aa rahi hai, conversion kam hai, follow-up dheema hai, ya leads cold ho rahi hain?",
     "volume_urgency": "Mahine me lagbhag kitni leads aati hain, aur start kab karna chahenge?",
     "decision_readiness": "Ye decision aap khud lete hain, ya kisi partner ko bhi saath rakhna chahenge?",
     "scheduling": "Callback ke liye aapko kaunsa time theek rahega?",
@@ -505,6 +505,7 @@ def empty_fields() -> Dict[str, Any]:
         "disposition": "",
         "conversation_completed": False,
         "lead_language": "english",
+        "language_locked": False,
         "awaiting_resume_after_brain": False,
         "pending_state_before_brain": "",
         "last_brain_intent": "",
@@ -852,7 +853,7 @@ FIXED_ANSWER_BANK = {
         "where_from": "Main Next In Wave se call kar rahi hoon.",
         "why_call": "Main bas aapne jo marketing enquiry ki thi, uska follow-up kar rahi hoon. Bilkul short rakhungi, sirf yeh samajhna tha ki aapko kya chahiye taaki meri team aapki madad kar sake.",
         "lead_source": "Aapka number aapki hi marketing services wali enquiry se aaya hai. Aapne interest dikhaya tha, toh main bas uska follow-up kar rahi hoon.",
-        "services": "Hum A I se aapko zyada leads dilate hain aur unhe sales mein badalte hain. Matlab ads se lead generation, har nayi lead ko turant A I call, automatic follow-up aur closing, aur saath mein WhatsApp automation, website aur online reviews. Aasaan shabdon mein, customer laane ka pura kaam, aur koi bhi lead thandi nahi padne dete.",
+        "services": "Hum A I se aapko zyada leads dilate hain aur unhe sales mein badalte hain. Matlab ads se lead generation, har nayi lead ko turant A I call, automatic follow-up aur closing, aur saath mein WhatsApp automation, website aur online reviews. Aasaan shabdon mein, customer laane ka pura kaam, aur koi bhi lead cold nahi padne dete.",
         "pricing": "Kitne kaam ki zaroorat hai, ads, website aur kitne leads chahiye, usi ke hisaab se rate tay hota hai. Aapki zaroorat samajhne ke baad team aapko sahi package bata degi.",
         "process_question": "Yeh kaafi simple hai. Pehle hum samajhte hain ki aapko theek-theek kya chahiye, phir meri team ek plan suggest karti hai, woh ads ho sakta hai, follow-up ya automation, jo bhi aapke business ke liye best ho.",
         "content_support": "Content ke liye hum posts, reels aur ads ke creatives bana dete hain.",
@@ -1052,9 +1053,162 @@ def tts_safe_reply(text: str) -> str:
     return render_bot1_speech_text(value)
 
 
+# --- Devanagari spoken output (natural Hindi TTS pronunciation) ---------------
+# RIVA's Hindi replies are authored in roman Hinglish; a multilingual TTS voice
+# mispronounces roman Hindi. We transliterate ONLY the spoken text (not any
+# controller logic) at the single build_natural_response boundary, leaving
+# English/brand words in Latin. Disable instantly with BOT1_TTS_DEVANAGARI_ENABLED=false.
+BOT1_TTS_DEVANAGARI_ENABLED = os.getenv("BOT1_TTS_DEVANAGARI_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
+
+DEVANAGARI_SPEECH_MAP = {
+    "aa": "आ", "aage": "आगे", "aakhri": "आख़िरी", "aam": "आम",
+    "aane": "आने", "aankdon": "आँकड़ों", "aap": "आप", "aapka": "आपका",
+    "aapke": "आपके", "aapki": "आपकी", "aapko": "आपको", "aapne": "आपने",
+    "aapse": "आपसे", "aaraam": "आराम", "aas-paas": "आस-पास", "aasaan": "आसान",
+    "aasaani": "आसानी", "aaspaas": "आसपास", "aate": "आते", "aati": "आती",
+    "aaya": "आया", "aaye": "आए", "aayein": "आएं", "aayi": "आई",
+    "abhi": "अभी", "accha": "अच्छा", "achha": "अच्छा", "achhe": "अच्छे",
+    "achhi": "अच्छी", "ads-vads": "ऐड्स-वैड्स", "agar": "अगर", "agla": "अगला",
+    "agli": "अगली", "aisa": "ऐसा", "alag": "अलग", "alag-alag": "अलग-अलग",
+    "apna": "अपना", "apne": "अपने", "apni": "अपनी", "asli": "असली",
+    "aur": "और", "awaaz": "आवाज़", "aya": "आया", "baad": "बाद",
+    "baaki": "बाकी", "baare": "बारे", "baat": "बात", "baat-cheet": "बात-चीत",
+    "bada": "बड़ा", "badal": "बदल", "badalne": "बदलने", "badalte": "बदलते",
+    "badh": "बढ़", "badhane": "बढ़ाने", "badhta": "बढ़ता", "badhti": "बढ़ती",
+    "badi": "बड़ी", "badle": "बदले", "bahut": "बहुत", "baith": "बैठ",
+    "ban": "बन", "ban-ne": "बन-ने", "bana": "बना", "banane": "बनाने",
+    "banate": "बनाते", "banati": "बनाती", "banaya": "बनाया", "bane": "बने",
+    "banne": "बनने", "banta": "बनता", "barabar": "बराबर", "bas": "बस",
+    "bata": "बता", "bataiye": "बताइए", "batao": "बताओ", "bataungi": "बताऊँगी",
+    "beech": "बीच", "behtar": "बेहतर", "bhai": "भाई", "bharosa": "भरोसा",
+    "bharosemand": "भरोसेमंद", "bhej": "भेज", "bhejna": "भेजना", "bhejne": "भेजने",
+    "bhi": "भी", "bilkul": "बिल्कुल", "bol": "बोल", "bolkar": "बोलकर",
+    "chahenge": "चाहेंगे", "chahiye": "चाहिए", "chahti": "चाहती", "chal": "चल",
+    "chala": "चला", "chalata": "चलाता", "chalate": "चलाते", "chale": "चले",
+    "chalke": "चलके", "chalta": "चलता", "chalte": "चलते", "chalti": "चलती",
+    "cheez": "चीज़", "cheezon": "चीज़ों", "chhodte": "छोड़ते", "chhoot": "छूट",
+    "chhota": "छोटा", "chhoti": "छोटी", "de": "दे", "degi": "देगी",
+    "dekh": "देख", "dekha": "देखा", "dekhne": "देखने", "dekhte": "देखते",
+    "dene": "देने", "deta": "देता", "dete": "देते", "deti": "देती",
+    "dheema": "धीमा", "dhoondhne": "ढूँढने", "dhundh": "ढूंढ", "dhyaan": "ध्यान",
+    "dijiye": "दीजिए", "dikha": "दिखा", "dikhane": "दिखाने", "dikhate": "दिखाते",
+    "dikhaya": "दिखाया", "dikhta": "दिखता", "dikhte": "दिखते", "dikkat": "दिक्कत",
+    "dilana": "दिलाना", "dilane": "दिलाने", "dilate": "दिलाते", "dilchaspi": "दिलचस्पी",
+    "din": "दिन", "diya": "दिया", "do": "दो", "dobara": "दोबारा",
+    "dungi": "दूँगी", "ek": "एक", "galat": "ग़लत", "gaya": "गया",
+    "gayi": "गई", "ha": "हाँ", "haal": "हाल", "haan": "हाँ",
+    "hai": "है", "hain": "हैं", "hamara": "हमारा", "hamare": "हमारे",
+    "hamari": "हमारी", "hamesha": "हमेशा", "han": "हाँ", "har": "हर",
+    "hisaab": "हिसाब", "ho": "हो", "hoga": "होगा", "hoon": "हूँ",
+    "hota": "होता", "hote": "होते", "hoti": "होती", "hua": "हुआ",
+    "hum": "हम", "humein": "हमें", "imaandaari": "ईमानदारी", "is": "इस",
+    "isi": "इसी", "isko": "इसको", "isliye": "इसलिए", "isse": "इससे",
+    "itna": "इतना", "izzat": "इज़्ज़त", "ja": "जा", "jaankari": "जानकारी",
+    "jaanta": "जानता", "jaata": "जाता", "jaate": "जाते", "jaati": "जाती",
+    "jaaye": "जाए", "jab": "जब", "jagah": "जगह", "jahaan": "जहाँ",
+    "jaisa": "जैसा", "jaisi": "जैसी", "jaldi": "जल्दी", "jawaab": "जवाब",
+    "jhooti": "झूठी", "jis": "जिस", "jisse": "जिससे", "jo": "जो",
+    "jodta": "जोड़ता", "judi": "जुड़ी", "judte": "जुड़ते", "jurav": "जुड़ाव",
+    "ka": "का", "kaafi": "काफ़ी", "kaam": "काम", "kab": "कब",
+    "kabhi": "कभी", "kahaan": "कहाँ", "kahan": "कहाँ", "kahin": "कहीं",
+    "kaisa": "कैसा", "kaise": "कैसे", "kam": "कम", "kami": "कमी",
+    "kar": "कर", "karega": "करेगा", "karegi": "करेगी", "karein": "करें",
+    "karenge": "करेंगे", "karke": "करके", "karna": "करना", "karne": "करने",
+    "karo": "करो", "karoon": "करूँ", "karta": "करता", "karte": "करते",
+    "karti": "करती", "karwa": "करवा", "kaun": "कौन", "kaunsa": "कौन-सा",
+    "ke": "के", "keh": "कह", "khaas": "ख़ास", "khaasiyat": "ख़ासियत",
+    "kharch": "ख़र्च", "khayal": "ख़याल", "kheenchte": "खींचते", "khud": "ख़ुद",
+    "khud-ba-khud": "ख़ुद-ब-ख़ुद", "khushi": "ख़ुशी", "ki": "की", "kijiye": "कीजिए",
+    "kis": "किस", "kisi": "किसी", "kitna": "कितना", "kitne": "कितने",
+    "kitni": "कितनी", "kiya": "किया", "ko": "को", "koi": "कोई",
+    "kon": "कौन", "kuch": "कुछ", "kya": "क्या", "kyunki": "क्योंकि",
+    "laakar": "लाकर", "laane": "लाने", "laate": "लाते", "laayak": "लायक",
+    "lag": "लग", "laga": "लगा", "lagbhag": "लगभग", "lage": "लगे",
+    "lagta": "लगता", "lagti": "लगती", "le": "ले", "lein": "लें",
+    "lene": "लेने", "lenge": "लेंगे", "leta": "लेता", "lete": "लेते",
+    "leti": "लेती", "likh": "लिख", "likhaai": "लिखाई", "liya": "लिया",
+    "liye": "लिए", "log": "लोग", "logon": "लोगों", "loongi": "लूँगी",
+    "maaf": "माफ़", "maangi": "माँगी", "maangti": "माँगती", "madad": "मदद",
+    "mahine": "महीने", "main": "मैं", "maine": "मैंने", "maksad": "मक़सद",
+    "matlab": "मतलब", "me": "में", "mein": "में", "meri": "मेरी",
+    "mil": "मिल", "mila": "मिला", "milkar": "मिलकर", "milte": "मिलते",
+    "milti": "मिलती", "muft": "मुफ़्त", "mujhe": "मुझे", "na": "ना",
+    "naam": "नाम", "nahi": "नहीं", "namaste": "नमस्ते", "nayi": "नई",
+    "nazar": "नज़र", "nikalne": "निकलने", "paas": "पास", "padne": "पड़ने",
+    "pahunch": "पहुँच", "pahuncha": "पहुँचा", "pahunchate": "पहुँचाते", "pahunchta": "पहुँचता",
+    "pahunchte": "पहुँचते", "pakka": "पक्का", "par": "पर", "pata": "पता",
+    "pe": "पे", "pehchaan": "पहचान", "pehle": "पहले", "phir": "फिर",
+    "poochh-taachh": "पूछ-ताछ", "poochha": "पूछा", "poochhna": "पूछना", "poora": "पूरा",
+    "poore": "पूरे", "poori": "पूरी", "pucha": "पूछा", "pura": "पूरा",
+    "raha": "रहा", "rahe": "रहे", "rahega": "रहेगा", "rahi": "रही",
+    "rakha": "रखा", "rakhi": "रखी", "rakhiye": "रखिए", "rakhna": "रखना",
+    "rakhne": "रखने", "rakhte": "रखते", "rakhungi": "रखूँगी", "rehne": "रहने",
+    "rehta": "रहता", "rehte": "रहते", "rehti": "रहती", "roz": "रोज़",
+    "saaf": "साफ़", "saaf-saaf": "साफ़-साफ़", "saari": "सारी", "saath": "साथ",
+    "sab": "सब", "sabse": "सबसे", "sachche": "सच्चे", "safar": "सफ़र",
+    "sahi": "सही", "sake": "सके", "sakein": "सकें", "sakta": "सकता",
+    "sakte": "सकते", "sakti": "सकती", "samajh": "समझ", "samajhna": "समझना",
+    "samajhne": "समझने", "samajhte": "समझते", "samay": "समय", "sambhaal": "संभाल",
+    "sambhaalte": "संभालते", "sambhalni": "संभालनी", "samjha": "समझा", "samjhata": "समझाता",
+    "samjhi": "समझी", "sawaal": "सवाल", "sawaalon": "सवालों", "se": "से",
+    "shaamil": "शामिल", "shabdon": "शब्दों", "shahar": "शहर", "sheher": "शहर",
+    "shukriya": "शुक्रिया", "shuruaat": "शुरुआत", "si": "सी", "sirf": "सिर्फ़",
+    "soch": "सोच", "sudhaar": "सुधार", "sudhaara": "सुधारा", "sudhar": "सुधर",
+    "sun": "सुन", "taaki": "ताकि", "tak": "तक", "taraf": "तरफ़",
+    "tarah": "तरह", "tareeka": "तरीका", "tareeke": "तरीके", "tarteeb": "तरतीब",
+    "tay": "तय", "tha": "था", "theek": "ठीक", "theek-theek": "ठीक-ठीक",
+    "thi": "थी", "thik": "ठीक", "thoda": "थोड़ा", "tikta": "टिकता",
+    "to": "तो", "toh": "तो", "turant": "तुरंत", "un": "उन",
+    "unhe": "उन्हें", "unka": "उनका", "unki": "उनकी", "unse": "उनसे",
+    "upar": "ऊपर", "us": "उस", "use": "उसे", "usi": "उसी",
+    "uska": "उसका", "uski": "उसकी", "usse": "उससे", "waale": "वाले",
+    "wahaan": "वहाँ", "wala": "वाला", "wali": "वाली", "woh": "वह",
+    "ya": "या", "yaad": "याद", "yaad-dilane": "याद-दिलाने", "yahaan": "यहाँ",
+    "yahi": "यही", "ye": "ये", "yeh": "यह", "zaroorat": "ज़रूरत",
+    "zaroori": "ज़रूरी", "zor": "ज़ोर",
+    "zyada": "ज़्यादा", "zyaada": "ज़्यादा", "jyada": "ज़्यादा",
+}
+
+# Valid Hindi words here that are ALSO common English words. They ARE
+# transliterated inside a Hindi line, but must not, on their own, make an English
+# reply look Hindi -- so they are excluded from the "is this a Hindi line" vote.
+DEVANAGARI_AMBIGUOUS_LATIN = {
+    "is", "do", "me", "main", "sun", "log", "par", "pe", "na", "to", "an",
+    "am", "in", "a", "ok", "hi", "ho", "de", "le", "so", "be", "we", "my", "he",
+}
+
+
+def to_devanagari_speech(text: str) -> str:
+    """Transliterate RIVA's romanized-Hindi spoken words to Devanagari for natural
+    TTS pronunciation, leaving English/brand words and punctuation untouched. A
+    line is transliterated only when it carries >=2 UNAMBIGUOUS Hindi words, so a
+    pure-English reply (even one containing 'is'/'do') is never altered."""
+    if not BOT1_TTS_DEVANAGARI_ENABLED or not text:
+        return text
+    parts = re.split(r"([A-Za-z][A-Za-z'\-]*)", text)
+    strong = 0
+    for p in parts:
+        if p and p[:1].isalpha():
+            low = p.lower()
+            if DEVANAGARI_SPEECH_MAP.get(low) and low not in DEVANAGARI_AMBIGUOUS_LATIN:
+                strong += 1
+    if strong < 2:
+        return text
+    out = []
+    for p in parts:
+        if p and p[:1].isalpha():
+            dv = DEVANAGARI_SPEECH_MAP.get(p.lower())
+            out.append(dv if dv else p)
+        else:
+            out.append(p)
+    return "".join(out)
+
+
 def build_natural_response(text: str, speech_intent: str = "") -> str:
     """Single final spoken-reply boundary for every controller response path."""
-    return render_bot1_speech_text(tts_safe_reply(text), speech_intent=speech_intent)
+    return to_devanagari_speech(
+        render_bot1_speech_text(tts_safe_reply(text), speech_intent=speech_intent)
+    )
 
 
 def fixed_answer(intent: str, language: str = "hinglish") -> str:
@@ -2361,17 +2515,22 @@ def requested_language(text: str) -> str:
     }
     content = [t for t in tokens if t not in filler and t not in {"hindi", "english", "angrezi", "angreji"}]
     bare = len(content) == 0
+    # Only phrases that explicitly pair a language with a switch action count as
+    # an explicit request. Soft/ambiguous triggers ("prefer", "change to",
+    # "reply in", "want to chat", "would be better", "switch to"...) are dropped:
+    # they false-fired on any sentence that merely mentioned "hindi"/"english",
+    # which — now that an explicit request LOCKS the call — would wrongly pin the
+    # language for the rest of the call. A bare "Hindi." / "English." still
+    # switches via the `bare` path below.
     explicit = includes_any(
         value,
         [
             "in hindi", "in english", "hindi me", "hindi mein", "english me",
             "english mein", "hindi please", "english please", "speak hindi",
-            "speak english", "talk hindi", "talk english", "chat in", "switch to",
-            "prefer", "hindi only", "english only", "hindi bol", "english bol",
-            "baat hindi", "baat english", "convert to", "change to", "reply in",
-            "continue in", "want to chat", "let us speak", "lets speak",
-            "can we speak", "can you speak", "could we speak", "would be better",
-            "hindi mein bol", "hindi me bol", "talk in", "speak in",
+            "speak english", "talk hindi", "talk english", "hindi only",
+            "english only", "hindi bol", "english bol", "baat hindi",
+            "baat english", "hindi mein bol", "hindi me bol", "talk in",
+            "speak in",
         ],
     )
     if has_hindi and not has_english and (bare or explicit):
@@ -2406,6 +2565,36 @@ LANGUAGE_BACKCHANNEL = {
     "hai", "hain", "ho", "right", "haanji", "ya", "sure", "hello", "hi",
 }
 
+# Phrases that signal a genuine English sentence (not a lone brand word).
+# Shared by response_language() and confident_language() so the
+# "is this clearly English" test stays identical in both places.
+ENGLISH_SENTENCE_MARKERS = [
+    "i ", "i'm ", "i am ", "my ", "we ", "our ", "it is ", "this is ",
+    "they are ", "please ", "currently ", "based in ", "coming from ",
+    "both are ", "leads are ", "we get ", "want ", "need ", "would like ",
+    "final decision", "i decide", "i handle", "call me", "contact me",
+    "not interested", "no requirement", "do not call", "don't call",
+    "dont call", "why ", "where ", "what ", "which ", "who ", "how ",
+    "how much", "can you ", "do you ", "does ", "will ",
+]
+BARE_WH_MARKERS = ["what ", "which ", "where ", "who ", "how ", "why "]
+
+# Weaker / ambiguous Hindi markers (common verbs, time words, homophones). One of
+# these alone is NOT enough to LOCK a call (many overlap with backchannel), but a
+# couple in a multi-word turn signal Hindi content. Shared by response_language()
+# and confident_language().
+WEAK_HINDI_MARKERS = [
+    "kaun", "kaunsi", "kaunsa", "konsi", "konsa", "kaun si", "kaun sa",
+    "kis service", "mahine", "mahina", "jaldi", "kitni", "kitna", "din",
+    "saal", "abhi", "kab se", "haan", "han", "nahi", "nahin", "ji", "bolo",
+    "boliye", "chahiye", "karna", "karenge", "mera", "meri", "mujhe", "hum",
+    "aap", "kahan", "kaise", "kya", "kyu", "kyun", "hota", "hai", "hain",
+    "hoon", "hu", "raha", "rahe", "rahi", "karta", "karti", "karte", "kiya",
+    "sakta", "sakti", "sakte", "tha", "thi", "hua", "hui", "chal", "thandi",
+    "thande", "dono", "kal", "parso", "baje", "mein", "main hi", "mai hi",
+    "inke", "iske", "bare", "baare", "jana hai", "jaanna hai",
+]
+
 
 def response_language(text: str, current_language: str) -> str:
     requested = requested_language(text)
@@ -2419,132 +2608,12 @@ def response_language(text: str, current_language: str) -> str:
         return "hinglish"
     if includes_any(value, ["explain in english", "answer in english", "reply in english", "in english please"]):
         return "english"
-    hindi_marker_hit = includes_any_word(
-        value,
-        [
-            "kaun",
-            "kaunsi",
-            "kaunsa",
-            "konsi",
-            "konsa",
-            "kaun si",
-            "kaun sa",
-            "kis service",
-            "mahine",
-            "mahina",
-            "jaldi",
-            "kitni",
-            "kitna",
-            "din",
-            "saal",
-            "abhi",
-            "kab se",
-            "haan",
-            "han",
-            "nahi",
-            "nahin",
-            "ji",
-            "bolo",
-            "boliye",
-            "chahiye",
-            "karna",
-            "karenge",
-            "mera",
-            "meri",
-            "mujhe",
-            "hum",
-            "aap",
-            "kahan",
-            "kaise",
-            "kya",
-            "kyu",
-            "kyun",
-            "hota",
-            "hai",
-            "hain",
-            "hoon",
-            "hu",
-            "raha",
-            "rahe",
-            "rahi",
-            "karta",
-            "karti",
-            "karte",
-            "kiya",
-            "sakta",
-            "sakti",
-            "sakte",
-            "tha",
-            "thi",
-            "hua",
-            "hui",
-            "chal",
-            "thandi",
-            "thande",
-            "dono",
-            "abhi",
-            "kal",
-            "parso",
-            "baje",
-            "mein",
-            "main hi",
-            "mai hi",
-            "inke",
-            "iske",
-            "bare",
-            "baare",
-            "jana hai",
-            "jaanna hai",
-        ],
-    )
+    hindi_marker_hit = includes_any_word(value, WEAK_HINDI_MARKERS)
     if value in {"yes please", "sure please", "go ahead"}:
         return "english"
-    english_markers = [
-        "i ",
-        "i'm ",
-        "i am ",
-        "my ",
-        "we ",
-        "our ",
-        "it is ",
-        "this is ",
-        "they are ",
-        "please ",
-        "currently ",
-        "based in ",
-        "coming from ",
-        "both are ",
-        "leads are ",
-        "we get ",
-        "want ",
-        "need ",
-        "would like ",
-        "final decision",
-        "i decide",
-        "i handle",
-        "call me",
-        "contact me",
-        "not interested",
-        "no requirement",
-        "do not call",
-        "don't call",
-        "dont call",
-        "why ",
-        "where ",
-        "what ",
-        "which ",
-        "who ",
-        "how ",
-        "how much",
-        "can you ",
-        "do you ",
-        "does ",
-        "will ",
-    ]
-    bare_wh_markers = ["what ", "which ", "where ", "who ", "how ", "why "]
-    strong_english_markers = [m for m in english_markers if m not in bare_wh_markers]
+    strong_english_markers = [m for m in ENGLISH_SENTENCE_MARKERS if m not in BARE_WH_MARKERS]
     eng_strong_hits = sum(1 for m in strong_english_markers if includes_any_word(value, [m.strip()]))
-    eng_bare_wh = includes_any(value, bare_wh_markers)
+    eng_bare_wh = includes_any(value, BARE_WH_MARKERS)
     wc = word_count(value)
     cur = current_language or "english"
     strong_hindi_hit = includes_any_word(value, STRONG_HINDI_MARKERS)
@@ -2577,6 +2646,53 @@ def response_language(text: str, current_language: str) -> str:
     if english_signal:
         return "english"
     return "hinglish"
+
+
+def confident_language(text: str) -> Optional[str]:
+    """Classify a turn's language ONLY when the evidence is confident and
+    dominant enough to establish/lock a call. Returns "hinglish" / "english", or
+    None when the turn is backchannel, a lone ambiguous token, a garbled
+    fragment, or genuinely mixed — so it neither locks nor mis-locks.
+
+    Key guards (each fixes a real mis-lock):
+    - Pure backchannel in EITHER script ('haan', 'ji', 'ok', 'अच्छा', 'ठीक') ->
+      None (normalize romanises Devanagari first, so both scripts behave alike).
+    - A lone Hindi filler ('bhai', 'yaar', 'raha') inside a clearly-English
+      sentence yields the DOMINANT language, not a flip.
+    - Bare wh-words alone ('who are you and what') do NOT lock English — that is
+      exactly what garbled Hindi STT produces.
+    - Weak-marker Hindi ('website banwani hai') with enough words DOES establish
+      Hindi, so a Hindi lead is not stuck on the English default.
+    """
+    raw = sanitize_user_text(text)
+    value = normalize(raw)
+    if not value:
+        return None
+    word_tokens = re.findall(r"[a-z']+", value)
+    if word_tokens and all(tok in LANGUAGE_BACKCHANNEL for tok in word_tokens):
+        return None
+    if re.search(r"[ऀ-ॿ]", raw):
+        return "hinglish"
+    wc = word_count(value)
+    strong_hindi_hits = sum(1 for m in STRONG_HINDI_MARKERS if includes_any_word(value, [m]))
+    weak_hindi = includes_any_word(value, WEAK_HINDI_MARKERS)
+    hindi_signal = strong_hindi_hits >= 1 or (weak_hindi and wc >= 3)
+    strong_english_markers = [m for m in ENGLISH_SENTENCE_MARKERS if m not in BARE_WH_MARKERS]
+    eng_strong_hits = sum(1 for m in strong_english_markers if includes_any_word(value, [m.strip()]))
+    english_signal = eng_strong_hits >= 2 or (eng_strong_hits >= 1 and wc >= 3)
+    if hindi_signal and not english_signal:
+        return "hinglish"
+    if english_signal and not hindi_signal:
+        return "english"
+    if hindi_signal and english_signal:
+        # Both present -> the dominant side wins; a genuine tie stays None so a
+        # mixed/garbled turn never locks the wrong language.
+        if strong_hindi_hits >= 2 and eng_strong_hits < 2:
+            return "hinglish"
+        if eng_strong_hits >= 2 and strong_hindi_hits < 2:
+            return "english"
+        return None
+    return None
 
 
 HINGLISH_SAFE_ANSWER_BANK = {
@@ -2645,7 +2761,7 @@ def language_safe_short_answer(
     current_language: str,
 ) -> str:
     """Prevent English-heavy API suggestions from reaching Hindi/Hinglish calls."""
-    reply_language = response_language(transcript, current_language)
+    reply_language = requested_language(transcript) or current_language
     if reply_language == "english":
         return answer
     fallback_intent = hinglish_business_answer_intent(transcript, intent)
@@ -6275,7 +6391,7 @@ def nlu_request_context(
     pending_priority: str,
 ) -> Dict[str, Any]:
     current_language = str(captured_fields.get("lead_language") or "english")
-    reply_language = response_language(transcript, current_language)
+    reply_language = requested_language(transcript) or current_language
     pending_question = question_for(current_state, captured_fields, [])
     return {
         "schema": nlu_schema_instruction(),
@@ -6891,6 +7007,29 @@ class Bot1StateController:
         )
         return response
 
+    def _resolve_language(self, text: str) -> str:
+        """Single gate for the call's spoken language. An EXPLICIT request
+        ("talk in Hindi" / "English please") always switches and locks it.
+        Otherwise the established language is held, so noisy per-turn STT can
+        never flip the call mid-conversation. The language is established
+        (locked) on the first turn that carries a confident language signal;
+        until then the opening language (english) is kept. Idempotent within a
+        turn, so it is safe to call at every language-decision site."""
+        current = str(self.fields.get("lead_language") or "english")
+        requested = requested_language(text)
+        if requested:
+            self.fields["lead_language"] = requested
+            self.fields["language_locked"] = True
+            return requested
+        if self.fields.get("language_locked"):
+            return current
+        established = confident_language(text)
+        if established:
+            self.fields["lead_language"] = established
+            self.fields["language_locked"] = True
+            return established
+        return current
+
     def _advance_with_nlu(self, user_text: str) -> Dict[str, Any]:
         self._reset_answer_metadata()
         route_started_at = time.perf_counter()
@@ -6950,9 +7089,7 @@ class Bot1StateController:
                 )
             if is_opening_permission_continue(text):
                 self.fields["enquiry_confirmed"] = True
-                self.fields["lead_language"] = response_language(
-                    text, str(self.fields.get("lead_language") or "english")
-                )
+                self.fields["lead_language"] = self._resolve_language(text)
                 self.fields["awaiting_continue_after_interruption"] = False
                 self.fields["awaiting_resume_after_brain"] = False
                 self.fields["pending_state_before_brain"] = ""
@@ -7033,9 +7170,7 @@ class Bot1StateController:
         ):
             local_fields = _local_nlu_fields(text, self.current_state)
             has_local_fields = nlu_fields_have_value(local_fields)
-            language = response_language(
-                text, str(self.fields.get("lead_language") or "english")
-            )
+            language = self._resolve_language(text)
             self.fields["lead_language"] = language
 
             if self.current_state in {"opening_permission", "confirm_enquiry"}:
@@ -7136,6 +7271,7 @@ class Bot1StateController:
         language_request = requested_language(text)
         if language_request:
             self.fields["lead_language"] = language_request
+            self.fields["language_locked"] = True
             if self.current_state in {"opening_permission", "confirm_enquiry"}:
                 self.current_state = earliest_missing_state(self.fields)
             next_question = question_for(self.current_state, self.fields, self.history)
@@ -7348,9 +7484,7 @@ class Bot1StateController:
             and selected_services
             and is_explicit_service_selection(text, explicit_service_intent)
         ):
-            language = response_language(
-                text, str(self.fields.get("lead_language") or "english")
-            )
+            language = self._resolve_language(text)
             self.fields["service_interest"] = selected_services
             self.fields["lead_language"] = language
             self.fields["awaiting_continue_after_interruption"] = False
@@ -7405,9 +7539,7 @@ class Bot1StateController:
         is_hindi_script_turn = bool(re.search(r"[\u0900-\u097f]", text))
 
         service_question_intent = ""
-        if is_hindi_script_turn and response_language(
-            text, str(self.fields.get("lead_language") or "english")
-        ) != "english":
+        if is_hindi_script_turn and self._resolve_language(text) != "english":
             service_question_intent = deterministic_hinglish_service_question(
                 text, self.current_state
             )
@@ -7430,7 +7562,7 @@ class Bot1StateController:
                 state_before=state_before,
                 fields_before=fields_before,
             )
-            self.fields["lead_language"] = "hinglish"
+            self.fields["lead_language"] = self._resolve_language(text)
             self.fields["awaiting_continue_after_interruption"] = True
             self.fields["pending_state_before_brain"] = self.current_state
             self._set_answer_metadata(
@@ -7592,10 +7724,7 @@ class Bot1StateController:
         ):
             nlu_fields = local_capture_fields
         has_fields = nlu_fields_have_value(nlu_fields)
-        question_language = response_language(
-            text,
-            str(self.fields.get("lead_language") or "english"),
-        )
+        question_language = self._resolve_language(text)
         pure_question = intent in QUESTION_ONLY_INTENTS and not has_fields
         nlu_answer_source = (
             "openai_nlu_classified"
@@ -7820,10 +7949,7 @@ class Bot1StateController:
             return self._record_and_return(text, next_question, "continue")
 
         if intent == "continue" and self.current_state in {"opening_permission", "confirm_enquiry"}:
-            self.fields["lead_language"] = response_language(
-                text,
-                str(self.fields.get("lead_language") or "english"),
-            )
+            self.fields["lead_language"] = self._resolve_language(text)
             next_state = earliest_missing_state(self.fields)
             self.current_state = next_state
             next_question = question_for(next_state, self.fields, self.history)
@@ -7975,10 +8101,7 @@ class Bot1StateController:
             return self._record_and_return(text, spoken, answer_intent)
 
         if has_fields and nlu_result.get("should_advance"):
-            self.fields["lead_language"] = response_language(
-                text,
-                str(self.fields.get("lead_language") or "english"),
-            )
+            self.fields["lead_language"] = self._resolve_language(text)
             self.fields = merge_fields(self.fields, nlu_fields)
             if state_before == "volume_urgency":
                 self.fields["pending_volume_urgency_partial"] = ""
@@ -8286,6 +8409,7 @@ class Bot1StateController:
         language_request = requested_language(text)
         if language_request and self.current_state == "opening_permission":
             self.fields["lead_language"] = language_request
+            self.fields["language_locked"] = True
             next_state = earliest_missing_state(self.fields)
             next_question = question_for(next_state, self.fields, self.history)
             self.history.extend(
@@ -8300,6 +8424,7 @@ class Bot1StateController:
 
         if language_request:
             self.fields["lead_language"] = language_request
+            self.fields["language_locked"] = True
             next_question = question_for(self.current_state, self.fields, self.history)
             self.history.extend(
                 [
@@ -8331,10 +8456,7 @@ class Bot1StateController:
         # Set default/detected language only for non-FAQ, non-off-flow inputs
         # (FAQ questions from user should not change the bot's response language)
         if not faq_intent and not off_flow_intent:
-            self.fields["lead_language"] = response_language(
-                text,
-                str(self.fields.get("lead_language") or "english"),
-            )
+            self.fields["lead_language"] = self._resolve_language(text)
 
         # --- PRIORITY 1: Hard Stop / Wrong Number / Do Not Call / Not Interested ---
         is_dnc = is_do_not_contact(text)
