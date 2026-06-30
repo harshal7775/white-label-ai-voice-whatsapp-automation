@@ -1053,9 +1053,162 @@ def tts_safe_reply(text: str) -> str:
     return render_bot1_speech_text(value)
 
 
+# --- Devanagari spoken output (natural Hindi TTS pronunciation) ---------------
+# RIVA's Hindi replies are authored in roman Hinglish; a multilingual TTS voice
+# mispronounces roman Hindi. We transliterate ONLY the spoken text (not any
+# controller logic) at the single build_natural_response boundary, leaving
+# English/brand words in Latin. Disable instantly with BOT1_TTS_DEVANAGARI_ENABLED=false.
+BOT1_TTS_DEVANAGARI_ENABLED = os.getenv("BOT1_TTS_DEVANAGARI_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
+
+DEVANAGARI_SPEECH_MAP = {
+    "aa": "आ", "aage": "आगे", "aakhri": "आख़िरी", "aam": "आम",
+    "aane": "आने", "aankdon": "आँकड़ों", "aap": "आप", "aapka": "आपका",
+    "aapke": "आपके", "aapki": "आपकी", "aapko": "आपको", "aapne": "आपने",
+    "aapse": "आपसे", "aaraam": "आराम", "aas-paas": "आस-पास", "aasaan": "आसान",
+    "aasaani": "आसानी", "aaspaas": "आसपास", "aate": "आते", "aati": "आती",
+    "aaya": "आया", "aaye": "आए", "aayein": "आएं", "aayi": "आई",
+    "abhi": "अभी", "accha": "अच्छा", "achha": "अच्छा", "achhe": "अच्छे",
+    "achhi": "अच्छी", "ads-vads": "ऐड्स-वैड्स", "agar": "अगर", "agla": "अगला",
+    "agli": "अगली", "aisa": "ऐसा", "alag": "अलग", "alag-alag": "अलग-अलग",
+    "apna": "अपना", "apne": "अपने", "apni": "अपनी", "asli": "असली",
+    "aur": "और", "awaaz": "आवाज़", "aya": "आया", "baad": "बाद",
+    "baaki": "बाकी", "baare": "बारे", "baat": "बात", "baat-cheet": "बात-चीत",
+    "bada": "बड़ा", "badal": "बदल", "badalne": "बदलने", "badalte": "बदलते",
+    "badh": "बढ़", "badhane": "बढ़ाने", "badhta": "बढ़ता", "badhti": "बढ़ती",
+    "badi": "बड़ी", "badle": "बदले", "bahut": "बहुत", "baith": "बैठ",
+    "ban": "बन", "ban-ne": "बन-ने", "bana": "बना", "banane": "बनाने",
+    "banate": "बनाते", "banati": "बनाती", "banaya": "बनाया", "bane": "बने",
+    "banne": "बनने", "banta": "बनता", "barabar": "बराबर", "bas": "बस",
+    "bata": "बता", "bataiye": "बताइए", "batao": "बताओ", "bataungi": "बताऊँगी",
+    "beech": "बीच", "behtar": "बेहतर", "bhai": "भाई", "bharosa": "भरोसा",
+    "bharosemand": "भरोसेमंद", "bhej": "भेज", "bhejna": "भेजना", "bhejne": "भेजने",
+    "bhi": "भी", "bilkul": "बिल्कुल", "bol": "बोल", "bolkar": "बोलकर",
+    "chahenge": "चाहेंगे", "chahiye": "चाहिए", "chahti": "चाहती", "chal": "चल",
+    "chala": "चला", "chalata": "चलाता", "chalate": "चलाते", "chale": "चले",
+    "chalke": "चलके", "chalta": "चलता", "chalte": "चलते", "chalti": "चलती",
+    "cheez": "चीज़", "cheezon": "चीज़ों", "chhodte": "छोड़ते", "chhoot": "छूट",
+    "chhota": "छोटा", "chhoti": "छोटी", "de": "दे", "degi": "देगी",
+    "dekh": "देख", "dekha": "देखा", "dekhne": "देखने", "dekhte": "देखते",
+    "dene": "देने", "deta": "देता", "dete": "देते", "deti": "देती",
+    "dheema": "धीमा", "dhoondhne": "ढूँढने", "dhundh": "ढूंढ", "dhyaan": "ध्यान",
+    "dijiye": "दीजिए", "dikha": "दिखा", "dikhane": "दिखाने", "dikhate": "दिखाते",
+    "dikhaya": "दिखाया", "dikhta": "दिखता", "dikhte": "दिखते", "dikkat": "दिक्कत",
+    "dilana": "दिलाना", "dilane": "दिलाने", "dilate": "दिलाते", "dilchaspi": "दिलचस्पी",
+    "din": "दिन", "diya": "दिया", "do": "दो", "dobara": "दोबारा",
+    "dungi": "दूँगी", "ek": "एक", "galat": "ग़लत", "gaya": "गया",
+    "gayi": "गई", "ha": "हाँ", "haal": "हाल", "haan": "हाँ",
+    "hai": "है", "hain": "हैं", "hamara": "हमारा", "hamare": "हमारे",
+    "hamari": "हमारी", "hamesha": "हमेशा", "han": "हाँ", "har": "हर",
+    "hisaab": "हिसाब", "ho": "हो", "hoga": "होगा", "hoon": "हूँ",
+    "hota": "होता", "hote": "होते", "hoti": "होती", "hua": "हुआ",
+    "hum": "हम", "humein": "हमें", "imaandaari": "ईमानदारी", "is": "इस",
+    "isi": "इसी", "isko": "इसको", "isliye": "इसलिए", "isse": "इससे",
+    "itna": "इतना", "izzat": "इज़्ज़त", "ja": "जा", "jaankari": "जानकारी",
+    "jaanta": "जानता", "jaata": "जाता", "jaate": "जाते", "jaati": "जाती",
+    "jaaye": "जाए", "jab": "जब", "jagah": "जगह", "jahaan": "जहाँ",
+    "jaisa": "जैसा", "jaisi": "जैसी", "jaldi": "जल्दी", "jawaab": "जवाब",
+    "jhooti": "झूठी", "jis": "जिस", "jisse": "जिससे", "jo": "जो",
+    "jodta": "जोड़ता", "judi": "जुड़ी", "judte": "जुड़ते", "jurav": "जुड़ाव",
+    "ka": "का", "kaafi": "काफ़ी", "kaam": "काम", "kab": "कब",
+    "kabhi": "कभी", "kahaan": "कहाँ", "kahan": "कहाँ", "kahin": "कहीं",
+    "kaisa": "कैसा", "kaise": "कैसे", "kam": "कम", "kami": "कमी",
+    "kar": "कर", "karega": "करेगा", "karegi": "करेगी", "karein": "करें",
+    "karenge": "करेंगे", "karke": "करके", "karna": "करना", "karne": "करने",
+    "karo": "करो", "karoon": "करूँ", "karta": "करता", "karte": "करते",
+    "karti": "करती", "karwa": "करवा", "kaun": "कौन", "kaunsa": "कौन-सा",
+    "ke": "के", "keh": "कह", "khaas": "ख़ास", "khaasiyat": "ख़ासियत",
+    "kharch": "ख़र्च", "khayal": "ख़याल", "kheenchte": "खींचते", "khud": "ख़ुद",
+    "khud-ba-khud": "ख़ुद-ब-ख़ुद", "khushi": "ख़ुशी", "ki": "की", "kijiye": "कीजिए",
+    "kis": "किस", "kisi": "किसी", "kitna": "कितना", "kitne": "कितने",
+    "kitni": "कितनी", "kiya": "किया", "ko": "को", "koi": "कोई",
+    "kon": "कौन", "kuch": "कुछ", "kya": "क्या", "kyunki": "क्योंकि",
+    "laakar": "लाकर", "laane": "लाने", "laate": "लाते", "laayak": "लायक",
+    "lag": "लग", "laga": "लगा", "lagbhag": "लगभग", "lage": "लगे",
+    "lagta": "लगता", "lagti": "लगती", "le": "ले", "lein": "लें",
+    "lene": "लेने", "lenge": "लेंगे", "leta": "लेता", "lete": "लेते",
+    "leti": "लेती", "likh": "लिख", "likhaai": "लिखाई", "liya": "लिया",
+    "liye": "लिए", "log": "लोग", "logon": "लोगों", "loongi": "लूँगी",
+    "maaf": "माफ़", "maangi": "माँगी", "maangti": "माँगती", "madad": "मदद",
+    "mahine": "महीने", "main": "मैं", "maine": "मैंने", "maksad": "मक़सद",
+    "matlab": "मतलब", "me": "में", "mein": "में", "meri": "मेरी",
+    "mil": "मिल", "mila": "मिला", "milkar": "मिलकर", "milte": "मिलते",
+    "milti": "मिलती", "muft": "मुफ़्त", "mujhe": "मुझे", "na": "ना",
+    "naam": "नाम", "nahi": "नहीं", "namaste": "नमस्ते", "nayi": "नई",
+    "nazar": "नज़र", "nikalne": "निकलने", "paas": "पास", "padne": "पड़ने",
+    "pahunch": "पहुँच", "pahuncha": "पहुँचा", "pahunchate": "पहुँचाते", "pahunchta": "पहुँचता",
+    "pahunchte": "पहुँचते", "pakka": "पक्का", "par": "पर", "pata": "पता",
+    "pe": "पे", "pehchaan": "पहचान", "pehle": "पहले", "phir": "फिर",
+    "poochh-taachh": "पूछ-ताछ", "poochha": "पूछा", "poochhna": "पूछना", "poora": "पूरा",
+    "poore": "पूरे", "poori": "पूरी", "pucha": "पूछा", "pura": "पूरा",
+    "raha": "रहा", "rahe": "रहे", "rahega": "रहेगा", "rahi": "रही",
+    "rakha": "रखा", "rakhi": "रखी", "rakhiye": "रखिए", "rakhna": "रखना",
+    "rakhne": "रखने", "rakhte": "रखते", "rakhungi": "रखूँगी", "rehne": "रहने",
+    "rehta": "रहता", "rehte": "रहते", "rehti": "रहती", "roz": "रोज़",
+    "saaf": "साफ़", "saaf-saaf": "साफ़-साफ़", "saari": "सारी", "saath": "साथ",
+    "sab": "सब", "sabse": "सबसे", "sachche": "सच्चे", "safar": "सफ़र",
+    "sahi": "सही", "sake": "सके", "sakein": "सकें", "sakta": "सकता",
+    "sakte": "सकते", "sakti": "सकती", "samajh": "समझ", "samajhna": "समझना",
+    "samajhne": "समझने", "samajhte": "समझते", "samay": "समय", "sambhaal": "संभाल",
+    "sambhaalte": "संभालते", "sambhalni": "संभालनी", "samjha": "समझा", "samjhata": "समझाता",
+    "samjhi": "समझी", "sawaal": "सवाल", "sawaalon": "सवालों", "se": "से",
+    "shaamil": "शामिल", "shabdon": "शब्दों", "shahar": "शहर", "sheher": "शहर",
+    "shukriya": "शुक्रिया", "shuruaat": "शुरुआत", "si": "सी", "sirf": "सिर्फ़",
+    "soch": "सोच", "sudhaar": "सुधार", "sudhaara": "सुधारा", "sudhar": "सुधर",
+    "sun": "सुन", "taaki": "ताकि", "tak": "तक", "taraf": "तरफ़",
+    "tarah": "तरह", "tareeka": "तरीका", "tareeke": "तरीके", "tarteeb": "तरतीब",
+    "tay": "तय", "tha": "था", "theek": "ठीक", "theek-theek": "ठीक-ठीक",
+    "thi": "थी", "thik": "ठीक", "thoda": "थोड़ा", "tikta": "टिकता",
+    "to": "तो", "toh": "तो", "turant": "तुरंत", "un": "उन",
+    "unhe": "उन्हें", "unka": "उनका", "unki": "उनकी", "unse": "उनसे",
+    "upar": "ऊपर", "us": "उस", "use": "उसे", "usi": "उसी",
+    "uska": "उसका", "uski": "उसकी", "usse": "उससे", "waale": "वाले",
+    "wahaan": "वहाँ", "wala": "वाला", "wali": "वाली", "woh": "वह",
+    "ya": "या", "yaad": "याद", "yaad-dilane": "याद-दिलाने", "yahaan": "यहाँ",
+    "yahi": "यही", "ye": "ये", "yeh": "यह", "zaroorat": "ज़रूरत",
+    "zaroori": "ज़रूरी", "zor": "ज़ोर",
+    "zyada": "ज़्यादा", "zyaada": "ज़्यादा", "jyada": "ज़्यादा",
+}
+
+# Valid Hindi words here that are ALSO common English words. They ARE
+# transliterated inside a Hindi line, but must not, on their own, make an English
+# reply look Hindi -- so they are excluded from the "is this a Hindi line" vote.
+DEVANAGARI_AMBIGUOUS_LATIN = {
+    "is", "do", "me", "main", "sun", "log", "par", "pe", "na", "to", "an",
+    "am", "in", "a", "ok", "hi", "ho", "de", "le", "so", "be", "we", "my", "he",
+}
+
+
+def to_devanagari_speech(text: str) -> str:
+    """Transliterate RIVA's romanized-Hindi spoken words to Devanagari for natural
+    TTS pronunciation, leaving English/brand words and punctuation untouched. A
+    line is transliterated only when it carries >=2 UNAMBIGUOUS Hindi words, so a
+    pure-English reply (even one containing 'is'/'do') is never altered."""
+    if not BOT1_TTS_DEVANAGARI_ENABLED or not text:
+        return text
+    parts = re.split(r"([A-Za-z][A-Za-z'\-]*)", text)
+    strong = 0
+    for p in parts:
+        if p and p[:1].isalpha():
+            low = p.lower()
+            if DEVANAGARI_SPEECH_MAP.get(low) and low not in DEVANAGARI_AMBIGUOUS_LATIN:
+                strong += 1
+    if strong < 2:
+        return text
+    out = []
+    for p in parts:
+        if p and p[:1].isalpha():
+            dv = DEVANAGARI_SPEECH_MAP.get(p.lower())
+            out.append(dv if dv else p)
+        else:
+            out.append(p)
+    return "".join(out)
+
+
 def build_natural_response(text: str, speech_intent: str = "") -> str:
     """Single final spoken-reply boundary for every controller response path."""
-    return render_bot1_speech_text(tts_safe_reply(text), speech_intent=speech_intent)
+    return to_devanagari_speech(
+        render_bot1_speech_text(tts_safe_reply(text), speech_intent=speech_intent)
+    )
 
 
 def fixed_answer(intent: str, language: str = "hinglish") -> str:
