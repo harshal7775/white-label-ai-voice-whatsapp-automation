@@ -1167,6 +1167,8 @@ DEVANAGARI_SPEECH_MAP = {
     "yahi": "यही", "ye": "ये", "yeh": "यह", "zaroorat": "ज़रूरत",
     "zaroori": "ज़रूरी", "zor": "ज़ोर",
     "zyada": "ज़्यादा", "zyaada": "ज़्यादा", "jyada": "ज़्यादा",
+    "zyadatar": "ज़्यादातर", "zyaadatar": "ज़्यादातर", "shuru": "शुरू",
+    "shuroo": "शुरू", "bare": "बारे",
 }
 
 # Valid Hindi words here that are ALSO common English words. They ARE
@@ -1175,6 +1177,7 @@ DEVANAGARI_SPEECH_MAP = {
 DEVANAGARI_AMBIGUOUS_LATIN = {
     "is", "do", "me", "main", "sun", "log", "par", "pe", "na", "to", "an",
     "am", "in", "a", "ok", "hi", "ho", "de", "le", "so", "be", "we", "my", "he",
+    "bare",
 }
 
 
