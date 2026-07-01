@@ -7055,6 +7055,13 @@ class Bot1StateController:
         if self.current_state == "completed":
             self.fields["conversation_completed"] = True
             self.fields["awaiting_continue_after_interruption"] = False
+            # Honour a late language-switch request ("Can we talk in Hindi?"
+            # after the callback is set) so the closing line is spoken in the
+            # lead's language instead of ignoring them at the very end.
+            late_language_request = requested_language(text)
+            if late_language_request:
+                self.fields["lead_language"] = late_language_request
+                self.fields["language_locked"] = True
             self.exact_next_question = question_for("completed", self.fields, self.history)
             self._set_nlu_metadata(
                 nlu_result=nlu_result_template(intent="unclear", needs_clarification=False),
