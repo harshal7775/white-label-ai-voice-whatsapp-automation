@@ -635,6 +635,33 @@ def normalize(text: str) -> str:
         (r"\bfifteen\b", "15"),
         (r"\u0926\u094b\s+\u0939\u092b\u094d\u0924[\u0947\u093e]", "2 week"),
         (r"\bdo\s+hafte?\b", "2 week"),
+        # Devanagari digits -> ASCII digits (STT with language_code=hi emits these)
+        (r"\u0966", "0"), (r"\u0967", "1"), (r"\u0968", "2"), (r"\u0969", "3"), (r"\u096a", "4"),
+        (r"\u096b", "5"), (r"\u096c", "6"), (r"\u096d", "7"), (r"\u096e", "8"), (r"\u096f", "9"),
+        # Hindi number words (Devanagari + roman) -> digits, so lead-volume and
+        # time answers like "\u091a\u093e\u0932\u0940\u0938 \u092a\u091a\u093e\u0938 \u0932\u0940\u0921\u094d\u0938" / "chalis pachas leads" capture.
+        (r"\u092a\u093e\u0901\u091a|\u092a\u093e\u0902\u091a|\bpaanch\b|\bpanch\b", "5"),
+        (r"\u0926\u0938\b|\bdas\b", "10"),
+        (r"\u092a\u0902\u0926\u094d\u0930\u0939", "15"),
+        (r"\u092c\u0940\u0938|\bbees\b", "20"),
+        (r"\u0924\u0940\u0938|\btees\b|\bteess\b", "30"),
+        (r"\u091a\u093e\u0932\u0940\u0938|\bchalis\b|\bchaalis\b|\bchaalees\b", "40"),
+        (r"\u092a\u091a\u093e\u0938|\bpachas\b|\bpachaas\b", "50"),
+        (r"\u0938\u093e\u0920|\bsaath\s+leads\b", "60"),
+        (r"\u0938\u0924\u094d\u0924\u0930|\bsattar\b", "70"),
+        (r"\u0905\u0938\u094d\u0938\u0940|\bassi\b", "80"),
+        (r"\u0928\u092c\u094d\u092c\u0947|\bnabbe\b", "90"),
+        (r"\u0938\u094c\b|\bsau\b", "100"),
+        # Decision-maker phrasing in Devanagari -> the roman forms the
+        # decision detector already understands.
+        (r"\u092b\u093c?\u0948\u0938\u0932\u093e|\u092b\u0948\u0938\u0932\u093e|\u0928\u093f\u0930\u094d\u0923\u092f", "decision"),
+        (r"\u092e\u0948\u0902\s*\u0939\u0940", "main hi"),
+        (r"\u092e\u0948\u0902", "main"),
+        (r"\u0932\u0947\u0924\u093e", "leta"), (r"\u0932\u0947\u0924\u0940", "leti"),
+        (r"\u0939\u0942\u0901|\u0939\u0942\u0902", "hoon"),
+        # Scheduling words so "\u0915\u0932 \u0936\u093e\u092e \u092a\u093e\u0901\u091a \u092c\u091c\u0947" captures a callback time.
+        (r"\u0936\u093e\u092e", "shaam"), (r"\u0938\u0941\u092c\u0939", "subah"), (r"\u0926\u094b\u092a\u0939\u0930", "dopahar"),
+        (r"\u092c\u091c\u0947", "baje"),
         (r"\u091c\u0940\s+\u0939\u093e\u0901", "ji haan"),
         (r"\u0905\u091a\u094d?\u091b\u093e", "accha"),
         (r"\u0920\u0940\u0915", "thik"),
@@ -1169,6 +1196,13 @@ DEVANAGARI_SPEECH_MAP = {
     "zyada": "ज़्यादा", "zyaada": "ज़्यादा", "jyada": "ज़्यादा",
     "zyadatar": "ज़्यादातर", "zyaadatar": "ज़्यादातर", "shuru": "शुरू",
     "shuroo": "शुरू", "bare": "बारे",
+    "hi": "ही", "sambhal": "संभाल", "sambhalte": "संभालते",
+    "sambhalti": "संभालती", "sambhalna": "संभालना", "sabhal": "संभाल",
+    "paayi": "पाई", "paaya": "पाया", "paate": "पाते", "baar": "बार",
+    "bolenge": "बोलेंगे", "bolengi": "बोलेंगी", "bataye": "बताए",
+    "bataaye": "बताए", "kripya": "कृपया", "dhanyavaad": "धन्यवाद",
+    "hee": "ही", "kyon": "क्यों", "achanak": "अचानक", "pasand": "पसंद",
+    "ab": "अब", "hindi": "हिंदी",
 }
 
 # Valid Hindi words here that are ALSO common English words. They ARE
@@ -1177,7 +1211,7 @@ DEVANAGARI_SPEECH_MAP = {
 DEVANAGARI_AMBIGUOUS_LATIN = {
     "is", "do", "me", "main", "sun", "log", "par", "pe", "na", "to", "an",
     "am", "in", "a", "ok", "hi", "ho", "de", "le", "so", "be", "we", "my", "he",
-    "bare",
+    "bare", "ab", "hindi",
 }
 
 
@@ -2541,6 +2575,14 @@ def requested_language(text: str) -> str:
     if has_english and not has_hindi and (bare or explicit):
         return "english"
     return ""
+
+
+def language_switch_ack(language: str) -> str:
+    """Warmly confirm an explicit language-switch request before continuing, so
+    the caller hears they were understood instead of a silent switch."""
+    if language == "english":
+        return "Sure, let's continue in English."
+    return "Bilkul, ab hum Hindi mein baat karte hain."
 
 
 # Unambiguous Hindi content words (do not appear inside English words). A single
@@ -7065,7 +7107,12 @@ class Bot1StateController:
             if late_language_request:
                 self.fields["lead_language"] = late_language_request
                 self.fields["language_locked"] = True
-            self.exact_next_question = question_for("completed", self.fields, self.history)
+                self.exact_next_question = combine_answer_and_question(
+                    language_switch_ack(late_language_request),
+                    question_for("completed", self.fields, self.history),
+                )
+            else:
+                self.exact_next_question = question_for("completed", self.fields, self.history)
             self._set_nlu_metadata(
                 nlu_result=nlu_result_template(intent="unclear", needs_clarification=False),
                 raw_user_transcript=text,
@@ -7284,7 +7331,10 @@ class Bot1StateController:
             self.fields["language_locked"] = True
             if self.current_state in {"opening_permission", "confirm_enquiry"}:
                 self.current_state = earliest_missing_state(self.fields)
-            next_question = question_for(self.current_state, self.fields, self.history)
+            next_question = combine_answer_and_question(
+                language_switch_ack(language_request),
+                question_for(self.current_state, self.fields, self.history),
+            )
             self._set_nlu_metadata(
                 nlu_result=nlu_result_template(
                     intent="continue" if self.current_state == "business_understanding" else "unclear",
@@ -8421,7 +8471,10 @@ class Bot1StateController:
             self.fields["lead_language"] = language_request
             self.fields["language_locked"] = True
             next_state = earliest_missing_state(self.fields)
-            next_question = question_for(next_state, self.fields, self.history)
+            next_question = combine_answer_and_question(
+                language_switch_ack(language_request),
+                question_for(next_state, self.fields, self.history),
+            )
             self.history.extend(
                 [
                     {"speaker": "user", "text": text},
@@ -8435,7 +8488,10 @@ class Bot1StateController:
         if language_request:
             self.fields["lead_language"] = language_request
             self.fields["language_locked"] = True
-            next_question = question_for(self.current_state, self.fields, self.history)
+            next_question = combine_answer_and_question(
+                language_switch_ack(language_request),
+                question_for(self.current_state, self.fields, self.history),
+            )
             self.history.extend(
                 [
                     {"speaker": "user", "text": text},

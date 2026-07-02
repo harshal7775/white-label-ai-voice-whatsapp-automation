@@ -1290,7 +1290,7 @@ class BridgeConfig:
     bot1_state_controller_enabled: bool = False
     bot1_state_controller_tool_name: str = BOT1_STATE_CONTROLLER_TOOL_NAME
     bot1_direct_voice_enabled: bool = True
-    bot1_direct_stt_silence_seconds: float = 0.55
+    bot1_direct_stt_silence_seconds: float = 0.8
 
 
 @dataclass
@@ -1596,7 +1596,7 @@ class ElevenLabsRealtimeSTTClient:
         self,
         api_key: str,
         region: str = "default",
-        silence_seconds: float = 0.55,
+        silence_seconds: float = 0.8,
         call_logger: CallLogger = None,
     ):
         self.api_key = api_key
@@ -3269,7 +3269,7 @@ def init_config():
                 "BOT1_DIRECT_VOICE_ENABLED", "true"
             ),
             bot1_direct_stt_silence_seconds=float(
-                os.getenv("BOT1_DIRECT_STT_SILENCE_SECONDS", "0.55")
+                os.getenv("BOT1_DIRECT_STT_SILENCE_SECONDS", "0.8")
             ),
         )
 
@@ -4453,7 +4453,7 @@ def main():
             "BOT1_DIRECT_VOICE_ENABLED", "true"
         ),
         bot1_direct_stt_silence_seconds=float(
-            os.getenv("BOT1_DIRECT_STT_SILENCE_SECONDS", "0.55")
+            os.getenv("BOT1_DIRECT_STT_SILENCE_SECONDS", "0.8")
         ),
     )
 
