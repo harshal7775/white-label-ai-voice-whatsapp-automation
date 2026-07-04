@@ -1806,6 +1806,15 @@ def is_real_question_or_interruption(text: str, current_state: str = "") -> bool
     if not value or is_non_answer_noise(raw):
         return False
 
+    # A first-person process description is an ANSWER even when phone STT
+    # garbles it into question shape ("Or could you need it by, by myself?" =
+    # "Mostly doing it by myself"). Misrouting it to FAQ shifts the whole flow
+    # one state late and every later answer lands on the wrong question.
+    if current_state == "current_process" and includes_any(
+        value, ["by myself", "khud hi", "khud karta", "khud karti", "main khud", "myself"]
+    ):
+        return False
+
     phrasal_terms = [
         "can you", "could you", "do you", "does it", "is there", "are there",
         "will you", "bata sakte", "bataoge", "samjhao", "explain", "tell me",
