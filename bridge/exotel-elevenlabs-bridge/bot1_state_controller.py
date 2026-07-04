@@ -4710,6 +4710,13 @@ def detect_pain_points(text: str, current_state: str) -> List[str]:
         points.append("follow_up")
     if includes_any(value, ["conversion", "convert"]):
         points.append("conversion")
+    # The question itself offers "not enough of them turning into customers" —
+    # leads echo that wording back, so recognise our own option as the answer.
+    if includes_any(value, [
+        "turning into", "turn into", "not converting", "don't become",
+        "not enough", "aage nahi badhti", "baat aage nahi", "kaam nahi banta",
+    ]) and current_state == "pain_points":
+        points.append("conversion")
     if includes_any(value, ["quality", "fake", "bad"]):
         points.append("leads")
     if includes_any(value, both_terms) and has_lead:
@@ -5332,6 +5339,20 @@ def is_repeat_intent(text: str) -> bool:
     )
 
 
+def is_already_asked_complaint(text: str) -> bool:
+    """The lead is protesting that we repeated a question ('you already asked
+    me that') — this deserves a brief apology + the short pending question,
+    never an FAQ answer."""
+    value = normalize(text)
+    return includes_any(value, [
+        "already asked", "asked me that", "asked that before", "asked before",
+        "asked earlier", "asked me before", "same question", "already told",
+        "already answered", "already said", "bata diya", "pehle hi bataya",
+        "pehle bataya", "wahi sawal", "phir wahi", "fir wahi", "dobara wahi",
+        "fir se wahi", "why are you asking again", "asking again",
+    ])
+
+
 def scrub_fragment_fields(fields: Dict[str, Any]) -> None:
     """Remove legacy fragment values before routing the next committed transcript."""
     process_value = str(fields.get("current_lead_process") or "")
@@ -5607,6 +5628,12 @@ def earliest_missing_state(fields: Dict[str, Any]) -> str:
     if fields.get("disposition") == "not_interested":
         return "completed"
     if fields.get("busy_callback_requested"):
+        return "completed"
+    # Once a demo/callback time is agreed the conversation is DONE. Never drag
+    # the lead backwards to an earlier unanswered question after booking — live
+    # calls showed "What's troubling you..." re-asked after "Tomorrow 5 PM",
+    # and the lead protesting "you already asked me that".
+    if fields.get("callback_time"):
         return "completed"
 
     # 1. business_understanding: complete when both business_category and city_or_area are captured
@@ -7391,6 +7418,32 @@ class Bot1StateController:
             )
             return self._record_and_return(text, next_question, "language_switch")
 
+        if is_already_asked_complaint(text) and self.current_state not in {
+            "opening_permission", "confirm_enquiry",
+        }:
+            # The lead is telling us we repeated ourselves. Own it briefly and
+            # continue with the SHORT form of the pending question — never a
+            # services answer, never the full scripted question again.
+            english = self.fields.get("lead_language") == "english"
+            apology = (
+                "You're right — sorry about that. "
+                if english
+                else "Aap sahi keh rahe hain — maaf kijiye. "
+            )
+            self._set_nlu_metadata(
+                nlu_result=nlu_result_template(
+                    intent="repeat", confidence=1.0, provider="local_guard"
+                ),
+                raw_user_transcript=text,
+                state_before=state_before,
+                fields_before=fields_before,
+            )
+            return self._record_and_return(
+                text,
+                apology + continuation_question_for(self.current_state, self.fields),
+                "already_asked",
+            )
+
         if (
             is_low_signal_transcript(text)
             and not has_unsupported_script(text)
@@ -7487,6 +7540,17 @@ class Bot1StateController:
                 self.fields.get("pending_volume_urgency_partial") or ""
             )
             suspicious_volume = suspicious_monthly_lead_volume(text)
+            if not suspicious_volume:
+                # Phone STT garbles "40 to 60" into "4K to 6K" / "5 PM" into
+                # "5K". A thousands-scale lead volume from a small business is
+                # almost always that garble — confirm ONCE before capturing.
+                attempts = self.fields.setdefault("clarification_attempts", {})
+                scaled = re.search(
+                    r"\b(\d+(?:\.\d+)?)\s*(?:k|thousand|hazar|hazaar)\b", normalize(text)
+                )
+                if scaled and not attempts.get("volume_scale"):
+                    attempts["volume_scale"] = 1
+                    suspicious_volume = f"{scaled.group(1)}k"
             if suspicious_volume:
                 nlu_result = nlu_result_template(
                     intent="repeat",
@@ -8427,8 +8491,12 @@ class Bot1StateController:
             self.fields["pain_points"] = ["other stated pain"]
         elif state == "volume_urgency":
             if not self.fields.get("monthly_lead_volume"):
+                # Prefer the parsed volume ("40-60 leads") over raw transcript
+                # text, which live calls showed can be a whole garbled sentence.
+                detected = detect_monthly_lead_volume(text, "volume_urgency")
                 self.fields["monthly_lead_volume"] = (
-                    clean[:40] if re.search(r"\d", clean) else "not specified"
+                    detected
+                    or (clean[:40] if re.search(r"\d", clean) else "not specified")
                 )
             if not self.fields.get("urgency_timeline"):
                 self.fields["urgency_timeline"] = "flexible"
@@ -8461,6 +8529,10 @@ class Bot1StateController:
             and not is_not_interested(text)
             and not is_do_not_contact(text)
             and not is_wrong_number(text)
+            # "Huh?" / "already asked" are requests to us, not answer attempts —
+            # they must not burn the two-strike budget and force junk capture.
+            and not is_repeat_intent(text)
+            and not is_already_asked_complaint(text)
         )
         still_missing = earliest_missing_state(self.fields) == state_before
         if not (genuine and still_missing):
