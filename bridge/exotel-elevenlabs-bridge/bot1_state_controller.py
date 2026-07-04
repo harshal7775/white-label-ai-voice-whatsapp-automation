@@ -882,6 +882,16 @@ BUSINESS_FAQ_INTENTS = {
     "results_tracking_explanation",
 }
 
+# Off-flow intents that are the lead asking us to EXPLAIN a service/approach
+# ("how do you do it / solve this / provide marketing"). When one of these rides
+# along with a qualification answer in the same turn, we answer it AND continue.
+SERVICE_EXPLANATION_INTENTS = BUSINESS_FAQ_INTENTS | {
+    "service_process", "ads_explanation", "google_ads_explanation",
+    "meta_ads_explanation", "website_explanation", "automation_explanation",
+    "social_media_explanation", "reputation_explanation", "analytics_explanation",
+    "retargeting_explanation", "conversion_explanation", "delivery_timeline",
+}
+
 FIXED_ANSWER_BANK = {
     "hinglish": {
         "who_are_you": "Hello, main RIVA bol rahi hoon, Next In Wave ki A I voice assistant. Hum ek A I sales aur marketing agency hain jo business ko zyada leads dilane, turant follow-up karne aur zyada sales close karne mein madad karte hain. Main bas yeh dekhne ke liye call kar rahi hoon ki aapke business ko aage badhane mein kaise madad kar sakte hain.",
@@ -2879,6 +2889,12 @@ def is_explicit_service_explanation_request(text: str) -> bool:
             "how does it work",
             "how will it work",
             "how do results",
+            "how will you provide", "how do you provide", "how will you do",
+            "how do you do", "how will you handle", "how do you handle",
+            "how will you manage", "how do you manage", "how will you give",
+            "how do you give", "tell me how", "kaise karoge", "kaise karte",
+            "kaise provide", "kaise handle", "kaise manage", "kaise do",
+            "batao kaise", "thoda batao", "tell me a little", "tell me about",
         ],
     )
 
@@ -3214,6 +3230,11 @@ def detect_faq_intent(text: str) -> str:
             "what is the pricing",
             "how much does it cost",
             "how much do you charge",
+            "kitne paise", "kitna paisa", "paise kitne", "kitne ka", "kitne ki",
+            "kitna kharcha", "kharcha kitna", "kitna lagega", "kitne lagenge",
+            "kitna dena", "kitne dene", "fees kitni", "fees kya", "fee kitni",
+            "rate kya", "rate kitna", "charges kya", "charges kitne",
+            "kitne me ho jayega", "kitne mein", "how much for",
         ],
     ):
         return "pricing"
@@ -3386,7 +3407,7 @@ def detect_off_flow_question_intent(text: str, current_state: str = "") -> str:
             return "results_expectation"
         if includes_any(value, ["content marketing", "content support", "posts aur reels", "post aur reels", "reels ideas", "captions", "content kaise"]):
             return "content_support"
-        if includes_any(value, ["full marketing management", "full marketing manage", "complete marketing", "marketing management", "complete marketing handle"]):
+        if includes_any(value, ["full marketing management", "full marketing manage", "complete marketing", "marketing management", "complete marketing handle", "full marketing", "whole marketing", "poori marketing", "puri marketing", "entire marketing", "provide a full marketing", "provide full marketing", "handle the marketing", "handle my marketing", "do the marketing", "do my marketing"]):
             return "full_marketing_management"
         if includes_any(value, ["strategy kaise", "marketing strategy", "strategy bana", "strategy create"]):
             return "marketing_strategy_explanation"
@@ -3428,7 +3449,23 @@ def detect_off_flow_question_intent(text: str, current_state: str = "") -> str:
             return "retargeting_explanation"
         if includes_any(value, ["conversion", "convert"]):
             return "conversion_explanation"
-        if includes_any(value, ["process kya", "kaise kaam", "kaise work", "how does it work", "how do you work", "what is the process"]):
+        if includes_any(value, [
+            "process kya", "kaise kaam", "kaise work", "how does it work",
+            "how do you work", "what is the process",
+            # Generic "how do you actually do/handle/solve this" — the lead wants
+            # RIVA to EXPLAIN her approach, not be deflected to "our team will tell".
+            "how do you do", "how will you do", "how do you provide",
+            "how will you provide", "how do you handle", "how will you handle",
+            "how do you manage", "how will you manage", "how do you solve",
+            "how will you solve", "how do you fix", "how will you fix",
+            "how do you help", "how will you help", "how do you get me",
+            "how will you get me", "what will you do", "what do you do exactly",
+            "what exactly will you do", "how exactly", "kaise karte ho",
+            "kaise karoge", "kaise kar", "kaise provide", "kaise solve",
+            "kaise theek", "kaise sudharoge", "kaise banaoge", "kaise hota hai",
+            "kaise laate", "kaise laoge", "kaise dilaoge", "kaise dilate",
+            "aap kaise", "kya karoge", "kya karte ho",
+        ]):
             return "service_process"
         if includes_any(value, ["kitna time", "kitne din", "how long", "how much time", "kab tak"]):
             return "delivery_timeline"
@@ -7479,6 +7516,58 @@ class Bot1StateController:
                 apology + continuation_question_for(self.current_state, self.fields),
                 "already_asked",
             )
+
+        # Compound "answer + how-question": the lead answers AND asks to
+        # understand the service in the same breath ("Leads are cold — and how
+        # do you solve that?" / "we handle full marketing, how do you do it?").
+        # Answer briefly, capture the answer, then continue — never drop the
+        # question. need_discovery has its own service-selection branch below.
+        if self.current_state in {
+            "current_process", "pain_points", "volume_urgency", "decision_readiness",
+        }:
+            compound_faq = detect_off_flow_question_intent(text, self.current_state)
+            if compound_faq in SERVICE_EXPLANATION_INTENTS:
+                language = str(self.fields.get("lead_language") or "english")
+                compound_fields = _local_nlu_fields(text, self.current_state)
+                answer = off_flow_question_reply(compound_faq, language) or fixed_or_brain_answer(
+                    answer_intent=compound_faq,
+                    intent=compound_faq,
+                    text=text,
+                    brain=self.brain,
+                    language=language,
+                    as_off_flow=True,
+                )
+                if nlu_fields_have_value(compound_fields):
+                    # Compound: answer their question AND capture their answer,
+                    # then move on to the next question.
+                    self.fields = merge_fields(self.fields, compound_fields)
+                    next_state = earliest_missing_state(self.fields)
+                else:
+                    # Pure question: answer it, then re-ask the SAME question so
+                    # the flow doesn't stall or advance without their answer.
+                    next_state = self.current_state
+                self.fields["awaiting_continue_after_interruption"] = False
+                self.current_state = next_state
+                self._set_nlu_metadata(
+                    nlu_result=nlu_result_template(
+                        intent="answer_with_faq",
+                        is_question=True,
+                        is_answer=nlu_fields_have_value(compound_fields),
+                        confidence=1.0,
+                        provider="local_guard",
+                    ),
+                    raw_user_transcript=text,
+                    state_before=state_before,
+                    fields_before=fields_before,
+                )
+                return self._record_and_return(
+                    text,
+                    combine_answer_and_question(
+                        answer,
+                        question_for(next_state, self.fields, self.history),
+                    ),
+                    "answer_with_faq",
+                )
 
         if (
             is_low_signal_transcript(text)
