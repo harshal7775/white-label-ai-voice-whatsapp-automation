@@ -663,6 +663,13 @@ def normalize(text: str) -> str:
         # Scheduling words so "\u0915\u0932 \u0936\u093e\u092e \u092a\u093e\u0901\u091a \u092c\u091c\u0947" captures a callback time.
         (r"\u0936\u093e\u092e", "shaam"), (r"\u0938\u0941\u092c\u0939", "subah"), (r"\u0926\u094b\u092a\u0939\u0930", "dopahar"),
         (r"\u092c\u091c\u0947", "baje"),
+        # Pain phrasing "\u092c\u093e\u0924 \u0906\u0917\u0947 \u0928\u0939\u0940\u0902 \u092c\u0922\u093c\u0924\u0940" must romanize so the conversion
+        # marker "aage nahi badh" can match the lead's echoed answer.
+        (r"\u0906\u0917\u0947", "aage"), (r"\u092c\u0922\u093c\u0924\u0940|\u092c\u0922\u0924\u0940", "badhti"), (r"\u092c\u0922\u093c\u0924\u093e|\u092c\u0922\u0924\u093e", "badhta"),
+        (r"\u092c\u0922\u093c|\u092c\u0922", "badh"),
+        # Repetition complaints ("\u0906\u092a \u092c\u093e\u0930 \u092c\u093e\u0930 \u0935\u0939\u0940 \u0938\u0935\u093e\u0932...") must romanize so the
+        # already-asked apology fires instead of an FAQ answer.
+        (r"\u092c\u093e\u0930", "baar"), (r"\u0938\u0935\u093e\u0932", "sawal"), (r"\u0935\u0939\u0940", "wahi"),
         (r"\u091c\u0940\s+\u0939\u093e\u0901", "ji haan"),
         (r"\u0905\u091a\u094d?\u091b\u093e", "accha"),
         (r"\u0920\u0940\u0915", "thik"),
@@ -932,7 +939,7 @@ FIXED_ANSWER_BANK = {
         "privacy": "Great that you asked. Your contact came to us only through your own marketing enquiry, and I'm simply calling to follow up on that. Your data is never misused or shared, that's a promise.",
         "local_market": "Yes, absolutely. We tailor the plan to your city and your market, because every area works a little differently. My team will guide you based on exactly where you are.",
         "related_unknown": "Our team can clarify the exact answer in a short consultation.",
-        "unrelated_redirect": "I can help with your marketing and how we bring you more customers. What would you like to know?",
+        "unrelated_redirect": "I can help with your marketing and bringing in more customers.",
     },
 }
 
@@ -5299,6 +5306,11 @@ def detect_demo_consultation_interest(text: str) -> str:
 
 
 def is_repeat_intent(text: str) -> bool:
+    # A COMPLAINT about repetition ("why do you repeat the question again and
+    # again?") contains the word "repeat" but is the opposite of a repeat
+    # request — repeating the question verbatim there enrages the caller.
+    if is_already_asked_complaint(text):
+        return False
     raw = repair_devanagari_mojibake(text).lower()
     norm = normalize(text)
     repeat_terms = [
@@ -5350,6 +5362,9 @@ def is_already_asked_complaint(text: str) -> bool:
         "already answered", "already said", "bata diya", "pehle hi bataya",
         "pehle bataya", "wahi sawal", "phir wahi", "fir wahi", "dobara wahi",
         "fir se wahi", "why are you asking again", "asking again",
+        "why do you repeat", "repeat the question again", "again and again",
+        "repeating the same", "same thing again", "baar baar", "bar bar",
+        "wahi wahi", "kitni baar", "how many times",
     ])
 
 
@@ -5648,8 +5663,14 @@ def earliest_missing_state(fields: Dict[str, Any]) -> str:
     if not fields.get("current_lead_process") and not fields.get("already_running_ads") and not fields.get("salesperson_present"):
         return "current_process"
 
-    # 4. pain_points: complete when at least one pain point is captured
-    if not fields.get("pain_points"):
+    # 4. pain_points: complete when at least one pain point is captured. But if
+    # volume AND timeline are already in hand, the flow has demonstrably moved
+    # past this stage — never drag the lead back to "what's troubling you"
+    # while closing (live calls did exactly that when a garbled pain answer
+    # went uncaptured, and the lead protested the repetition).
+    if not fields.get("pain_points") and not (
+        fields.get("monthly_lead_volume") and fields.get("urgency_timeline")
+    ):
         return "pain_points"
 
     # 5. volume_urgency: complete when BOTH monthly lead volume AND start timeline are captured
@@ -7162,6 +7183,12 @@ class Bot1StateController:
         if (
             flow_index(self.current_state) > flow_index("current_process")
             and not self.fields.get("current_lead_process")
+            # Reopen ONLY when the process stage is genuinely unanswered.
+            # "Mostly by myself" is captured as salesperson_present, leaving
+            # current_lead_process empty — reopening then hijacks the lead's
+            # NEXT answer (their pain) as a late process answer.
+            and not self.fields.get("already_running_ads")
+            and not self.fields.get("salesperson_present")
             and is_answer_to_pending_question(text, "current_process")
         ):
             self.current_state = "current_process"
