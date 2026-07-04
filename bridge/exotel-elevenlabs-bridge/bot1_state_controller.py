@@ -171,13 +171,13 @@ CONTINUATION_QUESTIONS = {
 }
 
 ENGLISH_CONTINUATION_QUESTIONS = {
-    "business_understanding": "Please share your business and target city.",
-    "need_discovery": "Do you need leads, follow-up, or full marketing management?",
-    "current_process": "How are you handling leads and follow-up now?",
-    "pain_points": "What is the main problem right now?",
+    "business_understanding": "So, what business do you run, and in which city?",
+    "need_discovery": "Would you like more leads, help with follow-up, or the whole marketing handled?",
+    "current_process": "How are you managing leads and follow-up at the moment?",
+    "pain_points": "What's been the biggest headache lately?",
     "volume_urgency": "About how many leads come in monthly, and when would you like to start?",
-    "decision_readiness": "Do you make the final decision, or should we include someone else?",
-    "scheduling": "What callback time works best?",
+    "decision_readiness": "Do you take the final call yourself, or is someone else involved too?",
+    "scheduling": "No problem — what time would suit you best for the demo?",
 }
 
 BOT1_BRAIN_DEFAULT_CONFIG: Dict[str, Any] = {
@@ -583,6 +583,7 @@ def normalize(text: str) -> str:
         (r"\u0915\u093f\u0927\u0930", "kaha"),
         (r"\u0915\u094c\u0928", "kaun"),
         (r"\u0915\u094b\u0928", "kaun"),
+        (r"\u0915\u094d\u092f\u093e", "kya"),
         (r"\u0915\u094d\u092f\u094b\u0902", "kyu"),
         (r"\u0915\u094d\u092f\u0942\u0901", "kyu"),
         (r"\u0915\u094d\u092f\u0942", "kyu"),
@@ -1202,7 +1203,7 @@ DEVANAGARI_SPEECH_MAP = {
     "bolenge": "बोलेंगे", "bolengi": "बोलेंगी", "bataye": "बताए",
     "bataaye": "बताए", "kripya": "कृपया", "dhanyavaad": "धन्यवाद",
     "hee": "ही", "kyon": "क्यों", "achanak": "अचानक", "pasand": "पसंद",
-    "ab": "अब", "hindi": "हिंदी",
+    "ab": "अब", "hindi": "हिंदी", "badhiya": "बढ़िया", "shandar": "शानदार",
 }
 
 # Valid Hindi words here that are ALSO common English words. They ARE
@@ -2714,7 +2715,18 @@ def confident_language(text: str) -> Optional[str]:
     if not value:
         return None
     word_tokens = re.findall(r"[a-z']+", value)
-    if word_tokens and all(tok in LANGUAGE_BACKCHANNEL for tok in word_tokens):
+    deva_tokens = re.findall(r"[ऀ-ॿ]+", raw)
+    deva_backchannel = {
+        "हाँ", "हां", "हा", "जी", "अच्छा", "अच्छे", "ठीक", "है", "हैं",
+        "हो", "ओके", "हेलो", "हैलो", "ना",
+    }
+    all_roman_backchannel = not word_tokens or all(
+        tok in LANGUAGE_BACKCHANNEL for tok in word_tokens
+    )
+    all_deva_backchannel = not deva_tokens or all(
+        tok in deva_backchannel for tok in deva_tokens
+    )
+    if (word_tokens or deva_tokens) and all_roman_backchannel and all_deva_backchannel:
         return None
     if re.search(r"[ऀ-ॿ]", raw):
         return "hinglish"
@@ -5187,6 +5199,12 @@ def detect_monthly_lead_volume(text: str, current_state: str = "") -> str:
     range_match = re.search(r"\b(\d+)\s*(?:se|to|-)\s*(\d+)\b", value)
     if range_match:
         return f"{range_match.group(1)}-{range_match.group(2)} leads"
+    if at_volume:
+        # Spoken ranges often arrive with no connector at all — "30 40 leads",
+        # "चालीस पचास" (normalized to "40 50"). Two ascending numbers = a range.
+        pair = re.search(r"\b(\d{1,4})\s+(\d{1,4})\b", value)
+        if pair and int(pair.group(2)) > int(pair.group(1)):
+            return f"{pair.group(1)}-{pair.group(2)} leads"
     match = re.search(r"\b(\d+)\b", value)
     if match:
         return f"{match.group(1)} leads"
@@ -5290,10 +5308,19 @@ def is_repeat_intent(text: str) -> bool:
         "cannot hear", "not audible", "no sound", "sound nahi", "hear you",
         "are you there", "you there", "anyone there", "no one", "hello hello",
         "kuch sunai", "sunai nahi", "thik se nahi", "break ho raha",
+        # plain-English "please repeat" phrasings heard on live calls
+        "what did you say", "what you say", "what you said", "what you told",
+        "what was that", "come again", "sorry what", "once more",
     ]
     if includes_any(norm, repeat_terms):
         return True
     if compact_text(text) in {"clear nahi hai", "clear nahi", "not clear"}:
+        return True
+    # A bare "What?" / "Kya?" turn is the caller asking us to say it again.
+    if compact_text(text) in {
+        "what", "what what", "kya", "kya kya", "huh", "haan kya",
+        "क्या", "क्या क्या", "हैं", "हां क्या",
+    }:
         return True
     return bool(
         re.search(
@@ -5789,9 +5816,12 @@ def get_bridge_prefix(prev_state: str, next_state: str, fields: Dict[str, Any], 
     if prev_state == "pain_points":
         return "I hear you. " if english else "Samajh sakti hoon. "
     if prev_state == "volume_urgency":
-        if vol:
+        # Echo the volume only when THIS turn supplied it; if the lead just
+        # answered the timeline half, the volume was already acknowledged in
+        # the half-question — repeating it sounds robotic.
+        if vol and re.search(r"\d", str(user_text or "")):
             return f"Okay, around {vol}. " if english else f"Theek hai, lagbhag {vol}. "
-        return "Okay. " if english else "Theek hai. "
+        return "Perfect. " if english else "Bahut badhiya. "
     if prev_state == "decision_readiness":
         return "Wonderful. " if english else "Sahi hai. "
     return ""
@@ -5856,7 +5886,21 @@ def question_for(state: str, fields: Dict[str, Any], _history: List[Dict[str, An
             if language == "english":
                 return "What business are you running in {}?".format(city_val)
             return "{} me aapka business kya hai?".format(city_val)
-            
+
+    if state == "volume_urgency":
+        # The lead often answers one half at a time. Never re-ask the half they
+        # already gave — acknowledge it and ask only the missing piece.
+        volume = str(fields.get("monthly_lead_volume") or "").strip()
+        timeline = str(fields.get("urgency_timeline") or "").strip()
+        if volume and not timeline:
+            if language == "english":
+                return f"Okay, around {volume}. And when would you like to get started?"
+            return f"Theek hai, lagbhag {volume}. Aur aap kab se shuru karna chahenge?"
+        if timeline and not volume:
+            if language == "english":
+                return "And roughly how many leads come in a month?"
+            return "Aur mahine me lagbhag kitni leads aati hain?"
+
     question = questions.get(state, "")
     if fields.get("early_callback_time") and not qualification_gate_complete(fields):
         if language == "english":
@@ -7391,6 +7435,15 @@ class Bot1StateController:
                 state_before=state_before,
                 fields_before=fields_before,
             )
+            if is_repeat_intent(text):
+                # A bare "What?" / "Kya?" asks us to SAY IT AGAIN — re-deliver
+                # the pending question instead of apologising that we didn't
+                # catch them (we heard them fine; they didn't hear us).
+                return self._record_and_return(
+                    text,
+                    repeat_question_for(self.current_state, self.fields, self.history),
+                    "repeat",
+                )
             return self._record_and_return(
                 text,
                 ENGLISH_UNCLEAR_REPLY
@@ -7814,6 +7867,15 @@ class Bot1StateController:
                 state_before=state_before,
                 fields_before=fields_before,
             )
+            if is_repeat_intent(text):
+                # A bare "What?" / "Kya?" asks us to SAY IT AGAIN — re-deliver
+                # the pending question instead of apologising that we didn't
+                # catch them (we heard them fine; they didn't hear us).
+                return self._record_and_return(
+                    text,
+                    repeat_question_for(self.current_state, self.fields, self.history),
+                    "repeat",
+                )
             return self._record_and_return(
                 text,
                 ENGLISH_UNCLEAR_REPLY
