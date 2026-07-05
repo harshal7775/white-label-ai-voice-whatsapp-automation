@@ -670,6 +670,8 @@ def normalize(text: str) -> str:
         # Repetition complaints ("\u0906\u092a \u092c\u093e\u0930 \u092c\u093e\u0930 \u0935\u0939\u0940 \u0938\u0935\u093e\u0932...") must romanize so the
         # already-asked apology fires instead of an FAQ answer.
         (r"\u092c\u093e\u0930", "baar"), (r"\u0938\u0935\u093e\u0932", "sawal"), (r"\u0935\u0939\u0940", "wahi"),
+        # Anaphoric service questions ("\u0909\u0938\u092e\u0947\u0902 \u0906\u092a \u0915\u094d\u092f\u093e \u0915\u0930\u0924\u0947 \u0939\u094b?") need isme/usme.
+        (r"\u0907\u0938\u092e\u0947\u0902|\u0907\u0938\u092e\u0947", "isme"), (r"\u0909\u0938\u092e\u0947\u0902|\u0909\u0938\u092e\u0947", "usme"),
         (r"\u091c\u0940\s+\u0939\u093e\u0901", "ji haan"),
         (r"\u0905\u091a\u094d?\u091b\u093e", "accha"),
         (r"\u0920\u0940\u0915", "thik"),
@@ -2895,8 +2897,32 @@ def is_explicit_service_explanation_request(text: str) -> bool:
             "how do you give", "tell me how", "kaise karoge", "kaise karte",
             "kaise provide", "kaise handle", "kaise manage", "kaise do",
             "batao kaise", "thoda batao", "tell me a little", "tell me about",
+            "usme kya", "isme kya", "usme aap", "isme aap", "kya hota hai",
+            "kya milega", "kuch batao", "kuch bata",
         ],
     )
+
+
+# When the lead has just picked a service and asks about it with a pronoun
+# ("usme aap kya karte ho?" — "what do you do in THAT?"), resolve "that" to the
+# service they picked and answer with its explanation.
+SERVICE_TO_EXPLANATION_INTENT = {
+    "full marketing management": "full_marketing_management",
+    "lead_generation": "lead_generation_explanation",
+    "ads": "ads_explanation",
+    "automation": "crm_followup_explanation",
+    "appointment booking": "crm_followup_explanation",
+    "follow_up": "crm_followup_explanation",
+}
+
+
+def anaphoric_service_question(text: str) -> bool:
+    value = normalize(text)
+    refers_back = includes_any_word(value, ["isme", "usme", "ismein", "usmein"]) or includes_any(
+        value, ["in that", "in this", "with that", "under that"]
+    )
+    asks = includes_any_word(value, ["kya", "karte", "karoge", "hota", "milega", "batao", "bata", "what", "how"])
+    return bool(refers_back and asks)
 
 
 def deterministic_hinglish_service_question(text: str, current_state: str) -> str:
@@ -7526,6 +7552,14 @@ class Bot1StateController:
             "current_process", "pain_points", "volume_urgency", "decision_readiness",
         }:
             compound_faq = detect_off_flow_question_intent(text, self.current_state)
+            if compound_faq not in SERVICE_EXPLANATION_INTENTS and anaphoric_service_question(text):
+                # "usme aap kya karte ho?" right after picking a service —
+                # resolve the pronoun to the service they just selected.
+                picked = [s for s in (self.fields.get("service_interest") or [])]
+                if picked:
+                    compound_faq = SERVICE_TO_EXPLANATION_INTENT.get(
+                        picked[-1], "service_process"
+                    )
             if compound_faq in SERVICE_EXPLANATION_INTENTS:
                 language = str(self.fields.get("lead_language") or "english")
                 compound_fields = _local_nlu_fields(text, self.current_state)
@@ -7649,10 +7683,18 @@ class Bot1StateController:
                 state_before=state_before,
                 fields_before=fields_before,
             )
-            partial_reply = "" if prompted else (
-                ENGLISH_PARTIAL_CONTINUATION_REPLY
-                if self.fields.get("lead_language") == "english"
-                else PARTIAL_CONTINUATION_REPLY
+            # Never reply with silence — a second fragment still gets a short
+            # "I'm listening" so the line never goes dead on the caller.
+            partial_reply = (
+                ("I'm listening — take your time."
+                 if self.fields.get("lead_language") == "english"
+                 else "Ji, main sun rahi hoon — aap aaram se boliye.")
+                if prompted
+                else (
+                    ENGLISH_PARTIAL_CONTINUATION_REPLY
+                    if self.fields.get("lead_language") == "english"
+                    else PARTIAL_CONTINUATION_REPLY
+                )
             )
             return self._record_and_return(
                 text, partial_reply, "partial"
@@ -7723,10 +7765,16 @@ class Bot1StateController:
                     state_before=state_before,
                     fields_before=fields_before,
                 )
-                reply = "" if prompted else (
-                    ENGLISH_VOLUME_PARTIAL_CONTINUATION_REPLY
-                    if self.fields.get("lead_language") == "english"
-                    else VOLUME_PARTIAL_CONTINUATION_REPLY
+                reply = (
+                    ("I'm listening — take your time."
+                     if self.fields.get("lead_language") == "english"
+                     else "Ji, main sun rahi hoon — aap aaram se boliye.")
+                    if prompted
+                    else (
+                        ENGLISH_VOLUME_PARTIAL_CONTINUATION_REPLY
+                        if self.fields.get("lead_language") == "english"
+                        else VOLUME_PARTIAL_CONTINUATION_REPLY
+                    )
                 )
                 return self._record_and_return(text, reply, "partial")
 

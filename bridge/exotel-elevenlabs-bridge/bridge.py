@@ -1732,6 +1732,8 @@ class ConversationBridge:
         self.direct_audio_generation = 0
         self.direct_tts_in_progress = 0
         self.direct_tts_finished_at = 0.0
+        self.last_stt_activity_at = 0.0
+        self.silence_nudges_sent = 0
         self.direct_close_after_playback = False
         self.direct_tts_config: Dict[str, Any] = {}
         self.first_user_audio_at: float = 0.0
@@ -2334,6 +2336,71 @@ class ConversationBridge:
 
         await self._conversational_agent_session()
 
+    async def _direct_silence_watchdog(self):
+        """Never let the call sit in dead air. A live recording showed 34s of
+        mutual silence after the STT dropped a caller turn — the caller finally
+        said "Hello?". If neither side has produced audio for a while, RIVA
+        checks in and re-asks the pending question; after repeated silence she
+        closes warmly instead of leaving the lead hanging."""
+        nudge_after = float(os.getenv("BOT1_SILENCE_NUDGE_SECONDS", "10"))
+        max_nudges = int(os.getenv("BOT1_SILENCE_MAX_NUDGES", "2"))
+        while self.active and self.direct_voice_active:
+            try:
+                await asyncio.sleep(1.0)
+                if self.direct_tts_in_progress > 0:
+                    continue
+                if self.direct_reply_lock is not None and self.direct_reply_lock.locked():
+                    continue
+                controller = self.bot1_controller
+                if controller is None:
+                    continue
+                if controller.fields.get("conversation_completed"):
+                    return
+                last_bot = self.direct_tts_finished_at or 0.0
+                last_user = self.last_stt_activity_at or 0.0
+                base = max(last_bot, last_user)
+                if not base:
+                    continue
+                idle = time.time() - base
+                if idle < nudge_after:
+                    continue
+                english = (
+                    str(controller.fields.get("lead_language") or "english")
+                    == "english"
+                )
+                pending = str(controller.exact_next_question or "").strip()
+                if self.silence_nudges_sent >= max_nudges:
+                    farewell = (
+                        "It seems the line dropped. No problem — my team will "
+                        "call you back shortly. You take care!"
+                        if english
+                        else "लगता है line कट गई है. कोई बात नहीं — हमारी team "
+                        "आपको थोड़ी देर में दोबारा call करेगी. अपना ख़याल रखिए!"
+                    )
+                    self._log_lifecycle(
+                        f"SILENCE_WATCHDOG closing after {self.silence_nudges_sent} nudges idle={idle:.1f}s"
+                    )
+                    async with self.direct_reply_lock:
+                        await self._speak_direct_text(farewell)
+                    self._close_exotel_stream("silence_timeout")
+                    return
+                self.silence_nudges_sent += 1
+                attention = (
+                    "Hello? Can you hear me okay? "
+                    if english
+                    else "हेलो? क्या आप मुझे सुन पा रहे हैं? "
+                )
+                nudge = (attention + pending).strip()
+                self._log_lifecycle(
+                    f"SILENCE_WATCHDOG nudge #{self.silence_nudges_sent} idle={idle:.1f}s"
+                )
+                async with self.direct_reply_lock:
+                    await self._speak_direct_text(nudge)
+            except asyncio.CancelledError:
+                return
+            except Exception as exc:
+                elevenlabs_logger.warning(f"SILENCE_WATCHDOG error: {exc}")
+
     async def _direct_bot1_session(self) -> bool:
         logger.info("Starting direct Bot1 STT -> controller -> TTS session")
         self.elevenlabs = ElevenLabsRealtimeSTTClient(
@@ -2374,6 +2441,7 @@ class ConversationBridge:
 
         send_task = asyncio.create_task(self._send_audio_to_elevenlabs())
         receive_task = asyncio.create_task(self._receive_from_realtime_stt())
+        watchdog_task = asyncio.create_task(self._direct_silence_watchdog())
 
         initial_result = self.bot1_controller.response()
         initial_text = initial_result.get("exact_next_question", "")
@@ -2388,6 +2456,11 @@ class ConversationBridge:
             receive_task,
             return_exceptions=True,
         )
+        watchdog_task.cancel()
+        try:
+            await watchdog_task
+        except (asyncio.CancelledError, Exception):
+            pass
         for result in results:
             if isinstance(result, Exception):
                 self._log_lifecycle(
@@ -2442,11 +2515,15 @@ class ConversationBridge:
             )
             return
         if message_type == "partial_transcript":
+            # Partials mean the caller is mid-speech: they keep the silence
+            # watchdog quiet so a slow talker is never interrupted.
+            self.last_stt_activity_at = time.time()
             elevenlabs_logger.debug(
                 f"Realtime STT partial={json.dumps(data.get('text', ''), ensure_ascii=False)}"
             )
             return
         if message_type == "committed_transcript":
+            self.last_stt_activity_at = time.time()
             transcript = str(data.get("text") or "").strip()
             elevenlabs_logger.info(
                 f"Realtime STT committed={json.dumps(transcript, ensure_ascii=False)}"
@@ -2454,6 +2531,7 @@ class ConversationBridge:
             if not transcript or transcript == "...":
                 return
             self.last_user_transcript = transcript
+            self.silence_nudges_sent = 0
             self.direct_audio_generation += 1
             if not self.first_user_transcript_at:
                 self.first_user_transcript_at = time.time()
