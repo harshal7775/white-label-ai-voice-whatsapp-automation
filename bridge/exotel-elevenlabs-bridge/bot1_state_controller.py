@@ -128,13 +128,13 @@ VOLUME_RANGE_CONFIRMATION_REPLY = "Aap 15-16 leads keh rahe hain, ya 15-16 din m
 VOLUME_SIMPLIFIED_QUESTION = "Mahine mein lagbhag kitni leads aati hain, aur aap kab se shuru karna chahenge?"
 PARTIAL_CONTINUATION_REPLY = "Haan haan, aap aaraam se boliye — main sun rahi hoon."
 OPENING_PERMISSION_CONFIRMED_REPLY = (
-    "Bahut achha. Pehle thoda aapke business ke baare mein bata dijiye — aap karte kya hain, aur kis sheher ya area mein?"
+    "Bahut achha. Pehle thoda aapke business ke baare mein bata dijiye — aap karte kya hain, aur aap kis city ko target karte hain?"
 )
 
 QUESTIONS = {
     "opening_permission": OPENING_PERMISSION,
     "confirm_enquiry": OPENING_PERMISSION,
-    "business_understanding": "Pehle thoda aapke business ke baare mein bata dijiye — aap karte kya hain, aur kis sheher ya area mein?",
+    "business_understanding": "Pehle thoda aapke business ke baare mein bata dijiye — aap karte kya hain, aur aap kis city ko target karte hain?",
     "need_discovery": "Aur main aapki kaise madad karoon — zyada leads chahiye, ya follow-up aur booking sambhalni hai, ya poori marketing hum dekh lein?",
     "current_process": "Aur abhi customers kaise aate hain aapke paas — kuch ads-vads chalte hain, ya zyadatar aap khud hi sambhaalte hain?",
     "pain_points": "Aur abhi sabse badi dikkat kahan aati hai — leads hi kam aati hain, ya aa kar bhi baat aage nahi badhti?",
@@ -147,7 +147,7 @@ QUESTIONS = {
 ENGLISH_QUESTIONS = {
     "opening_permission": ENGLISH_OPENING_PERMISSION,
     "confirm_enquiry": ENGLISH_OPENING_PERMISSION,
-    "business_understanding": "I'd love to understand your business a little — what do you do, and which city are you in?",
+    "business_understanding": "I'd love to understand your business a little — what do you do, and which city are you targeting?",
     "need_discovery": "So I can help you the right way — are you mainly looking for more leads, more bookings and follow-up, or would you like us to handle the whole marketing for you?",
     "current_process": "And how are you bringing in customers right now — running any ads, a small team, or mostly doing it yourself?",
     "pain_points": "What's troubling you the most right now — leads going cold, follow-up being slow, or not enough of them turning into customers?",
@@ -161,7 +161,7 @@ REPEAT_QUESTIONS = QUESTIONS
 ENGLISH_REPEAT_QUESTIONS = ENGLISH_QUESTIONS
 
 CONTINUATION_QUESTIONS = {
-    "business_understanding": "Bas itna bata dijiye, aapka business kya hai aur kis sheher ya area me?",
+    "business_understanding": "Bas itna bata dijiye, aapka business kya hai aur aap kis city ko target karte hain?",
     "need_discovery": "Aapko zyada leads chahiye, follow-up, ya poori marketing hum sambhaal lein?",
     "current_process": "Abhi leads aur follow-up aap kaise sambhaalte hain?",
     "pain_points": "Abhi sabse badi dikkat kya aa rahi hai, conversion kam hai, follow-up dheema hai, ya leads cold ho rahi hain?",
@@ -700,6 +700,9 @@ def normalize(text: str) -> str:
         (r"\u0907\u0928\u094d\u091f\u0940?\u0930\u093f\u092f\u0930", "interior"),
         (r"\u0921\u093f\u091c\u093c?\u093e\u0907\u0928\u093f\u0902\u0917", "designing"),
         (r"\binterier\b", "interior"),
+        (r"\bindia designing\b", "interior designing"),
+        (r"\bindian designing\b", "interior designing"),
+        (r"\bindia designer\b", "interior designer"),
         (r"\bintirior\b", "interior"),
         (r"\binteror\b", "interior"),
         (r"\bin\s+terior\b", "interior"),
@@ -4796,6 +4799,14 @@ def detect_pain_points(text: str, current_state: str) -> List[str]:
         "not enough", "aage nahi badhti", "baat aage nahi", "kaam nahi banta",
     ]) and current_state == "pain_points":
         points.append("conversion")
+    # "All of them are a problem" — the lead picked every option we offered.
+    if includes_any(value, [
+        "all of them", "all three", "all these", "all are", "everything",
+        "sab kuch", "sabhi", "saari", "sari problem", "sab problem",
+        "teeno", "tino", "sab hi",
+        "सब कुछ", "सभी", "सारी", "तीनों", "सब", "पूरा",
+    ]) and current_state == "pain_points":
+        points.extend(["leads", "follow_up", "conversion"])
     if includes_any(value, ["quality", "fake", "bad"]):
         points.append("leads")
     if includes_any(value, both_terms) and has_lead:
@@ -5256,20 +5267,21 @@ def detect_monthly_lead_volume(text: str, current_state: str = "") -> str:
                       "pachees": 25, "pachis": 25, "tees": 30, "chalis": 40,
                       "pachas": 50, "pachaas": 50, "sattar": 70, "assi": 80,
                       "nabbe": 90, "sau": 100}
-        found = [hindi_nums[w] for w in value.split() if w in hindi_nums]
+        found = [hindi_nums[w] for w in re.findall(r"[a-z]+", value) if w in hindi_nums]
         if found:
             if len(found) >= 2:
                 return f"{found[0]}-{found[1]} leads"
             return f"{found[0]} leads"
     # English number words ("around fifty", "twenty to thirty") at volume_urgency.
     if at_volume and not nums:
-        eng_nums = {"five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+        eng_nums = {"two": 2, "three": 3, "four": 4,
+                    "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
                     "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
                     "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
                     "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30,
                     "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70,
                     "eighty": 80, "ninety": 90, "hundred": 100, "dozen": 12}
-        ef = [eng_nums[w] for w in value.split() if w in eng_nums]
+        ef = [eng_nums[w] for w in re.findall(r"[a-z]+", value) if w in eng_nums]
         if ef:
             if len(ef) >= 2:
                 return f"{ef[0]}-{ef[1]} leads"
@@ -5343,13 +5355,20 @@ def detect_decision_readiness_fields(text: str) -> Dict[str, str]:
               "मैं ही", "मैं खुद",
               "मालिक", "मैं हूं",
               "हाँ मैं", "मैं ही हूं"]
-    dm_no = ["no", "nahi", "nahin", "partner", "manager", "director", "boss decides", "not me", "partner decides"]
-    
+    dm_no = ["no", "nahi", "nahin", "manager", "director", "boss decides", "not me", "partner decides", "partner hi decide"]
+
     is_negated = includes_any(value, ["nahi", "nahin", "nhi", "not ", "nope"])
     if not is_negated and includes_token_or_phrase(value, dm_yes):
         res["decision_maker_status"] = "decision_maker"
     elif includes_token_or_phrase(value, dm_no):
         res["decision_maker_status"] = "decision_maker_unavailable"
+    elif includes_token_or_phrase(value, ["partner", "पार्टनर"]):
+        # The question itself offers "bring a partner along too" — a bare
+        # "partner" / "I have a partner, we'll discuss" means YES, book the
+        # demo with the partner included; it is not a refusal to decide.
+        res["decision_maker_status"] = "decision_maker"
+        res["include_other_person"] = "yes"
+        return res
         
     inc_yes = ["include", "partner", "wife", "husband", "manager", "boss", "other person", "someone else", "co-owner", "director", "unko bhi", "unhe bhi", "unko", "unhe"]
     inc_no = ["no", "only me", "no one", "single", "kisi aur ko nahi", "nahi chahiye", "kisi aur"]
@@ -7664,7 +7683,12 @@ class Bot1StateController:
                 "repeat",
             )
 
-        if is_incomplete_speech_turn(text):
+        if is_incomplete_speech_turn(text) and not nlu_fields_have_value(
+            _local_nlu_fields(text, self.current_state)
+        ):
+            # Only treat a turn as "unfinished" when it carries NO usable
+            # answer — "All of them are problem for us" sounds trailing but IS
+            # the pain answer; asking them to finish loses the capture.
             prompted = bool(self.fields.get("pending_partial_prompted"))
             self.fields["pending_partial_prompted"] = True
             nlu_result = nlu_result_template(

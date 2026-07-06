@@ -210,6 +210,32 @@ DIRECT_TTS_TEXT_REPLACEMENTS = (
 )
 
 
+BARGE_IN_INTERRUPT_WORDS = {
+    # Explicit "stop and listen to me" signals — always allowed to barge in.
+    "stop", "wait", "hello", "hold", "listen", "excuse", "sorry", "no",
+    "ruko", "rukiye", "suno", "suniye", "arre", "nahi", "band", "ek",
+    "रुको", "रुकिए", "सुनो", "सुनिए", "नहीं", "हेलो",
+}
+
+
+def is_substantive_interruption(transcript: str) -> bool:
+    """While RIVA is speaking, only a REAL interruption may cut her off.
+
+    Background voices, TVs, and stray syllables commit as 1-2 junk words and —
+    without this gate — would clear her audio mid-sentence and be processed as
+    the caller's answer. A genuine interruption is a proper sentence (3+
+    words), contains digits (an answer), or starts with an explicit
+    stop/wait/hello word in either language.
+    """
+    words = re.findall(r"[A-Za-zऀ-ॿ']+", transcript)
+    if len(words) >= 3:
+        return True
+    if re.search(r"\d", transcript):
+        return True
+    lowered = [w.lower() for w in words]
+    return any(w in BARGE_IN_INTERRUPT_WORDS for w in lowered)
+
+
 def prepare_direct_tts_text(text: str) -> str:
     spoken_text = str(text or "")
     for source, replacement in DIRECT_TTS_TEXT_REPLACEMENTS:
@@ -2529,6 +2555,20 @@ class ConversationBridge:
                 f"Realtime STT committed={json.dumps(transcript, ensure_ascii=False)}"
             )
             if not transcript or transcript == "...":
+                return
+            if self.direct_tts_in_progress > 0 and not is_substantive_interruption(transcript):
+                # RIVA is mid-sentence and the mic picked up a stray fragment —
+                # background voices, a TV, a "hmm". Cutting her off and treating
+                # it as the caller's answer derails the call. Only a substantive
+                # interruption (a real sentence, digits, or an explicit
+                # stop/wait/hello) is allowed to barge in.
+                elevenlabs_logger.info(
+                    f"BARGE_NOISE_IGNORED during_tts={json.dumps(transcript, ensure_ascii=False)}"
+                )
+                if self.call_logger:
+                    self.call_logger.log_bridge(
+                        f"BARGE_NOISE_IGNORED {transcript[:60]}"
+                    )
                 return
             self.last_user_transcript = transcript
             self.silence_nudges_sent = 0
