@@ -2581,6 +2581,10 @@ def requested_language(text: str) -> str:
         "maam", "madam", "just", "actually", "ok", "okay", "ho", "jaaye", "jaye",
         "karenge", "kare", "karna", "lo", "convert", "change", "pe", "par",
         "hum", "aap", "mujhe", "k,", "and", "is", "it",
+        # Live STT spellings: "kya hum hindi MAI BAT kar SAKTEY HAI"
+        "kya", "hai", "hain", "mai", "main", "bat", "sakte", "saktey",
+        "sakta", "sakti", "sake", "sakenge", "karein", "karen", "kr",
+        "krna", "toh", "ab", "abhi", "se", "bhi", "hi",
     }
     content = [t for t in tokens if t not in filler and t not in {"hindi", "english", "angrezi", "angreji"}]
     bare = len(content) == 0
@@ -2600,8 +2604,17 @@ def requested_language(text: str) -> str:
             "english only", "hindi bol", "english bol", "baat hindi",
             "baat english", "hindi mein bol", "hindi me bol", "talk in",
             "speak in",
+            # Live STT spellings of the same request: "hindi MAI BAT kar
+            # saktey", "hindi BOLSAKATEY hai" (glued), "hindi chalega?"
+            "hindi mai", "english mai", "hindi bat", "english bat",
+            "bat kar sak", "baat kar sak", "bolsak", "bol sak",
+            "hindi chalega", "hindi chal", "hindi theek", "hindi thik",
         ],
     )
+    # "english medium school" is a business description, not a switch request
+    # ("english me" would otherwise match inside "english medium").
+    if "medium" in value:
+        explicit = False
     if has_hindi and not has_english and (bare or explicit):
         return "hinglish"
     if has_english and not has_hindi and (bare or explicit):
